@@ -5,7 +5,7 @@ import {
 import { createHandler } from "@/lambda/shared/middleware/handler-wrapper";
 import { SalesCustomerService } from "./sales-customer-service";
 
-export const UpdateSalesCustomerRouteSchema =
+const UpdateSalesCustomerRouteSchema =
   UpdateSalesCustomerRequestSchema.safeExtend({
     customerId: SalesCustomerIdRequestSchema.shape.customerId,
   }).refine(

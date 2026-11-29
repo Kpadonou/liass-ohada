@@ -6,7 +6,7 @@ import {
 import { createHandler } from "@/lambda/shared/middleware/handler-wrapper";
 import { SalesInvoiceService } from "./sales-invoice-service";
 
-export const IssueSalesInvoiceRouteSchema =
+const IssueSalesInvoiceRouteSchema =
   IssueSalesInvoiceRequestSchema.extend({
     invoiceId: SalesInvoiceIdRequestSchema.shape.invoiceId,
   }).strict();

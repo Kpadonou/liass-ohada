@@ -5,7 +5,7 @@ import {
 import { createHandler } from "@/lambda/shared/middleware/handler-wrapper";
 import { SalesCatalogItemService } from "./sales-catalog-item-service";
 
-export const UpdateSalesCatalogItemRouteSchema =
+const UpdateSalesCatalogItemRouteSchema =
   UpdateSalesCatalogItemRequestSchema.safeExtend({
     itemId: SalesCatalogItemIdRequestSchema.shape.itemId,
   }).refine(

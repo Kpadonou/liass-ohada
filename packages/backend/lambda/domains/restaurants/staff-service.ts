@@ -15,7 +15,12 @@ import { RestaurantsRepository } from "./restaurant-repository";
 import { restaurantsTableName } from "./restaurant-storage";
 import { transactionFingerprint } from "./transaction-repository";
 
-export const staffCommandSchemas = {
+export const staffCommandSchemas: {
+  BIND: typeof c.BindRestaurantStaffRequestSchema;
+  UPDATE: typeof c.UpdateRestaurantStaffRequestSchema;
+  ASSIGN: typeof c.AssignRestaurantStaffOutletRequestSchema;
+  UNASSIGN: typeof c.UnassignRestaurantStaffOutletRequestSchema;
+} = {
   BIND: c.BindRestaurantStaffRequestSchema,
   UPDATE: c.UpdateRestaurantStaffRequestSchema,
   ASSIGN: c.AssignRestaurantStaffOutletRequestSchema,

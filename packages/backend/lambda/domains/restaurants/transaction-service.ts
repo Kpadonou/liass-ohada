@@ -46,7 +46,18 @@ import {
 export interface RestaurantTransactionContext extends TransactionScope {
   actorId: string;
 }
-export const transactionRequestSchemas = {
+export const transactionRequestSchemas: {
+  OPEN_SESSION: typeof contracts.OpenGuestSessionRequestSchema;
+  CLOSE_SESSION: typeof contracts.CloseGuestSessionRequestSchema;
+  REPLACE_RESPONSIBLE_STAFF: typeof contracts.ReplaceGuestSessionResponsibleStaffRequestSchema;
+  CREATE_ORDER: typeof contracts.CreateRestaurantOrderRequestSchema;
+  ADD_ITEM: typeof contracts.AddRestaurantDraftItemRequestSchema;
+  EDIT_ITEM: typeof contracts.EditRestaurantDraftItemRequestSchema;
+  CANCEL_ITEM: typeof contracts.CancelRestaurantItemRequestSchema;
+  SUBMIT_ORDER: typeof contracts.SubmitRestaurantOrderRequestSchema;
+  CANCEL_ORDER: typeof contracts.CancelRestaurantOrderRequestSchema;
+  CLOSE_ORDER: typeof contracts.CloseRestaurantOrderRequestSchema;
+} = {
   OPEN_SESSION: contracts.OpenGuestSessionRequestSchema,
   CLOSE_SESSION: contracts.CloseGuestSessionRequestSchema,
   REPLACE_RESPONSIBLE_STAFF:
