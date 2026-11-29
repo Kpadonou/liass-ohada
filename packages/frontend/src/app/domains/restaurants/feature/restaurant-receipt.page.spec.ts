@@ -163,6 +163,7 @@ describe('Receipt presentation and complete native print', () => {
     ['CLAIMED', 'Fiscalisation en cours'],
     ['INTERRUPTED', 'Traitement fiscal interrompu — confirmation non établie'],
     ['BLOCKED', 'Fiscalisation bloquée — intervention requise'],
+    ['RECONCILIATION_BLOCKED', 'Rapprochement fiscal bloqué — détail de la facture différent'],
   ])('shows durable %s work without inventing a DGI result', async (workState, label) => {
     fiscalApi.result.mockResolvedValue({
       invoiceId: receiptSummary().receiptId, status: 'NOT_STARTED', workState,

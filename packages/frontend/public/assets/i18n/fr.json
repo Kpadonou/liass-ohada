@@ -5473,6 +5473,7 @@
         "PENDING": "Fiscalisation en attente",
         "PROCESSING": "Fiscalisation en cours",
         "INTERRUPTED": "Traitement fiscal interrompu — confirmation non établie",
+        "RECONCILIATION_BLOCKED": "Rapprochement fiscal bloqué — détail de la facture différent",
         "BLOCKED": "Fiscalisation bloquée — intervention requise",
         "NOT_STARTED": "Non démarrée",
         "RESERVED": "Non confirmée",

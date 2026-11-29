@@ -84,6 +84,40 @@ test("bound eligibility failure persists a precise safe reason before provider m
   expect(blockSpy).toHaveBeenCalledWith(bound, claim, "FISCAL_TAX_COMBINATION_UNSUPPORTED");
   expect(initiateSpy).not.toHaveBeenCalled();
 });
+test("bound detail mismatch blocks current work without reserving CONFIRM", async () => {
+  const bound = { ...work, fiscalBinding: { environment: "TEST" as const, connectionId: work.outletId, policyVersion: 2 } };
+  const blockReconciliation = jest.spyOn(RestaurantFiscalWorkRepository, "blockReconciliation").mockResolvedValue(undefined);
+  const workflow = { create: jest.fn().mockResolvedValue({ state: { status: "CREATED" } }),
+    reconcile: jest.fn().mockRejectedValue(new Error("FISCAL_INVOICE_DETAIL_MISMATCH")),
+    confirm: jest.fn() };
+  jest.spyOn(boundWorkflow, "prepareBoundRestaurantWorkflow").mockResolvedValue({ workflow } as never);
+  expect(await RestaurantFiscalWorkProcessor.process(bound)).toEqual({ state: "RECONCILIATION_BLOCKED" });
+  expect(blockReconciliation).toHaveBeenCalledWith(bound, claim);
+  expect(workflow.confirm).not.toHaveBeenCalled();
+});
+test("bound transient reconciliation failure remains unresolved", async () => {
+  const bound = { ...work, fiscalBinding: { environment: "TEST" as const, connectionId: work.outletId, policyVersion: 2 } };
+  const blockReconciliation = jest.spyOn(RestaurantFiscalWorkRepository, "blockReconciliation").mockResolvedValue(undefined);
+  const workflow = { create: jest.fn().mockResolvedValue({ state: { status: "CREATED" } }),
+    reconcile: jest.fn().mockRejectedValue(new Error("FISCAL_RECONCILIATION_UNAVAILABLE")), confirm: jest.fn() };
+  jest.spyOn(boundWorkflow, "prepareBoundRestaurantWorkflow").mockResolvedValue({ workflow } as never);
+  expect(await RestaurantFiscalWorkProcessor.process(bound)).toEqual({ state: "UNRESOLVED" });
+  expect(blockReconciliation).not.toHaveBeenCalled();
+  expect(workflow.confirm).not.toHaveBeenCalled();
+});
+test("reconciliation block uses one fenced transaction for intent and work locator", async () => {
+  const { TransactWriteItemsCommand } = await import("@aws-sdk/client-dynamodb");
+  const { dynamoClient } = await import("@/lambda/shared/dynamo-client");
+  const send = jest.spyOn(dynamoClient, "send").mockResolvedValue({} as never);
+  await RestaurantFiscalWorkRepository.blockReconciliation(work, claim);
+  const command = send.mock.calls[0][0] as InstanceType<typeof TransactWriteItemsCommand>;
+  expect(command).toBeInstanceOf(TransactWriteItemsCommand);
+  expect(command.input.TransactItems).toHaveLength(2);
+  for (const item of command.input.TransactItems ?? []) {
+    expect(item.Update?.ConditionExpression).toContain("claimToken = :token AND claimVersion = :version");
+    expect(item.Update?.ExpressionAttributeValues?.[":blocked"]).toEqual({ S: "RECONCILIATION_BLOCKED" });
+  }
+});
 test.each(["missing authorization", "expired authorization"])("%s stays blocked without provider mutation", async () => {
   jest.spyOn(FiscalTestExecutionAuthorizationService, "readBound").mockRejectedValue(new Error("denied"));
   expect(await RestaurantFiscalWorkProcessor.process(work)).toEqual({ state: "BLOCKED" });

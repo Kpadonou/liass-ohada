@@ -5473,6 +5473,7 @@
         "PENDING": "Fiscal processing pending",
         "PROCESSING": "Fiscal processing in progress",
         "INTERRUPTED": "Fiscal processing interrupted — confirmation not established",
+        "RECONCILIATION_BLOCKED": "Fiscal reconciliation blocked — invoice details differ",
         "BLOCKED": "Fiscal processing blocked — intervention required",
         "NOT_STARTED": "Not started",
         "RESERVED": "Not confirmed",

@@ -77,7 +77,7 @@ import { restaurantPrice } from '../utils/restaurant-money';
             [tone]="fiscalTone(result.status, result.workState)"
             [label]="'RESTAURANTS.RECEIPT.FISCAL_STATUS.' + fiscalDisplayStatus(result.status, result.workState) | transloco"
           />
-          @if (result.workState === 'BLOCKED') {
+          @if (result.workState === 'BLOCKED' || result.workState === 'RECONCILIATION_BLOCKED') {
             <p class="mt-1 text-xs text-app-text-secondary">
               {{ 'RESTAURANTS.RECEIPT.FISCAL_BLOCK_REASON.' + fiscalBlockCategory(result.blockReason) | transloco }}
             </p>
@@ -311,6 +311,7 @@ export class RestaurantReceiptDocument {
   }
   fiscalDisplayStatus(status: RestaurantFiscalResultResponse['status'], workState: RestaurantFiscalResultResponse['workState']) {
     if (status === 'CONFIRMED' || status === 'UNKNOWN_OUTCOME' || status === 'FAILED' || status === 'CANCELLED') return status;
+    if (workState === 'RECONCILIATION_BLOCKED') return 'RECONCILIATION_BLOCKED';
     if (workState === 'BLOCKED') return 'BLOCKED';
     if (workState === 'INTERRUPTED') return 'INTERRUPTED';
     if (workState === 'PENDING' && status === 'NOT_STARTED') return 'PENDING';
@@ -329,7 +330,7 @@ export class RestaurantReceiptDocument {
   fiscalTone(status: RestaurantFiscalResultResponse['status'], workState?: RestaurantFiscalResultResponse['workState']): LiassStatusTone {
     if (status === 'CONFIRMED') return 'success';
     if (status === 'FAILED' || status === 'CANCELLED') return 'danger';
-    if (workState === 'BLOCKED') return 'warning';
+    if (workState === 'BLOCKED' || workState === 'RECONCILIATION_BLOCKED') return 'warning';
     if (
       status === 'CREATED' ||
       status === 'CREATE_IN_FLIGHT' ||

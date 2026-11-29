@@ -15,7 +15,7 @@ const intent = z.object({
   invoiceId: z.string().uuid(), sessionId: z.string().uuid(),
   actorId: z.string().min(1), createdAt: z.string().datetime(),
   entityType: z.literal("RESTAURANT_FISCAL_INTENT"), schemaVersion: z.literal(1),
-  state: z.enum(["PENDING", "BLOCKED", "CLAIMED", "CONFIRMED"]),
+  state: z.enum(["PENDING", "BLOCKED", "RECONCILIATION_BLOCKED", "CLAIMED", "CONFIRMED"]),
 }).passthrough();
 
 /** KEYS_ONLY stream reader. A failed record is returned to Lambda for retry. */

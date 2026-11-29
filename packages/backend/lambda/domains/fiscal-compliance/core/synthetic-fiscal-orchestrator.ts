@@ -255,7 +255,10 @@ export class SyntheticFiscalOrchestrator {
         statusChanged: false as const,
         observation,
       };
-    } catch {
+    } catch (error) {
+      if (error && typeof error === "object" && "reconciliationDiagnostic" in error &&
+        (error as { reconciliationDiagnostic?: { classification?: string } }).reconciliationDiagnostic?.classification === "INVOICE_DETAIL_MISMATCH")
+        throw new Error("FISCAL_INVOICE_DETAIL_MISMATCH");
       throw new Error("FISCAL_RECONCILIATION_UNAVAILABLE");
     }
   }

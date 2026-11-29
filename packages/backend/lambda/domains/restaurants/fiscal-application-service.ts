@@ -145,13 +145,13 @@ export class RestaurantFiscalApplicationService {
       intent.orgId !== context.orgId || intent.outletId !== request.outletId ||
       intent.sessionId !== request.sessionId || intent.invoiceId !== request.invoiceId))
       throw new AppError(409, "FISCAL_SOURCE_MISMATCH");
-    if (intent && !["PENDING", "CLAIMED", "BLOCKED", "CONFIRMED"].includes(intent.state))
+    if (intent && !["PENDING", "CLAIMED", "BLOCKED", "RECONCILIATION_BLOCKED", "CONFIRMED"].includes(intent.state))
       throw new AppError(409, "FISCAL_SOURCE_MISMATCH");
     const workState = intent?.state === "CLAIMED" &&
       (!intent.claimUntil || !Number.isFinite(Date.parse(intent.claimUntil)) || Date.parse(intent.claimUntil) <= Date.now())
       ? "INTERRUPTED" as const
-      : intent ? intent.state as "PENDING" | "CLAIMED" | "BLOCKED" | "CONFIRMED" : null;
-    const blockReason = workState === "BLOCKED" && typeof intent?.blockReason === "string" &&
+      : intent ? intent.state as "PENDING" | "CLAIMED" | "BLOCKED" | "RECONCILIATION_BLOCKED" | "CONFIRMED" : null;
+    const blockReason = (workState === "BLOCKED" || workState === "RECONCILIATION_BLOCKED") && typeof intent?.blockReason === "string" &&
       /^[A-Z][A-Z0-9_]{2,99}$/.test(intent.blockReason) ? intent.blockReason : undefined;
     return { request, state, source: currentSource, workState, blockReason,
       bindingView: fiscalBinding ? { environment: fiscalBinding.environment, fiscalBinding } : {} };

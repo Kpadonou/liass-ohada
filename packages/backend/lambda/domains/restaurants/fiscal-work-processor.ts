@@ -117,15 +117,22 @@ export class RestaurantFiscalWorkProcessor {
     }
     const { workflow, principal, identity } = prepared;
     const attemptId = `AUTO#${work.invoiceId}`;
+    let phase: "CREATE" | "RECONCILE" | "CONFIRM" = "CREATE";
     try {
       const { state: created } = await workflow.create(principal, identity, attemptId, `${attemptId}#CREATE`);
       if (created.status !== "CREATED") return { state: created.status };
+      phase = "RECONCILE";
       await workflow.reconcile(principal, identity);
+      phase = "CONFIRM";
       const { state: confirmed } = await workflow.confirm(principal, identity, `${attemptId}#CONFIRM`, { confirm: true });
       if (confirmed.status === "CONFIRMED" && confirmed.security && confirmed.securityEvidenceOrigin === "DGI_TEST")
         await RestaurantFiscalWorkRepository.complete(work, claim);
       return { state: confirmed.status };
-    } catch {
+    } catch (error) {
+      if (phase === "RECONCILE" && error instanceof Error && error.message === "FISCAL_INVOICE_DETAIL_MISMATCH") {
+        await RestaurantFiscalWorkRepository.blockReconciliation(work, claim);
+        return { state: "RECONCILIATION_BLOCKED" as const };
+      }
       console.error(JSON.stringify({ event: "FISCAL_WORK_UNRESOLVED", orgId: work.orgId, invoiceId: work.invoiceId }));
       return { state: "UNRESOLVED" as const };
     }

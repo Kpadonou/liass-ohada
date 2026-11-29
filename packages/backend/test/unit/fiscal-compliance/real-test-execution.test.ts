@@ -580,7 +580,7 @@ test("reconciliation rejects mismatched provider details and wrong ownership wit
     request.url.includes("/api/invoice/") ? { ...payload.invoice, reference: "foreign" } :
       { status: true, ifu: config.ifu, nim: config.nim },
   ) }));
-  await expect(flow.reconcile(principal, identity)).rejects.toThrow("FISCAL_RECONCILIATION_UNAVAILABLE");
+  await expect(flow.reconcile(principal, identity)).rejects.toThrow("FISCAL_INVOICE_DETAIL_MISMATCH");
   authorize.mockRejectedValueOnce(new Error("denied"));
   await expect(flow.reconcile(principal, identity)).rejects.toThrow("denied");
   expect((await new FiscalAttemptStore().read(identity))?.status).toBe("CREATED");
@@ -597,7 +597,7 @@ test("diagnostic storage failure leaves reconciliation blocked and never sends C
       ? { ...payload.invoice, items: [{ ...payload.invoice.items[0], price: 999 }] }
       : { status: true, ifu: config.ifu, nim: config.nim },
   ) }));
-  await expect(flow.reconcile(principal, identity)).rejects.toThrow("FISCAL_RECONCILIATION_UNAVAILABLE");
+  await expect(flow.reconcile(principal, identity)).rejects.toThrow("FISCAL_INVOICE_DETAIL_MISMATCH");
   expect(diagnostic.mock.calls.some(([line]) => String(line).includes("FISCAL_TEST_RECONCILIATION_CAPTURE_FAILED"))).toBe(true);
   expect((await new FiscalAttemptStore().read(identity))?.status).toBe("CREATED");
   expect(transport.mock.calls.filter(([request]) => request.method === "PUT")).toHaveLength(0);

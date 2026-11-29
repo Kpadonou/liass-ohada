@@ -13,7 +13,7 @@ const rowSchema = z.object({
   PK: z.string(), SK: z.string(), orgId: z.string(), outletId: z.string(),
   entityType: z.literal("RESTAURANT_FISCAL_WORK"), schemaVersion: z.literal(1),
   invoiceId: z.string().uuid(), sessionId: z.string().uuid(),
-  createdAt: z.string().datetime(), state: z.enum(["PENDING", "CLAIMED", "BLOCKED", "CONFIRMED"]),
+  createdAt: z.string().datetime(), state: z.enum(["PENDING", "CLAIMED", "BLOCKED", "RECONCILIATION_BLOCKED", "CONFIRMED"]),
   claimToken: z.string().uuid().optional(), claimVersion: z.number().int().nonnegative().optional(),
   claimUntil: z.string().datetime().optional(),
   blockReason: z.string().regex(/^[A-Z][A-Z0-9_]{2,99}$/).optional(),
@@ -81,6 +81,25 @@ export class RestaurantFiscalWorkRepository {
       update(key, "RESTAURANT_FISCAL_INTENT"), update(locator, "RESTAURANT_FISCAL_WORK"),
     ] }));
   }
+  /** A proven detail mismatch blocks only the current claim, never the provider attempt. */
+  static async blockReconciliation(input: { orgId: string; outletId: string; invoiceId: string;
+    sessionId: string; createdAt: string }, claim: { token: string; version: number }) {
+    const keys = [
+      { key: { PK: K.restaurantBillPK(input.orgId, input.outletId, input.invoiceId), SK: K.restaurantFiscalIntentSK() }, type: "RESTAURANT_FISCAL_INTENT" },
+      { key: { PK: K.restaurantFiscalWorkPK(input.orgId, input.outletId, input.createdAt.slice(0, 10).replace(/-/g, "")),
+        SK: K.restaurantFiscalWorkSK(input.createdAt, input.invoiceId) }, type: "RESTAURANT_FISCAL_WORK" },
+    ];
+    await dynamoClient.send(new TransactWriteItemsCommand({ TransactItems: keys.map(({ key, type }) => ({ Update: {
+      TableName: restaurantsTableName(), Key: marshall(key),
+      UpdateExpression: "SET #state = :blocked, blockReason = :reason",
+      ConditionExpression: "entityType = :type AND orgId = :org AND outletId = :outlet AND invoiceId = :invoice AND sessionId = :session AND createdAt = :created AND #state = :claimed AND claimToken = :token AND claimVersion = :version",
+      ExpressionAttributeNames: { "#state": "state" },
+      ExpressionAttributeValues: marshall({ ":blocked": "RECONCILIATION_BLOCKED", ":reason": "FISCAL_INVOICE_DETAIL_MISMATCH",
+        ":type": type, ":org": input.orgId, ":outlet": input.outletId, ":invoice": input.invoiceId,
+        ":session": input.sessionId, ":created": input.createdAt, ":claimed": "CLAIMED",
+        ":token": claim.token, ":version": claim.version }),
+    } })) }));
+  }
   /** Claim is limited to work with no fiscal attempt. A claim timeout never
    * authorizes a second provider mutation; the attempt absence is checked in
    * the same transaction as both claim writes. */
@@ -107,7 +126,7 @@ export class RestaurantFiscalWorkRepository {
       throw new Error("Fiscal intent binding mismatch");
     if (input.fiscalBinding && (!intent.fiscalBinding || canonical(intent.fiscalBinding) !== canonical(input.fiscalBinding)))
       throw new Error("Fiscal intent policy mismatch");
-    if (row.state === "CONFIRMED" ||
+    if (row.state === "CONFIRMED" || row.state === "RECONCILIATION_BLOCKED" ||
       (row.state === "CLAIMED" && (!row.claimUntil || Date.parse(row.claimUntil) > now.getTime())))
       return undefined;
     const token = randomUUID(), version = (row.claimVersion ?? 0) + 1;
