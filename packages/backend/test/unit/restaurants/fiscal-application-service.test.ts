@@ -313,6 +313,7 @@ test.each(["CREATE", "CONFIRM"] as const)(
       if (operation === "CONFIRM") {
         state = transitionFiscalAttempt(state, identity, state.version, {
           kind: "CREATED", commandId: "create", uid: "private-uid", total: 2000, fiscalTotalsVerified: true,
+          calculationReconciliation: { phase: "CREATE", status: "MATCH", differences: [] },
         }).state;
         state = transitionFiscalAttempt(state, identity, state.version, {
           kind: "RESERVE_MUTATION", operation, commandId: "confirm", intentDigest: digest,

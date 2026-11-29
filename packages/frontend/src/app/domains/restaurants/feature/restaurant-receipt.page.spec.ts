@@ -121,6 +121,7 @@ describe('Receipt presentation and complete native print', () => {
     await vi.waitFor(() => {
       f.detectChanges();
       expect(f.nativeElement.textContent).toContain('TEST-CODE');
+      expect(f.nativeElement.textContent).toContain('Confirmée — TEST');
       expect(f.nativeElement.textContent).toContain('Poisson grillé accompagné d’attiéké (B)');
       expect(f.nativeElement.querySelector('img')?.src).toMatch(/^data:image\/png/);
     });
