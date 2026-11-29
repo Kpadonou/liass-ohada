@@ -319,6 +319,7 @@ export class RestaurantReceiptDocument {
     return status;
   }
   fiscalBlockCategory(reason?: string) {
+    if (reason === 'FISCAL_INVOICE_DETAIL_MISMATCH') return 'RECONCILIATION';
     if (reason === 'FISCAL_GATE_DISABLED' || reason === 'FISCAL_AUTOMATIC_SCOPE_DENIED') return 'CONFIGURATION';
     if (reason === 'FISCAL_TAX_COMBINATION_UNSUPPORTED' || reason === 'UNSUPPORTED_EXPORT_TAX_COMBINATION' ||
       reason === 'UNSUPPORTED_PROVIDER_TAX_GROUP' || reason === 'FISCAL_SCENARIO_UNSUPPORTED') return 'TAX_RULE';

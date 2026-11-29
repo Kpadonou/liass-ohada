@@ -160,14 +160,15 @@ describe('Receipt presentation and complete native print', () => {
     expect(fiscalApi.result).toHaveBeenCalledTimes(1);
   });
   it.each([
-    ['PENDING', 'Fiscalisation en attente'],
-    ['CLAIMED', 'Fiscalisation en cours'],
-    ['INTERRUPTED', 'Traitement fiscal interrompu — confirmation non établie'],
-    ['BLOCKED', 'Fiscalisation bloquée — intervention requise'],
-    ['RECONCILIATION_BLOCKED', 'Rapprochement fiscal bloqué — détail de la facture différent'],
-  ])('shows durable %s work without inventing a DGI result', async (workState, label) => {
+    ['NOT_STARTED', 'PENDING', 'Fiscalisation en attente'],
+    ['NOT_STARTED', 'CLAIMED', 'Fiscalisation en cours'],
+    ['CREATED', 'INTERRUPTED', 'Traitement fiscal interrompu — confirmation non établie'],
+    ['NOT_STARTED', 'BLOCKED', 'Fiscalisation bloquée — intervention requise'],
+    ['CREATED', 'RECONCILIATION_BLOCKED', 'Rapprochement fiscal bloqué — détail de la facture différent'],
+  ])('shows durable %s work without inventing a DGI result', async (status, workState, label) => {
     fiscalApi.result.mockResolvedValue({
-      invoiceId: receiptSummary().receiptId, status: 'NOT_STARTED', workState,
+      invoiceId: receiptSummary().receiptId, status, workState,
+      blockReason: workState === 'RECONCILIATION_BLOCKED' ? 'FISCAL_INVOICE_DETAIL_MISMATCH' : undefined,
       securityElements: null, normalizedInvoice: null,
     });
     const f = create();
@@ -176,6 +177,10 @@ describe('Receipt presentation and complete native print', () => {
       f.detectChanges();
       expect(f.nativeElement.textContent).toContain(label);
     });
+    if (workState === 'RECONCILIATION_BLOCKED') {
+      expect(f.nativeElement.textContent).toContain('La confirmation reste bloquée pour vérification');
+      expect(f.nativeElement.textContent).not.toContain('En attente de confirmation');
+    }
     expect(f.nativeElement.querySelector('img')).toBeNull();
   });
   it('shows a business explanation for a blocked tax rule without exposing the internal code', async () => {

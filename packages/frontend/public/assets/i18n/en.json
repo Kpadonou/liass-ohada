@@ -5493,6 +5493,7 @@
       "FISCAL_CONFIRM": "Confirm normalization",
       "FISCAL_WORKING": "Normalization in progress…",
       "FISCAL_BLOCK_REASON": {
+        "RECONCILIATION": "The returned fiscal details do not exactly match the invoice. Confirmation remains blocked for review.",
         "CONFIGURATION": "Fiscal configuration needs review before issuance.",
         "TAX_RULE": "The fiscal tax combination needs review before issuance.",
         "OPERATOR": "The fiscal operator needs review before issuance.",
