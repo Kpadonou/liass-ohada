@@ -189,9 +189,10 @@ test("optional DGI fields release accepts only the fiscal executor", () => {
 });
 
 test("configuration fingerprint excludes code state but detects configuration drift", () => {
-  const config = { FunctionName: "f", CodeSha256: "old", RevisionId: "one", Runtime: "nodejs24.x", Timeout: 15, Environment: { Variables: { A: "1" } } };
-  const sameConfigNewCode = { ...config, CodeSha256: "new", RevisionId: "two" };
+  const config = { FunctionName: "f", CodeSha256: "old", RevisionId: "one", Runtime: "nodejs24.x", RuntimeVersionConfig: { RuntimeVersionArn: "managed-old" }, Timeout: 15, Environment: { Variables: { A: "1" } } };
+  const sameConfigNewCode = { ...config, CodeSha256: "new", RevisionId: "two", RuntimeVersionConfig: { RuntimeVersionArn: "managed-new" } };
   assert.equal(configurationFingerprint(config), configurationFingerprint(sameConfigNewCode));
+  assert.notEqual(configurationFingerprint(config), configurationFingerprint({ ...sameConfigNewCode, Runtime: "nodejs22.x" }));
   assert.notEqual(configurationFingerprint(config), configurationFingerprint({ ...config, Timeout: 30 }));
   assert.notEqual(configurationFingerprint(config), configurationFingerprint({ ...config, Environment: { Variables: { A: "2" } } }));
 });

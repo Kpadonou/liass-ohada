@@ -225,7 +225,7 @@ export function configurationFingerprint(configuration) {
     PackageType: configuration.PackageType,
     Role: configuration.Role,
     Runtime: configuration.Runtime,
-    RuntimeVersionConfig: configuration.RuntimeVersionConfig,
+    // Lambda refreshes this AWS-managed version during code updates; Runtime remains guarded.
     SnapStart: configuration.SnapStart,
     Timeout: configuration.Timeout,
     TracingConfig: configuration.TracingConfig,
