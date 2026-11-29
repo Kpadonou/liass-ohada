@@ -11,6 +11,7 @@ import {
 } from "../fiscal-compliance/providers/benin-emecef/invoice-dtos";
 import { FiscalAttemptStore } from "../fiscal-compliance/persistence/fiscal-attempt-store";
 import { ConfirmationCapture } from "../fiscal-compliance/persistence/confirmation-capture";
+import { ReconciliationEvidenceCapture } from "../fiscal-compliance/persistence/reconciliation-evidence-capture";
 import {
   nodeFetchFiscalHttpTransport,
   FiscalHttpTransport,
@@ -74,6 +75,7 @@ export function restaurantBeninRealTestWorkflow(
   authorize: ConstructorParameters<typeof SyntheticFiscalOrchestrator>[2],
   capture = new ConfirmationCapture(process.env.FISCAL_DIAGNOSTIC_BUCKET ?? ""),
   transport: FiscalHttpTransport = nodeFetchFiscalHttpTransport,
+  evidenceCapture = new ReconciliationEvidenceCapture(process.env.FISCAL_DIAGNOSTIC_BUCKET ?? ""),
 ) {
   if (!realFiscalTestEnabled()) throw new Error("FISCAL_EXECUTION_DISABLED");
   let active: FiscalAttemptState | undefined;
@@ -250,6 +252,18 @@ export function restaurantBeninRealTestWorkflow(
           ? await adapter.verifyPendingDurableInvoice(input, uid, pending.invoice, pending.expected)
           : await adapter.verifyDurableInvoice(input, uid, pending.invoice, pending.expected);
       } catch (error) {
+        const evidence = error instanceof BeninEMecefConnectorError &&
+          error.reconciliationDiagnostic?.classification === "INVOICE_DETAIL_MISMATCH"
+          ? error.reconciliationDiagnostic.evidence : undefined;
+        if (evidence) {
+          try {
+            const reference = await evidenceCapture.save({ orgId: config.orgId, invoiceId: config.invoiceId, uid }, evidence);
+            console.error(JSON.stringify({ event: "FISCAL_TEST_RECONCILIATION_EVIDENCE_CAPTURED",
+              invoiceId: config.invoiceId, reference }));
+          } catch {
+            console.error(JSON.stringify({ event: "FISCAL_TEST_RECONCILIATION_CAPTURE_FAILED", invoiceId: config.invoiceId }));
+          }
+        }
         // Allowlisted metadata only: never log the response, message, token or request.
         const failure = error instanceof BeninEMecefConnectorError ? error : undefined;
         console.error(JSON.stringify({ event: "FISCAL_TEST_RECONCILIATION_FAILED",

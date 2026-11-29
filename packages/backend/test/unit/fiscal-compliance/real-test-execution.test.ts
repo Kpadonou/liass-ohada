@@ -586,6 +586,24 @@ test("reconciliation rejects mismatched provider details and wrong ownership wit
   expect((await new FiscalAttemptStore().read(identity))?.status).toBe("CREATED");
   expect(transport.mock.calls.filter(([r]) => r.method === "PUT")).toHaveLength(0);
 });
+test("diagnostic storage failure leaves reconciliation blocked and never sends CONFIRM", async () => {
+  process.env.FISCAL_DIAGNOSTIC_BUCKET = "private-bucket";
+  const diagnostic = jest.spyOn(console, "error").mockImplementation(() => {});
+  const { flow, transport } = setup();
+  await create(flow);
+  s3.on(PutObjectCommand).rejects(new Error("private storage detail"));
+  transport.mockImplementation(async request => ({ status: 200, body: JSON.stringify(
+    request.url.includes("/api/invoice/provider-uid")
+      ? { ...payload.invoice, items: [{ ...payload.invoice.items[0], price: 999 }] }
+      : { status: true, ifu: config.ifu, nim: config.nim },
+  ) }));
+  await expect(flow.reconcile(principal, identity)).rejects.toThrow("FISCAL_RECONCILIATION_UNAVAILABLE");
+  expect(diagnostic.mock.calls.some(([line]) => String(line).includes("FISCAL_TEST_RECONCILIATION_CAPTURE_FAILED"))).toBe(true);
+  expect((await new FiscalAttemptStore().read(identity))?.status).toBe("CREATED");
+  expect(transport.mock.calls.filter(([request]) => request.method === "PUT")).toHaveLength(0);
+  diagnostic.mockRestore();
+  delete process.env.FISCAL_DIAGNOSTIC_BUCKET;
+});
 test("provider GET failure leaves the attempt unchanged and cannot unlock cancellation", async () => {
   const diagnostic = jest.spyOn(console, "error").mockImplementation(() => {});
   const { flow, transport } = setup();
