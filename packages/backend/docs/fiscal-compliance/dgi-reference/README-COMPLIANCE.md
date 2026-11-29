@@ -40,6 +40,23 @@ Dans le dépôt local, conserver ces sources dans un emplacement documentaire go
 
 Les noms et descriptions des 20 tests sont retranscrits de l'annexe 2 du document fourni ; vérifier l'annexe originale (détails précis) avant de créer les jeux de données. L'approbation DGI reste une procédure officielle distincte des tests locaux et TEST.
 
+## Représentation GET de `taxSpecific` — 29 novembre 2026
+
+L'API et le manuel historiques définissent toujours le `taxSpecific` envoyé par
+CREATE comme le montant total pour toute la quantité de la ligne. Le Swagger
+courant réutilise `ItemDto` pour CREATE et GET sans documenter une sémantique de
+réponse distincte. Une preuve DGI TEST réelle a toutefois établi : quantité 1,
+CREATE/GET 1000 ; quantité 2, CREATE 2000 mais GET 1000, alors que les totaux
+CREATE incluant 2000 se rapprochaient exactement.
+
+Le rapprochement conserve donc le montant CREATE intégral et accepte la projection
+GET unitaire uniquement pour une quantité entière positive lorsque
+`GET taxSpecific × quantité = CREATE taxSpecific` exactement. La valeur intégrale
+identique reste acceptée. Toute valeur absente, nulle, fractionnaire ou non exacte
+reste bloquante. Les quantités supérieures à 2 sont couvertes localement par ce
+contrat mathématique strict, sans constituer une nouvelle preuve DGI TEST ni une
+approbation DGI.
+
 ## Réconciliation du 25 novembre 2026
 
 Les 20 feuilles individuelles du DOCX ont été relues directement dans le OOXML;

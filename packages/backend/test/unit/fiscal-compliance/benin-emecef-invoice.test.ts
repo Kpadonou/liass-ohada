@@ -616,6 +616,56 @@ test("captures missing and null separately for quantity-two item", async () => {
   }
 });
 
+test.each([
+  { quantity: 1, fullLineSpecificTax: 1000, providerSpecificTax: 1000 },
+  { quantity: 2, fullLineSpecificTax: 2000, providerSpecificTax: 1000 },
+  { quantity: 3, fullLineSpecificTax: 3000, providerSpecificTax: 1000 },
+])("reconciles the exact integer-quantity GET specific-tax projection for quantity $quantity",
+  async ({ quantity, fullLineSpecificTax, providerSpecificTax }) => {
+    const doc = invoice();
+    const total = calculateBeninSpecificTaxTtcLine({
+      priceTtc: 20_000 * quantity,
+      specificTax: fullLineSpecificTax,
+      vatRateBasisPoints: 1800,
+    }).total;
+    doc.items = [{ name: "A", code: "line-1", price: 20_000, quantity,
+      taxGroup: "B", taxSpecific: fullLineSpecificTax }];
+    doc.payment = [{ name: "ESPECES", amount: total }];
+    const details = { ...doc, items: [{ ...doc.items[0], taxSpecific: providerSpecificTax }] };
+    const adapter = new BeninEMecefTestAdapter({ transport: jest.fn(async () => response(details)) });
+
+    await expect(adapter.verifyDurableInvoice(input, "uid", doc, {
+      total, itemTotals: [total],
+    })).resolves.toMatchObject({ items: [{ quantity, taxSpecific: providerSpecificTax }] });
+  });
+
+test("keeps non-exact and fractional-quantity specific-tax projections fail-closed", async () => {
+  const cases = [
+    { quantity: 3, fullLineSpecificTax: 3000, providerSpecificTax: 999 },
+    { quantity: 2.5, fullLineSpecificTax: 2500, providerSpecificTax: 1000 },
+  ];
+  for (const { quantity, fullLineSpecificTax, providerSpecificTax } of cases) {
+    const doc = invoice();
+    const total = calculateBeninSpecificTaxTtcLine({
+      priceTtc: 20_000 * quantity,
+      specificTax: fullLineSpecificTax,
+      vatRateBasisPoints: 1800,
+    }).total;
+    doc.items = [{ name: "A", code: "line-1", price: 20_000, quantity,
+      taxGroup: "B", taxSpecific: fullLineSpecificTax }];
+    doc.payment = [{ name: "ESPECES", amount: total }];
+    const details = { ...doc, items: [{ ...doc.items[0], taxSpecific: providerSpecificTax }] };
+    const adapter = new BeninEMecefTestAdapter({ transport: jest.fn(async () => response(details)) });
+
+    await expect(adapter.verifyDurableInvoice(input, "uid", doc, {
+      total, itemTotals: [total],
+    })).rejects.toMatchObject({ reconciliationDiagnostic: {
+      classification: "INVOICE_DETAIL_MISMATCH",
+      mismatchFields: ["items[0].taxSpecific"],
+    } });
+  }
+});
+
 test("captures multiple numeric differences and rejects unsupported or oversized evidence", () => {
   const doc = invoice();
   doc.items = [{ name: "A", code: "line-1", price: 20000, quantity: 2, taxGroup: "B", taxSpecific: 2000 },

@@ -1013,8 +1013,22 @@ function invoiceMismatchFields(
     delete expected.type;
   }
   const fields = new Set<string>();
+  const sameSpecificTaxRepresentation = (actualValue: unknown, expectedValue: unknown, path: string) => {
+    const match = /^items\[(0|[1-9]\d*)\]\.taxSpecific$/.exec(path);
+    if (!match || typeof actualValue !== "number" || typeof expectedValue !== "number" ||
+      !Number.isSafeInteger(actualValue) || actualValue < 0 ||
+      !Number.isSafeInteger(expectedValue) || expectedValue < 0)
+      return false;
+    const quantity = expected.items?.[Number(match[1])]?.quantity;
+    // CREATE uses the documented full-line amount. Validated TEST GET evidence
+    // projects the same amount per unit for integer quantities, so accept only
+    // the exact reversible representation; all other differences remain blocked.
+    return typeof quantity === "number" && Number.isSafeInteger(quantity) && quantity > 0 &&
+      BigInt(actualValue) * BigInt(quantity) === BigInt(expectedValue);
+  };
   const compare = (a: unknown, e: unknown, path: string) => {
     if (canonical(a) === canonical(e)) return;
+    if (sameSpecificTaxRepresentation(a, e, path)) return;
     if (Array.isArray(a) && Array.isArray(e)) {
       if (a.length !== e.length) fields.add(`${path}.length`);
       for (let index = 0; index < Math.min(a.length, e.length); index += 1)
