@@ -155,6 +155,52 @@ export interface BeninEMecefReconciliationDiagnostic {
     | "LOCAL_EXPECTED_INVALID"
     | "INVOICE_DETAIL_MISMATCH";
   readonly mismatchFields: readonly string[];
+  readonly evidence?: BeninInvoiceMismatchEvidence;
+}
+
+export interface BeninInvoiceMismatchEvidence {
+  readonly schemaVersion: 1;
+  readonly fields: readonly {
+    readonly path: string;
+    readonly itemIndex: number;
+    readonly quantity: number;
+    readonly itemCode?: string;
+    readonly expected: { readonly present: boolean; readonly type: "missing" | "null" | "number"; readonly value?: number | null };
+    readonly actual: { readonly present: boolean; readonly type: "missing" | "null" | "number"; readonly value?: number | null };
+  }[];
+}
+
+/** Only numeric item fields are eligible; buyer, operator and arbitrary strings stay out. */
+export function sanitizedInvoiceMismatchEvidence(
+  paths: readonly string[], expected: dto.BeninInvoiceRequest,
+  actual: { items?: z.infer<typeof dto.ItemDtoSchema>[] | null },
+): BeninInvoiceMismatchEvidence | undefined {
+  if (paths.length < 1 || paths.length > 20) return undefined;
+  const fields: BeninInvoiceMismatchEvidence["fields"][number][] = [];
+  for (const path of paths) {
+    const match = /^items\[(0|[1-9]\d*)\]\.(taxSpecific|price|quantity)$/.exec(path);
+    if (!match) return undefined;
+    const itemIndex = Number(match[1]);
+    const expectedItem = expected.items?.[itemIndex];
+    const actualItem = actual.items?.[itemIndex];
+    if (!expectedItem || !actualItem || !Number.isFinite(expectedItem.quantity)) return undefined;
+    const field = match[2] as "taxSpecific" | "price" | "quantity";
+    const observation = (item: typeof expectedItem) => {
+      const present = Object.hasOwn(item, field);
+      const value = item[field];
+      if (present && value !== null && (typeof value !== "number" || !Number.isFinite(value))) return undefined;
+      return { present, type: (!present ? "missing" : value === null ? "null" : "number") as "missing" | "null" | "number",
+        ...(present ? { value } : {}) };
+    };
+    const expectedField = observation(expectedItem), actualField = observation(actualItem);
+    if (!expectedField || !actualField) return undefined;
+    const itemCode = expectedItem.code;
+    fields.push({ path, itemIndex, quantity: expectedItem.quantity!,
+      ...(typeof itemCode === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(itemCode) && itemCode === actualItem.code
+        ? { itemCode } : {}), expected: expectedField, actual: actualField });
+  }
+  const artifact = { schemaVersion: 1 as const, fields };
+  return Buffer.byteLength(JSON.stringify(artifact), "utf8") <= 4096 ? artifact : undefined;
 }
 
 const safeMessages: Record<BeninEMecefConnectorErrorCode, string> = {
@@ -624,7 +670,9 @@ export class BeninEMecefTestAdapter {
     const details = await this.getInvoiceForTestConfirmation(input, uid);
     const mismatchFields = invoiceMismatchFields(details, parsed.data, true);
     if (mismatchFields.length)
-      throw reconciliationFailure("INVOICE_DETAIL_MISMATCH", mismatchFields);
+      throw new BeninEMecefConnectorError("RECONCILIATION_FAILED", undefined, undefined, undefined, undefined,
+        { classification: "INVOICE_DETAIL_MISMATCH", mismatchFields,
+          evidence: sanitizedInvoiceMismatchEvidence(mismatchFields, parsed.data, details) });
     return details;
   }
 

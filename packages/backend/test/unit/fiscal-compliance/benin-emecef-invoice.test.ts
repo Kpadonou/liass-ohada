@@ -3,6 +3,7 @@ import {
   BeninEMecefTestAdapter,
   BeninInvoiceAttempt,
   BeninInvoiceRequest,
+  sanitizedInvoiceMismatchEvidence,
 } from "@/lambda/domains/fiscal-compliance/providers/benin-emecef/benin-emecef-test-adapter";
 import { FiscalHttpTransport } from "@/lambda/domains/fiscal-compliance/providers/http-transport";
 import { calculateBeninSpecificTaxTtcLine } from "@/lambda/domains/fiscal-compliance/providers/benin-emecef/benin-tax-calculation";
@@ -574,6 +575,60 @@ test("does not erase a materialized buyer or credit reference during GET reconci
     .rejects.toMatchObject({ reconciliationDiagnostic: {
       classification: "INVOICE_DETAIL_MISMATCH", mismatchFields: ["reference"],
     } });
+});
+
+test("captures only bounded numeric item evidence without changing mismatch paths", async () => {
+  const doc = invoice();
+  doc.items = [{ name: "A", code: "line-1", price: 20000, quantity: 2, taxGroup: "B", taxSpecific: 2000 },
+    { name: "B", code: "line-2", price: 20000, quantity: 1, taxGroup: "B", taxSpecific: 1000 }];
+  doc.payment = [{ name: "ESPECES", amount: 63540 }];
+  const responseDoc = { ...doc, client: { name: "SECRET CUSTOMER" }, items: [
+    { ...doc.items[0], taxSpecific: null }, { ...doc.items[1], taxSpecific: 999 }] };
+  const adapter = new BeninEMecefTestAdapter({ transport: jest.fn(async () => response(responseDoc)) });
+  try {
+    await adapter.verifyDurableInvoice(input, "uid", doc, { total: 63540, itemTotals: [42360, 21180] });
+    throw new Error("expected failure");
+  } catch (error) {
+    const diagnostic = (error as BeninEMecefConnectorError).reconciliationDiagnostic;
+    expect(diagnostic?.mismatchFields).toEqual(["client", "items[0].taxSpecific", "items[1].taxSpecific"]);
+    expect(diagnostic?.evidence).toBeUndefined();
+  }
+});
+
+test("captures missing and null separately for quantity-two item", async () => {
+  const doc = invoice();
+  doc.items = [{ name: "A", code: "line-1", price: 20000, quantity: 2, taxGroup: "B", taxSpecific: 2000 }];
+  doc.payment = [{ name: "ESPECES", amount: 42360 }];
+  for (const variant of [null, undefined]) {
+    const item = { ...doc.items[0], taxSpecific: variant };
+    if (variant === undefined) delete item.taxSpecific;
+    const adapter = new BeninEMecefTestAdapter({ transport: jest.fn(async () => response({ ...doc, items: [item] })) });
+    try {
+      await adapter.verifyDurableInvoice(input, "uid", doc, { total: 42360, itemTotals: [42360] });
+      throw new Error("expected failure");
+    } catch (error) {
+      expect((error as BeninEMecefConnectorError).reconciliationDiagnostic?.evidence?.fields[0]).toMatchObject({
+        path: "items[0].taxSpecific", itemIndex: 0, quantity: 2, itemCode: "line-1",
+        expected: { present: true, type: "number", value: 2000 },
+        actual: variant === null ? { present: true, type: "null", value: null } : { present: false, type: "missing" },
+      });
+    }
+  }
+});
+
+test("captures multiple numeric differences and rejects unsupported or oversized evidence", () => {
+  const doc = invoice();
+  doc.items = [{ name: "A", code: "line-1", price: 20000, quantity: 2, taxGroup: "B", taxSpecific: 2000 },
+    { name: "B", code: "line-2", price: 20000, quantity: 1, taxGroup: "B", taxSpecific: 1000 }];
+  const actual = { ...doc, items: [{ ...doc.items[0], taxSpecific: 1000 },
+    { ...doc.items[1], taxSpecific: 999 }] };
+  expect(sanitizedInvoiceMismatchEvidence(["items[0].taxSpecific", "items[1].taxSpecific"], doc, actual))
+    .toMatchObject({ schemaVersion: 1, fields: [
+      { itemIndex: 0, quantity: 2, expected: { value: 2000 }, actual: { value: 1000 } },
+      { itemIndex: 1, quantity: 1, expected: { value: 1000 }, actual: { value: 999 } },
+    ] });
+  expect(sanitizedInvoiceMismatchEvidence(["client.name"], doc, actual)).toBeUndefined();
+  expect(sanitizedInvoiceMismatchEvidence(Array(21).fill("items[0].taxSpecific"), doc, actual)).toBeUndefined();
 });
 
 test("does not convert an unknown GET invoice type to FV", async () => {
