@@ -35,6 +35,8 @@
     "restaurants:dev-auth": "node scripts/dev-auth/run.mjs",
     "restaurants:deploy:dev:targeted": "node scripts/deploy/dev-targeted-restaurants-lambdas.mjs",
     "lambda:code-release:dev": "node scripts/deploy/dev-immutable-lambda-code-release.mjs",
+    "fiscal:reconciliation-release:dev:prepare": "node scripts/deploy/prepare-dev-reconciliation-diagnostics-release.mjs",
+    "fiscal:reconciliation-lifecycle:dev": "node scripts/deploy/dev-reconciliation-lifecycle-release.mjs",
     "fiscal:release:dev:prepare": "node scripts/deploy/prepare-dev-contained-fiscal-release.mjs",
     "fiscal:release:dev:verify": "node scripts/deploy/verify-dev-contained-fiscal-release.mjs"
   },

@@ -68,6 +68,11 @@ export const FISCAL_EXECUTOR_RELEASE = Object.freeze({
   functionName: "liass-ohada-dev-fiscal-compliance-real-test",
   logicalId: "RealTestExecutorA6E6815D",
 });
+export const FISCAL_RECONCILIATION_DIAGNOSTICS_RELEASE = Object.freeze({
+  ...FISCAL_EXECUTOR_RELEASE,
+  profile: "FISCAL_RECONCILIATION_DIAGNOSTICS_SINGLE_TARGET",
+  commit: "3a737e81e144309c88a9b04f4009f8b42f2714e0",
+});
 export const FISCAL_RECEIPT_STATUS_RELEASE = Object.freeze({
   profile: "FISCAL_RECEIPT_STATUS_SINGLE_TARGET",
   commit: "ae879820301e9fed49399a13459e2db97b60def6",
@@ -255,7 +260,7 @@ export function validateReleaseManifest(manifest, releaseDirectory) {
   const unifiedFiscalBinding = manifest?.releaseProfile === UNIFIED_FISCAL_BINDING_RELEASE.profile;
   const fiscalAddressAttestation = manifest?.releaseProfile === FISCAL_ADDRESS_ATTESTATION_RELEASE.profile;
   const boundReceipt = manifest?.releaseProfile === "BOUND_RECEIPT_READ_SINGLE_TARGET";
-  const singleTarget = manifest?.releaseProfile === "FISCAL_ITEM_DIAGNOSTIC_NA_SINGLE_TARGET" ? { ...FISCAL_EXECUTOR_RELEASE, commit: "699bb44", profile: "FISCAL_ITEM_DIAGNOSTIC_NA_SINGLE_TARGET" } : manifest?.releaseProfile === "FISCAL_ITEM_DIAGNOSTIC_SINGLE_TARGET" ? { ...FISCAL_EXECUTOR_RELEASE, commit: "a5cc930", profile: "FISCAL_ITEM_DIAGNOSTIC_SINGLE_TARGET" } : manifest?.releaseProfile === "FISCAL_GENERAL_ELIGIBILITY_SINGLE_TARGET" ? { ...FISCAL_EXECUTOR_RELEASE, commit: "1ea6606", profile: "FISCAL_GENERAL_ELIGIBILITY_SINGLE_TARGET" } : manifest?.releaseProfile === FISCAL_CALCULATION_RECONCILIATION_RELEASE.profile ? FISCAL_CALCULATION_RECONCILIATION_RELEASE : manifest?.releaseProfile === CREDIT_ORIGINAL_RELEASE.profile ? CREDIT_ORIGINAL_RELEASE : manifest?.releaseProfile === DGI_SFE_SCENARIOS_RELEASE.profile ? DGI_SFE_SCENARIOS_RELEASE : boundReceipt ? { ...RESTAURANTS_RECEIPT_READ_RELEASE, profile: "BOUND_RECEIPT_READ_SINGLE_TARGET", commit: "d5a27a2" } : manifest?.releaseProfile === FISCAL_EXACT_UID_RELEASE.profile ? FISCAL_EXACT_UID_RELEASE : manifest?.releaseProfile === FISCAL_INTERRUPTED_RECEIPT_RELEASE.profile ? FISCAL_INTERRUPTED_RECEIPT_RELEASE : manifest?.releaseProfile === FISCAL_OPTIONAL_FIELDS_RELEASE.profile ? FISCAL_OPTIONAL_FIELDS_RELEASE : manifest?.releaseProfile === AUTOMATIC_FISCAL_GROUPS_RELEASE.profile ? AUTOMATIC_FISCAL_GROUPS_RELEASE : manifest?.releaseProfile === AUTOMATIC_FISCAL_SUBJECT_RELEASE.profile ? AUTOMATIC_FISCAL_SUBJECT_RELEASE : manifest?.releaseProfile === AUTOMATIC_FISCAL_RELEASE.profile ? AUTOMATIC_FISCAL_RELEASE : fiscalExecutor ? FISCAL_EXECUTOR_RELEASE : fiscalReceiptStatus ? FISCAL_RECEIPT_STATUS_RELEASE : receiptRead ? RESTAURANTS_RECEIPT_READ_RELEASE : fiscalGateOffRead ? FISCAL_STATUS_GATE_OFF_RELEASE : finalPublisher ? FINAL_PUBLISHER_RELEASE : undefined;
+  const singleTarget = manifest?.releaseProfile === FISCAL_RECONCILIATION_DIAGNOSTICS_RELEASE.profile ? FISCAL_RECONCILIATION_DIAGNOSTICS_RELEASE : manifest?.releaseProfile === "FISCAL_ITEM_DIAGNOSTIC_NA_SINGLE_TARGET" ? { ...FISCAL_EXECUTOR_RELEASE, commit: "699bb44", profile: "FISCAL_ITEM_DIAGNOSTIC_NA_SINGLE_TARGET" } : manifest?.releaseProfile === "FISCAL_ITEM_DIAGNOSTIC_SINGLE_TARGET" ? { ...FISCAL_EXECUTOR_RELEASE, commit: "a5cc930", profile: "FISCAL_ITEM_DIAGNOSTIC_SINGLE_TARGET" } : manifest?.releaseProfile === "FISCAL_GENERAL_ELIGIBILITY_SINGLE_TARGET" ? { ...FISCAL_EXECUTOR_RELEASE, commit: "1ea6606", profile: "FISCAL_GENERAL_ELIGIBILITY_SINGLE_TARGET" } : manifest?.releaseProfile === FISCAL_CALCULATION_RECONCILIATION_RELEASE.profile ? FISCAL_CALCULATION_RECONCILIATION_RELEASE : manifest?.releaseProfile === CREDIT_ORIGINAL_RELEASE.profile ? CREDIT_ORIGINAL_RELEASE : manifest?.releaseProfile === DGI_SFE_SCENARIOS_RELEASE.profile ? DGI_SFE_SCENARIOS_RELEASE : boundReceipt ? { ...RESTAURANTS_RECEIPT_READ_RELEASE, profile: "BOUND_RECEIPT_READ_SINGLE_TARGET", commit: "d5a27a2" } : manifest?.releaseProfile === FISCAL_EXACT_UID_RELEASE.profile ? FISCAL_EXACT_UID_RELEASE : manifest?.releaseProfile === FISCAL_INTERRUPTED_RECEIPT_RELEASE.profile ? FISCAL_INTERRUPTED_RECEIPT_RELEASE : manifest?.releaseProfile === FISCAL_OPTIONAL_FIELDS_RELEASE.profile ? FISCAL_OPTIONAL_FIELDS_RELEASE : manifest?.releaseProfile === AUTOMATIC_FISCAL_GROUPS_RELEASE.profile ? AUTOMATIC_FISCAL_GROUPS_RELEASE : manifest?.releaseProfile === AUTOMATIC_FISCAL_SUBJECT_RELEASE.profile ? AUTOMATIC_FISCAL_SUBJECT_RELEASE : manifest?.releaseProfile === AUTOMATIC_FISCAL_RELEASE.profile ? AUTOMATIC_FISCAL_RELEASE : fiscalExecutor ? FISCAL_EXECUTOR_RELEASE : fiscalReceiptStatus ? FISCAL_RECEIPT_STATUS_RELEASE : receiptRead ? RESTAURANTS_RECEIPT_READ_RELEASE : fiscalGateOffRead ? FISCAL_STATUS_GATE_OFF_RELEASE : finalPublisher ? FINAL_PUBLISHER_RELEASE : undefined;
   const multiTarget = manifest?.releaseProfile === RESTAURANTS_SPECIFIC_TAX_CLOSE_RELEASE.profile ? RESTAURANTS_SPECIFIC_TAX_CLOSE_RELEASE : manifest?.releaseProfile === RESTAURANTS_SPECIFIC_TAX_DRAFT_RELEASE.profile ? RESTAURANTS_SPECIFIC_TAX_DRAFT_RELEASE : manifest?.releaseProfile === RESTAURANTS_SPECIFIC_TAX_ORDER_RELEASE.profile ? RESTAURANTS_SPECIFIC_TAX_ORDER_RELEASE : manifest?.releaseProfile === RESTAURANTS_SPECIFIC_TAX_RELEASE.profile ? RESTAURANTS_SPECIFIC_TAX_RELEASE : manifest?.releaseProfile === CREDIT_WORKFLOW_RELEASE.profile ? CREDIT_WORKFLOW_RELEASE : manifest?.releaseProfile === DGI_STAY_TAX_LOCAL_RELEASE.profile ? DGI_STAY_TAX_LOCAL_RELEASE : organizationProfile ? ORGANIZATION_PROFILE_RELEASE
     : attestedFiscal ? RESTAURANTS_ATTESTED_FISCAL_RELEASE
     : fiscalGetExtension ? FISCAL_GET_EXTENSION_RELEASE
@@ -267,6 +272,15 @@ export function validateReleaseManifest(manifest, releaseDirectory) {
     ? "32453dc9a792a4ecf79682db72b75382d2bbbb40" : fixedRelease?.commit ?? "a4f5b225b4fce4424a85b1ea18ff96b03c97207e";
   const expectedArtifacts = multiTarget ? multiTarget.functions.length : singleTarget ? 1 : 77;
   assert.equal(manifest?.commit, expectedCommit, "Release commit is not approved");
+  if (fixedRelease === FISCAL_RECONCILIATION_DIAGNOSTICS_RELEASE) {
+    assert.deepEqual(manifest?.eventSourceFence, {
+      functionName: FISCAL_RECONCILIATION_DIAGNOSTICS_RELEASE.functionName,
+      uuid: "a0061568-5e7e-4a5c-b3e7-b470172701d1",
+      eventSourceArn: "arn:aws:dynamodb:eu-west-3:570197775998:table/liass-ohada-dev-restaurants-table/stream/2026-11-18T13:03:35.908",
+      requiredExecutionState: "Disabled",
+      restoreState: "Enabled",
+    }, "Fiscal stream fence is missing or changed");
+  }
   const artifacts = finalPublisher && manifest.artifact ? [{
     functionName: manifest.target.functionName,
     logicalId: manifest.target.logicalId,
@@ -311,6 +325,15 @@ function command(args, profile, capture = true) {
   });
 }
 function awsJson(args, profile) { return JSON.parse(command(args, profile)); }
+
+function assertExecutionFence(manifest, profile) {
+  const fence = manifest.eventSourceFence;
+  if (!fence) return;
+  const mapping = awsJson(["lambda", "get-event-source-mapping", "--uuid", fence.uuid], profile);
+  assert.equal(mapping.FunctionArn?.split(":").at(-1), fence.functionName, "Fiscal stream fence targets another function");
+  assert.equal(mapping.EventSourceArn, fence.eventSourceArn, "Fiscal stream fence targets another source");
+  assert.equal(mapping.State, fence.requiredExecutionState, `Fiscal stream must be ${fence.requiredExecutionState} before release or rollback`);
+}
 
 function parseArguments(argv) {
   const result = { mode: "plan", profile: "rem" };
@@ -371,6 +394,7 @@ function downloadRollbackZip(location, file) {
 }
 
 function executeRelease({ releaseDirectory, evidenceDirectory, profile, approvalId, manifest, targets, preflight }) {
+  assertExecutionFence(manifest, profile);
   const rollbackDirectory = join(evidenceDirectory, "rollback-artifacts");
   mkdirSync(rollbackDirectory, { recursive: true });
   const evidence = { ...preflight, mode: "CODE_ONLY_EXECUTION", approvalId, startedAt: new Date().toISOString(), updates: [], rollback: [] };
@@ -398,6 +422,7 @@ function executeRelease({ releaseDirectory, evidenceDirectory, profile, approval
 }
 
 function rollbackRelease({ evidenceDirectory, profile, approvalId, manifest, targets }) {
+  assertExecutionFence(manifest, profile);
   const evidenceFile = join(evidenceDirectory, "execution-evidence.json");
   if (!existsSync(evidenceFile)) throw new Error("Rollback requires retained execution-evidence.json");
   const evidence = readJson(evidenceFile);
