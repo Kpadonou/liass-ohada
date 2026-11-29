@@ -41,7 +41,10 @@ export class RealTestFiscalExecutor extends Construct {
       bucketName: `liass-ohada-${props.stage}-fiscal-test-diagnostics-${Stack.of(this).account}-${Stack.of(this).region}`,
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true, versioned: false, removalPolicy: RemovalPolicy.RETAIN,
-      lifecycleRules: [{ expiration: Duration.days(30), abortIncompleteMultipartUploadAfter: Duration.days(1) }],
+      lifecycleRules: [
+        { expiration: Duration.days(30), abortIncompleteMultipartUploadAfter: Duration.days(1) },
+        { prefix: "reconciliation/v1/", expiration: Duration.days(7) },
+      ],
     });
     const role = new iam.Role(this, "ExecutionRole", { roleName: `liass-ohada-${props.stage}-fiscal-test-execution`, assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com") });
     const functionName = `liass-ohada-${props.stage}-fiscal-compliance-real-test`;

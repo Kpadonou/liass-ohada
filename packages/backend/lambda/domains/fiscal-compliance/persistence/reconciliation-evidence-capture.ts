@@ -22,7 +22,7 @@ const artifactSchema = z.object({ schemaVersion: z.literal(1), fields: z.array(z
       ctx.addIssue({ code: "custom", message: "Item index mismatch" });
 });
 
-/** Separate sanitized artifact. The bucket enforces private access, encryption and 30-day expiration. */
+/** Separate sanitized artifact. The bucket enforces private access, encryption and 7-day prefix expiration. */
 export class ReconciliationEvidenceCapture {
   constructor(private readonly bucket: string, private readonly client = new S3Client({ maxAttempts: 1 })) {}
 

@@ -40,12 +40,15 @@ function synthAdjudication() {
   new RealTestFiscalExecutor(stack, "Fiscal", { stage: "dev", api, authorizer, table, restaurantsTable });
   return Template.fromStack(stack);
 }
-test("private 30-day SSE-S3 bucket and dedicated write-only execution role", () => {
+test("private SSE-S3 bucket retains general diagnostics for 30 days and reconciliation evidence for 7", () => {
   const template = synth();
   template.hasResourceProperties("AWS::S3::Bucket", {
     BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] },
     PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true },
-    LifecycleConfiguration: { Rules: [{ Status: "Enabled", ExpirationInDays: 30, AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } }] },
+    LifecycleConfiguration: { Rules: [
+      { Status: "Enabled", ExpirationInDays: 30, AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } },
+      { Status: "Enabled", Prefix: "reconciliation/v1/", ExpirationInDays: 7 },
+    ] },
   });
   template.hasResourceProperties("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({
     FISCAL_REAL_TEST_ENABLED: "0",
