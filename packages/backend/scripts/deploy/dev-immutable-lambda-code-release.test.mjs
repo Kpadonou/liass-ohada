@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { configurationFingerprint, CREDIT_WORKFLOW_RELEASE, CREDIT_ORIGINAL_RELEASE, DGI_STAY_TAX_LOCAL_RELEASE, DGI_SFE_SCENARIOS_RELEASE, FINAL_PUBLISHER_RELEASE, FISCAL_EXECUTOR_RELEASE, FISCAL_RECEIPT_STATUS_RELEASE, RESTAURANTS_RECEIPT_READ_RELEASE, RESTAURANTS_SPECIFIC_TAX_RELEASE, RESTAURANTS_SPECIFIC_TAX_ORDER_RELEASE, RESTAURANTS_SPECIFIC_TAX_DRAFT_RELEASE, RESTAURANTS_SPECIFIC_TAX_CLOSE_RELEASE, FISCAL_STATUS_GATE_OFF_RELEASE, FISCAL_GET_EXTENSION_RELEASE, FISCAL_ADDRESS_ATTESTATION_RELEASE, FISCAL_OPTIONAL_FIELDS_RELEASE, ORGANIZATION_PROFILE_RELEASE, RESTAURANTS_ATTESTED_FISCAL_RELEASE, UNIFIED_FISCAL_BINDING_RELEASE, makePreflight, releaseFingerprint, validateReleaseManifest } from "./dev-immutable-lambda-code-release.mjs";
+import { configurationFingerprint, CREDIT_WORKFLOW_RELEASE, CREDIT_ORIGINAL_RELEASE, DGI_STAY_TAX_LOCAL_RELEASE, DGI_SFE_SCENARIOS_RELEASE, FINAL_PUBLISHER_RELEASE, FISCAL_EXECUTOR_RELEASE, FISCAL_RECEIPT_STATUS_RELEASE, FISCAL_TAX_SPECIFIC_GET_RECONCILIATION_RELEASE, RESTAURANTS_RECEIPT_READ_RELEASE, RESTAURANTS_SPECIFIC_TAX_RELEASE, RESTAURANTS_SPECIFIC_TAX_ORDER_RELEASE, RESTAURANTS_SPECIFIC_TAX_DRAFT_RELEASE, RESTAURANTS_SPECIFIC_TAX_CLOSE_RELEASE, FISCAL_STATUS_GATE_OFF_RELEASE, FISCAL_GET_EXTENSION_RELEASE, FISCAL_ADDRESS_ATTESTATION_RELEASE, FISCAL_OPTIONAL_FIELDS_RELEASE, ORGANIZATION_PROFILE_RELEASE, RESTAURANTS_ATTESTED_FISCAL_RELEASE, UNIFIED_FISCAL_BINDING_RELEASE, makePreflight, releaseFingerprint, validateReleaseManifest } from "./dev-immutable-lambda-code-release.mjs";
 
 const target = { account: "570197775998", region: "eu-west-3", stage: "dev" };
 const entry = (name, bytes) => ({ functionName: name, logicalId: "L", artifact: `artifacts/${name}.zip`, sha256Hex: "", codeSha256: "", liveCodeSha256: "old", liveLastModified: "2026-11-11T00:00:00.000+0000" });
@@ -50,6 +50,29 @@ test("validates only the approved fiscal executor in its single-target release p
     target, commit: FISCAL_EXECUTOR_RELEASE.commit, artifacts: [item] };
   assert.equal(validateReleaseManifest(manifest, directory).length, 1);
   manifest.artifacts[0].functionName = "liass-ohada-dev-accounting-post-entry";
+  assert.throws(() => validateReleaseManifest(manifest, directory), /Out-of-scope/);
+});
+test("taxSpecific GET reconciliation release is pinned to one executor, commit and stream fence", () => {
+  const { directory } = fixture();
+  const bytes = Buffer.from("tax-specific-get-reconciliation"), hashes = awaitableHash(bytes);
+  const item = { ...entry(FISCAL_TAX_SPECIFIC_GET_RECONCILIATION_RELEASE.functionName, bytes),
+    logicalId: FISCAL_TAX_SPECIFIC_GET_RECONCILIATION_RELEASE.logicalId,
+    sha256Hex: hashes.hex, codeSha256: hashes.base64 };
+  writeFileSync(join(directory, item.artifact), bytes);
+  const eventSourceFence = {
+    functionName: FISCAL_TAX_SPECIFIC_GET_RECONCILIATION_RELEASE.functionName,
+    uuid: "a0061568-5e7e-4a5c-b3e7-b470172701d1",
+    eventSourceArn: "arn:aws:dynamodb:eu-west-3:570197775998:table/liass-ohada-dev-restaurants-table/stream/2026-11-18T13:03:35.908",
+    requiredExecutionState: "Disabled", restoreState: "Enabled",
+  };
+  const manifest = { mode: "PREPARE_ONLY", deploymentExecuted: false,
+    releaseProfile: FISCAL_TAX_SPECIFIC_GET_RECONCILIATION_RELEASE.profile, target,
+    commit: FISCAL_TAX_SPECIFIC_GET_RECONCILIATION_RELEASE.commit,
+    eventSourceFence, artifacts: [item] };
+  assert.equal(validateReleaseManifest(manifest, directory).length, 1);
+  assert.throws(() => validateReleaseManifest({ ...manifest, commit: "unreviewed" }, directory), /commit/);
+  assert.throws(() => validateReleaseManifest({ ...manifest, eventSourceFence: undefined }, directory), /fence/);
+  item.functionName = "liass-ohada-dev-restaurants-publish-receipt";
   assert.throws(() => validateReleaseManifest(manifest, directory), /Out-of-scope/);
 });
 test("receipt status release targets only the existing fiscal executor", () => {
