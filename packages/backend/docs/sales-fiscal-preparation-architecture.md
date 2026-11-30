@@ -1,6 +1,6 @@
 # Sales fiscal preparation architecture decision package
 
-2026-11-30. `SALES-D04-A15-PREP-1`: RECOMMENDED; FORMAL APPROVALS PENDING. This documentation task supplies no architect, security, legal or Product Owner signature.
+2026-11-30. `SALES-D04-A15-PREP-1`: PRODUCT SCOPE ACCEPTED; INDEPENDENT FORMAL APPROVALS PENDING. Architectural, security, legal and compliance recommendations remain unapproved.
 
 Authority: [SPEC](../../../SPEC.md), [D04 baseline](sales-fiscalizable-document-v1-m2a.md), [shared V1 / D06](fiscalizable-document-v1-design.md), [DGI source register](fiscal-compliance/dgi-reference/README-COMPLIANCE.md), [scenario matrix](fiscal-compliance/compliance-matrix/dgi-sfe-20-tests-matrix.csv). Existing approval scopes remain unchanged.
 
@@ -10,7 +10,7 @@ Classification ERP_DOMAIN. SALES owns commercial issuance, treatment review, sou
 
 Select Option A. Adopt SALES-D04-2 / LIASS-SALES-FDV1-2 exactly as D04.2–D04.8 define: proof protocol LIASS-SALES-ISSUED-SOURCE-2 version 2, mapping version 2, initial projectionRevision 1, closed source whitelist, issuance publication binding, full coordinate coverage, immutable treatment evidence, distinct owner/shared fingerprints and independent JCS oracle verification. No alternative digest protocol. Missing evidence denies eligibility. Historical protocol-1 sources stay readable and ineligible; no retrospective enrichment.
 
-Initial producer scope: newly issued domestic XOF FV, positive ITEM lines, explicitly reviewed A/B, invoice AIB NONE/1%/5%, typed buyer and explicit payments. Credits, exports, discounts, free items, specific/stay taxes and other groups reject this path. This restriction requires Product Owner acceptance and does not narrow the shared contract.
+Initial producer scope: newly issued domestic XOF FV, positive ITEM lines, explicitly reviewed A/B, invoice AIB NONE/1%/5%, typed buyer and explicit payments. Credits, exports, discounts, free items, specific/stay taxes and other groups reject this path. The product subset accepted below does not narrow the shared contract. Additional positive-ITEM, discount/free-item and evidence restrictions remain technical recommendations; this scope decision does not separately approve them.
 
 ## Smallest bounded A15 extension
 
@@ -55,7 +55,7 @@ No named reviewer is established by evidence consulted. Roles below must be nomi
 | Decision | Required accountable reviewers | Approval |
 | --- | --- | --- |
 | D04 proof/mapping and Option A | Sales domain owner; Fiscal Compliance architect | PENDING |
-| Initial coverage | Product Owner | PENDING |
+| Initial product coverage | Product Owner | ACCEPTED 2026-11-30, limited to the attributable decision below |
 | Bounded A15 layout/budgets/atomicity | Sales persistence owner; Platform architect | PENDING; D01–D03 approval is insufficient |
 | Reviewer grant/self-review/revocation | Platform authorization owner; security reviewer | PENDING |
 | D15 evidence access/retention | Security, privacy and legal owners | PENDING |
@@ -67,4 +67,30 @@ Next implementable milestone after scoped approvals: bounded review authority/re
 
 Acceptance evidence: 08 A2/B3 with explicit 5%; 09 A2/B3 with synthetic verified buyer and explicit 1%; NONE compatibility; full proof/preimage/JCS oracle equality; HT/TTC/AIB/payment reconciliation; artifact missing/tamper/overflow denial; declared IFU denial; tenant/reviewer revocation denial; draft/review/authority races; issuance replay/ambiguous-outcome recovery; legacy invoice/credit/payment/receivable regression; focused tests and shared/backend builds. Technical results, runtime evidence, Product Owner acceptance and real DGI evidence stay separate. Local tests cannot close official scenario approval.
 
-References consulted include repository platform/fiscal/accounting/DynamoDB skills, OHADA domain mapping and accounting proof/justification provisions, current KeyFactory and Sales/Fiscal Compliance source boundaries. This package changes no legal rule, monetary calculation, runtime contract or approved status.
+References consulted include repository platform/fiscal/accounting/DynamoDB skills, OHADA domain mapping and accounting proof/justification provisions, current KeyFactory and Sales/Fiscal Compliance source boundaries. This package changes no legal rule, monetary calculation or runtime contract. Only the product-scope acceptance below changes approval status.
+
+## Formal Product Owner scope acceptance — 2026-11-30
+
+Decision: **ACCEPTED — INITIAL PRODUCT SCOPE ONLY**, package `SALES-D04-A15-PREP-1`. Authority: the Product Owner's explicit instruction in the Codex chat, dated November 30, 2026, beginning “Record the Product Owner's formal acceptance of the initial Liass-Sales fiscalization scope in SALES-D04-A15-PREP-1.” Attribution is to that instruction and role; no personal name or independent reviewer signature is inferred.
+
+Accepted scope: domestic XOF Sales invoices (FV); fiscal groups A/B; invoice AIB None/1%/5%; reuse shared Fiscal Compliance. Credits, exports, other fiscal groups and specialized taxes are deferred. This is a product scope decision, not evidence of DGI approval, legal applicability, architectural compatibility, runtime correctness or implementation acceptance. D04, A15, D06/U01, security, compliance, retention, A05, D09 and B01 gates retain their independent status. In particular, accepting AIB as a product requirement does not resolve U01.
+
+## Focused approval requests, in priority order
+
+Record each response against this package with reviewer identity, accountable role, date, exact approved scope/version, conditions and evidence reference. Silence or implementation success is not approval. These requests are prepared for review; no external message has been sent.
+
+1. **AIB/U01 — Fiscal Compliance architect and D06 Platform Architect/Product Owner; Benin compliance owner for applicability/calculation:** approve or reject the proposed versioned Benin preparation adjunct outside closed shared V1, bound to snapshotDigest/source/revision, with no change to commercial totals or subtractive tax lines. Explicitly decide whether an AIB-bearing source remains eligible under U01. Specify accepted AIB base, rounding, payable/payment reconciliation and authoritative policy evidence. If incompatible, identify the separately versioned contract decision required. Product scope acceptance alone supplies none of these dispositions.
+2. **D04 — Sales domain owner and Fiscal Compliance architect:** approve or reject SALES-D04-2 / LIASS-SALES-FDV1-2 and Option A, including exact proof/publication preimages, treatment evidence authenticity, source whitelist, coordinates, projection revision and oracle acceptance. Confirm initial technical exclusions and immutable historical-source denial; Product Owner must accept any additional product restrictions beyond the recorded subset.
+3. **A15 — Sales persistence owner and Platform architect:** approve or condition the three proposed review layouts, keys, 128/4/4 KiB budgets, bounded artifact resolver, strong reads and atomic selection/issuance/receipt conditions. Review representative marshalled fixtures and complete transaction counts/bytes before writer approval. Specify allowable implementation evidence work if measurements are still missing; do not treat the existing D01–D03 layout approval as approval of these writers.
+4. **Review security — Platform authorization owner and security reviewer:** approve exact grant administration and authoritative grant-version fencing, tenant/source access, self-review denial, revocation races and reference-only audit. Identify approved role/grant persistence before implementation; the review layout does not implicitly authorize a new Platform grant writer.
+5. **Retention/access — security, privacy and legal owners (D15):** approve evidence readers, retention while referenced, exceptional deletion handling and audit policy for immutable review/IFU evidence. Supply applicable policy authority; no duration is inferred here.
+6. **Benin compliance — compliance owner and applicable A05 approver:** approve fiscal XOF authority, A/B applicability and HT/TTC reconciliation policy; define accepted IFU verification methods, exact identity binding, validity/revocation and evidence access. Confirm permitted NO_IFU cases and keep synthetic scenario-09 verification distinct from genuine evidence.
+7. **Later integration — fiscal persistence owner/Platform architect for D09, security/privacy owners for D15, Sales owner/Fiscal Compliance architect for B01:** disposition legacy obligation binding and new fiscal preparation payload/cutover before any durable shared integration; approve actual producer artifacts only after runtime evidence exists.
+
+## First technical lot after its prerequisites
+
+**Lot 1: SALES-owned immutable treatment review and issuance proof foundation**, local validation only. Required recorded approvals: D04; bounded A15 including layout/measurement evidence; review-grant security; D15 retention/access; and Product Owner disposition of any additional coverage restriction. If these approvals require measurements first, prepare only synthetic serialization/transaction-size evidence for their review; no writer activation is inferred.
+
+Implement the approved bounded resolver/review authority and issuance snapshot/receipt binding, preserving commercial arithmetic, sequence/idempotency and legacy reads. Deliver protocol-2 proof/publication/projection evidence with oracle, missing/tampered artifact, tenant/reviewer, concurrency, overflow and replay tests plus shared/backend builds. No shared fiscal writer, provider mapping execution or fiscal eligibility claim is part of this lot. Local synthetic treatment fixtures do not authorize real tax applicability.
+
+AIB/U01 may be decided in parallel with Lot 1 approval and remains a hard prerequisite to the subsequent scenario-08/09 preparation lot. That subsequent lot also requires Benin calculation/IFU/XOF authority and the applicable D09/D15 persistence disposition. B01 acceptance follows actual complete producer evidence; Product Owner runtime acceptance remains separate. The immediate next implementation action is Lot 1 only after its listed approvals, not automatic implementation from this product decision.
