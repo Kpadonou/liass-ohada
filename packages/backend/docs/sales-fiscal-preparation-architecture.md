@@ -1,6 +1,6 @@
 # Sales fiscal preparation architecture decision package
 
-2026-11-30. `SALES-D04-A15-PREP-1`: PRODUCT SCOPE ACCEPTED; INDEPENDENT FORMAL APPROVALS PENDING. Architectural, security, legal and compliance recommendations remain unapproved.
+2026-11-30. `SALES-D04-A15-PREP-1`: PRODUCT SCOPE ACCEPTED; D04 OPTION A AND BOUNDED A15 APPROVED FOR SCOPED DEV IMPLEMENTATION — 2026-11-30. External/legal and remaining independent gates are recorded below.
 
 Authority: [SPEC](../../../SPEC.md), [D04 baseline](sales-fiscalizable-document-v1-m2a.md), [shared V1 / D06](fiscalizable-document-v1-design.md), [DGI source register](fiscal-compliance/dgi-reference/README-COMPLIANCE.md), [scenario matrix](fiscal-compliance/compliance-matrix/dgi-sfe-20-tests-matrix.csv). Existing approval scopes remain unchanged.
 
@@ -50,14 +50,14 @@ Sales frozen HT/net, commercial tax and TTC remain authoritative. Explicit A/B a
 
 ## Accountable decisions and implementation gate
 
-No named reviewer is established by evidence consulted. Roles below must be nominated; none is a fabricated signature.
+The founder/Product Owner explicitly assumes all internal accountable roles in the approval below. Role names describe responsibilities, not separate teams or required independent signatures. External authority/evidence requirements remain independent.
 
 | Decision | Required accountable reviewers | Approval |
 | --- | --- | --- |
-| D04 proof/mapping and Option A | Sales domain owner; Fiscal Compliance architect | PENDING |
+| D04 proof/mapping and Option A | Founder/Product Owner assuming internal Sales/architecture accountability | APPROVED for scoped DEV foundation, 2026-11-30 |
 | Initial product coverage | Product Owner | ACCEPTED 2026-11-30, limited to the attributable decision below |
-| Bounded A15 layout/budgets/atomicity | Sales persistence owner; Platform architect | PENDING; D01–D03 approval is insufficient |
-| Reviewer grant/self-review/revocation | Platform authorization owner; security reviewer | PENDING |
+| Bounded A15 layout/budgets/atomicity | Founder/Product Owner assuming internal persistence/architecture accountability | APPROVED for scoped DEV foundation, 2026-11-30; safeguards retained |
+| Reviewer grant/self-review/revocation | Founder/Product Owner assuming internal security accountability | Restrictive internal DEV defaults authorized by foundation instruction; broader delegated grant design deferred |
 | D15 evidence access/retention | Security, privacy and legal owners | PENDING |
 | AIB adjunct versus U01 and applicability/calculation | Fiscal Compliance architect; D06 Platform Architect/Product Owner; Benin compliance owner | PENDING; blocks 08/09 |
 | IFU verification and fiscal XOF/A05 authority | Benin compliance owner; applicable compliance approver | PENDING |
@@ -94,3 +94,19 @@ Record each response against this package with reviewer identity, accountable ro
 Implement the approved bounded resolver/review authority and issuance snapshot/receipt binding, preserving commercial arithmetic, sequence/idempotency and legacy reads. Deliver protocol-2 proof/publication/projection evidence with oracle, missing/tampered artifact, tenant/reviewer, concurrency, overflow and replay tests plus shared/backend builds. No shared fiscal writer, provider mapping execution or fiscal eligibility claim is part of this lot. Local synthetic treatment fixtures do not authorize real tax applicability.
 
 AIB/U01 may be decided in parallel with Lot 1 approval and remains a hard prerequisite to the subsequent scenario-08/09 preparation lot. That subsequent lot also requires Benin calculation/IFU/XOF authority and the applicable D09/D15 persistence disposition. B01 acceptance follows actual complete producer evidence; Product Owner runtime acceptance remains separate. The immediate next implementation action is Lot 1 only after its listed approvals, not automatic implementation from this product decision.
+
+## Founder internal approval and DEV foundation — 2026-11-30
+
+Attribution: the founder/Product Owner's explicit Codex instruction beginning “Liass-OHADA currently operates under a single accountable decision-maker” and approving “SALES-D04-2 Option A architecture and the bounded A15 design … for scoped DEV implementation, subject to the documented integrity and security safeguards.” This supersedes the earlier requirement to nominate separate internal reviewers. The same person assumes architecture, product, security, persistence and internal compliance governance; no independent review or external certification is asserted. Initial product scope remains unchanged. The instruction explicitly authorizes this first foundation lot with restrictive security defaults. Earlier pending requests are historical where this scoped decision now applies.
+
+Implementation disposition: reuse RevisionStore for bounded review revision, current selection and immutable history. Its established entity suffixes CURRENT/SELECTION are used rather than duplicating a second store for the proposal's descriptive names. Existing table, KeyFactory org partition and approved proposed SK shapes are retained. Revision cap 128 KiB; current/history 4 KiB each; artifact cap 64 KiB; existing invoice 350 KiB and receipt 8 KiB guards remain. No resource, index, offload or public review API.
+
+Restrictive DEV review authority: deployment-controlled `SALES_FISCAL_REVIEW_AUTHORITIES` is a bounded JSON array of exact `{orgId,userId,authorityReference,authorityVersion,rules:[{id,version,digest}]}` assignments. Empty configuration denies all. Rules are explicitly pinned canonical artifact digests, not inferred from commercial rates. The internal review command also requires canonical active direct COMPANY OWNER access; Platform supplies an authoritative membership condition in both revision/selection transactions and invoice issuance. OWNER alone is insufficient. Configuration is not a client field and has no application writer. Self-issuance by the treatment reviewer is denied. No assignment was installed or live data written by this task.
+
+Configuration changes require a controlled DEV code/config release with old versions drained; environment configuration alone does not instantly revoke an already-running Lambda. For immediate authoritative fencing revoke the canonical reviewer membership or disable the invoice review selection, both checked in issuance. Future delegated grants/hot configuration need a separately reviewed owner boundary; no new grant persistence or implied legal approval is introduced here.
+
+Internal review publication checks exact XOF draft/version and complete unique line/rate correspondence, creates canonical evidence/approval bytes under the authenticated reviewer identity, and conditionally activates the selection. Failed selection leaves at most an immutable unused revision and reports failure; reread selection before retrying an ambiguous review outcome. No commercial success is reported from a revision alone. Corrections require a new review/selection version. Issuance explicitly opts in with treatmentReviewReference; ordinary issuance stays compatible. Snapshot/digest/reference and receipt are committed with invoice/sequence, two existing authority checks, selected-review condition and current reviewer-membership condition (seven operations total). Receipt replay returns the original binding without requiring today's reviewer authority; changed review intent conflicts. Trusted internal issued-evidence reads verify source authority, receipt, snapshot and exact immutable review; historical evidence resolution never uses current mutable customer/catalog facts. Internal evidence fields are stripped from public responses.
+
+This lot does not complete the shared V1 producer, D04 source-proof/projection runtime acceptance or B01. No new durable Fiscal Compliance integration is enabled. Remaining gates: AIB adjunct/U01 compatibility; fiscal-law applicability and approved calculation policy; genuine IFU verification; fiscal currency/A05 authority; D09/D15 disposition for later fiscal preparation payload/cutover; actual producer evidence and Product Owner runtime acceptance; production and DGI authorization. The founder is accountable for internal dispositions; genuine external evidence cannot be self-created. Retention defaults prohibit TTL/ordinary deletion of referenced evidence, keep access internal and bodies out of logs; any exceptional deletion, broader reader policy or operational retention duration remains a legal/privacy decision before rollout.
+
+Local foundation verification: 108 focused tests passed across treatment foundation, invoice service/repository/contracts and existing producer denial suites; shared/backend and frontend development builds passed. Production frontend build could not run because its generated environment file is absent. No DEV application/runtime or Product Owner manual acceptance is claimed. An accidentally broad Jest invocation was interrupted after failures in untouched capture-adjudication and guest-submission tests; those were not repaired or represented as passing. No DGI call, AWS deployment, production access or historical data mutation occurred.

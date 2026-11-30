@@ -1,3 +1,5 @@
+import { salesTreatmentFields } from "@liass-ohada/shared/sales";
+import { verifyTreatmentBinding } from "../authority/sales-treatment-integrity";
 import {
   salesAuthorityFields,
   SalesCalculationBinding,
@@ -47,6 +49,7 @@ const SalesInvoiceLinePersistenceSchema = SalesInvoiceLineSchema.omit({
 const SalesInvoiceItemBaseSchema = z
   .object({
     ...salesAuthorityFields,
+    ...salesTreatmentFields,
     PK: z.string().min(1),
     SK: z.string().startsWith("SALES_INVOICE#"),
     entityType: z.literal("SALES_INVOICE"),
@@ -104,6 +107,8 @@ const SalesInvoiceSequenceItemSchema = z
 const SalesInvoiceIssueIdempotencyItemSchema = z
   .object({
     issuanceAuthorityDigest: salesAuthorityFields.issuanceAuthorityDigest,
+    lineTreatmentDigest: salesTreatmentFields.lineTreatmentDigest,
+    treatmentReviewReference: salesTreatmentFields.treatmentReviewReference,
     PK: z.string().min(1),
     SK: z.string().startsWith("SALES_INVOICE_ISSUE_IDEMPOTENCY#"),
     entityType: z.literal("SALES_INVOICE_ISSUE_IDEMPOTENCY"),
@@ -475,6 +480,34 @@ export class SalesInvoiceRepository {
     return record;
   }
 
+  static treatmentDraftCheck(
+    orgId: string,
+    invoiceId: string,
+    expectedVersion: number,
+  ): TransactWriteItem {
+    return {
+      ConditionCheck: {
+        TableName: config.TABLE_NAME,
+        Key: marshall({
+          PK: KeyFactory.orgKey(orgId),
+          SK: KeyFactory.salesInvoiceSK(invoiceId),
+        }),
+        ConditionExpression:
+          "entityType = :type AND orgId = :org AND #status = :draft AND #version = :version",
+        ExpressionAttributeNames: {
+          "#status": "status",
+          "#version": "version",
+        },
+        ExpressionAttributeValues: marshall({
+          ":type": "SALES_INVOICE",
+          ":org": orgId,
+          ":draft": "DRAFT",
+          ":version": expectedVersion,
+        }),
+      },
+    };
+  }
+
   static async issueAtomically(input: {
     orgId: string;
     invoice: SalesIssuedInvoice;
@@ -485,9 +518,16 @@ export class SalesInvoiceRepository {
     previousSequenceValue: string;
     nextSequenceValue: string;
     authorityChecks?: TransactWriteItem[];
+    treatmentChecks?: TransactWriteItem[];
   }): Promise<void> {
     {
       verifyIssuedAuthority(input.invoice, input.orgId);
+      verifyTreatmentBinding(input.invoice, input.orgId);
+      if (
+        (input.invoice.lineTreatmentSnapshot ? 2 : 0) !==
+        (input.treatmentChecks?.length ?? 0)
+      )
+        throw new AppError(409, "SALES_TREATMENT_CHECKS_REQUIRED");
       if (input.authorityChecks?.length !== 2)
         throw new AppError(409, "SALES_AUTHORITY_CHECKS_REQUIRED");
     }
@@ -505,6 +545,8 @@ export class SalesInvoiceRepository {
       entityType: "SALES_INVOICE_ISSUE_IDEMPOTENCY",
       orgId: input.orgId,
       issuanceAuthorityDigest: input.invoice.issuanceAuthorityDigest,
+      lineTreatmentDigest: input.invoice.lineTreatmentDigest,
+      treatmentReviewReference: input.invoice.treatmentReviewReference,
       clientRequestId: input.clientRequestId,
       invoiceId: input.invoice.id,
       issueDate: input.invoice.issueDate,
@@ -575,6 +617,7 @@ export class SalesInvoiceRepository {
               },
             },
             ...(input.authorityChecks ?? []),
+            ...(input.treatmentChecks ?? []),
           ],
         }),
       );
@@ -630,12 +673,18 @@ function authorityMetadata(value: {
   calculationBinding?: unknown;
   issuanceAuthoritySnapshot?: unknown;
   issuanceAuthorityDigest?: string;
+  lineTreatmentSnapshot?: unknown;
+  lineTreatmentDigest?: string;
+  treatmentReviewReference?: string;
 }) {
   return Object.fromEntries(
     Object.entries({
       calculationBinding: value.calculationBinding,
       issuanceAuthoritySnapshot: value.issuanceAuthoritySnapshot,
       issuanceAuthorityDigest: value.issuanceAuthorityDigest,
+      lineTreatmentSnapshot: value.lineTreatmentSnapshot,
+      lineTreatmentDigest: value.lineTreatmentDigest,
+      treatmentReviewReference: value.treatmentReviewReference,
     }).filter(([, v]) => v !== undefined),
   );
 }

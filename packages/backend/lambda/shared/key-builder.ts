@@ -439,6 +439,12 @@ export const KeyFactory = {
   thirdPartyPrefix: (type: string) => `TP#${type.toUpperCase()}#`,
   salesCustomerPrefix: () => "SALES_CUSTOMER#",
   salesItemPrefix: () => "SALES_ITEM#",
+  salesFiscalReviewRevisionSK: (id: string) => `SALES_FISCAL_REVIEW#REV#${id}`,
+  salesFiscalReviewCurrentSK: (id: string) => `SALES_FISCAL_REVIEW#INVOICE#${id}`,
+  salesFiscalReviewHistorySK: (id: string, version: number) => {
+    if (!Number.isSafeInteger(version) || version < 1) throw new Error("Invalid review version");
+    return `SALES_FISCAL_REVIEW#INVOICE#${id}#SELECTION#${String(version).padStart(16, "0")}`;
+  },
   salesInvoicePrefix: () => "SALES_INVOICE#",
   salesPaymentPrefix: (invoiceId: string) => `SALES_PAYMENT#${invoiceId}#`,
   salesCreditNotePrefix: (invoiceId: string) =>

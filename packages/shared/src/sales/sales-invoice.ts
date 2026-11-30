@@ -1,3 +1,4 @@
+import { salesTreatmentFields } from "./sales-treatment";
 import { salesAuthorityFields } from "./sales-issuance-authority";
 import { z } from "zod";
 import { SalesCustomerAddressSchema } from "./sales-customer";
@@ -110,6 +111,7 @@ export const SalesInvoiceLineSchema = z
 
 const invoiceHeaderFields = {
   ...salesAuthorityFields,
+  ...salesTreatmentFields,
   id: z.string().min(1),
   currency: CurrencyCodeSchema,
   customerId: z.string().min(1).optional(),
@@ -271,6 +273,7 @@ export const IssueSalesInvoiceRequestSchema = z
   .object({
     expectedVersion: z.number().int().positive(),
     clientRequestId: z.string().uuid(),
+    treatmentReviewReference: z.string().uuid().optional(),
     issueDate: SalesInvoiceIssueDateSchema,
   })
   .strict();

@@ -10,3 +10,5 @@ export * from "./sales-settings";
 export * from "./sales-fiscalizable-document";
 
 export * from "./sales-issuance-authority";
+
+export * from "./sales-treatment";

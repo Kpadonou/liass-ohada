@@ -1,4 +1,8 @@
 import {
+  SalesTreatmentService,
+  verifyTreatmentBinding,
+} from "../authority/sales-treatment-service";
+import {
   calculationBinding,
   assertCalculationBinding,
 } from "../authority/commercial-policy";
@@ -455,11 +459,27 @@ export class SalesInvoiceService {
         currency: current.currency,
         calculationBinding: current.calculationBinding,
       });
+      const treatment = request.treatmentReviewReference
+        ? await SalesTreatmentService.capture(
+            tenantId,
+            current,
+            request.treatmentReviewReference,
+            userId,
+            issuedAt,
+          )
+        : undefined;
       const issued = SalesInvoiceSchema.parse({
         ...current,
         status: "ISSUED",
         issuanceAuthoritySnapshot: authority.issuanceAuthoritySnapshot,
         issuanceAuthorityDigest: authority.issuanceAuthorityDigest,
+        ...(treatment
+          ? {
+              lineTreatmentSnapshot: treatment.lineTreatmentSnapshot,
+              lineTreatmentDigest: treatment.lineTreatmentDigest,
+              treatmentReviewReference: treatment.treatmentReviewReference,
+            }
+          : {}),
         invoiceNumber,
         issueDate: request.issueDate,
         issuedAt,
@@ -471,6 +491,7 @@ export class SalesInvoiceService {
         await SalesInvoiceRepository.issueAtomically({
           orgId: tenantId,
           authorityChecks: authority.checks,
+          treatmentChecks: treatment?.checks,
           invoice: issued,
           issuedByUserId: userId,
           clientRequestId: request.clientRequestId,
@@ -573,7 +594,8 @@ export class SalesInvoiceService {
     if (
       record.invoiceId !== invoiceId ||
       record.issueDate !== request.issueDate ||
-      record.originalExpectedVersion !== request.expectedVersion
+      record.originalExpectedVersion !== request.expectedVersion ||
+      record.treatmentReviewReference !== request.treatmentReviewReference
     ) {
       throw new AppError(409, "SALES_INVOICE_IDEMPOTENCY_KEY_REUSED");
     }
@@ -600,6 +622,12 @@ export class SalesInvoiceService {
       if (record.issuanceAuthorityDigest !== invoice.issuanceAuthorityDigest)
         throw new AppError(500, "SALES_INVOICE_IDEMPOTENCY_INTEGRITY_ERROR");
     }
+    verifyTreatmentBinding(invoice, orgId);
+    if (
+      record.lineTreatmentDigest !== invoice.lineTreatmentDigest ||
+      record.treatmentReviewReference !== invoice.treatmentReviewReference
+    )
+      throw new AppError(500, "SALES_TREATMENT_RECEIPT_INTEGRITY");
     return invoice;
   }
 

@@ -1,5 +1,11 @@
-import { ProductRolesSchema, type ProductRoles } from "@liass-ohada/shared/shared";
-import { GetItemCommand } from "@aws-sdk/client-dynamodb";
+import {
+  ProductRolesSchema,
+  type ProductRoles,
+} from "@liass-ohada/shared/shared";
+import {
+  GetItemCommand,
+  type TransactWriteItem,
+} from "@aws-sdk/client-dynamodb";
 import { unmarshall } from "@aws-sdk/util-dynamodb";
 import type { WorkspaceSummary } from "@liass-ohada/shared";
 import type { CabinetRole } from "@liass-ohada/shared";
@@ -65,9 +71,12 @@ export class TenantAccessService {
       productRoles: productRoles.success ? productRoles.data : undefined,
       role: typeof access.role === "string" ? access.role : undefined,
       cabinetRole: resolveCabinetRole(access),
-      cabinetId: typeof access.cabinetId === "string" ? access.cabinetId : undefined,
+      cabinetId:
+        typeof access.cabinetId === "string" ? access.cabinetId : undefined,
       accessSource:
-        typeof access.accessSource === "string" ? access.accessSource : undefined,
+        typeof access.accessSource === "string"
+          ? access.accessSource
+          : undefined,
       displayName:
         typeof access.displayName === "string" ? access.displayName : undefined,
       workspaceType:
@@ -80,6 +89,41 @@ export class TenantAccessService {
         typeof access.accountingFramework === "string"
           ? access.accountingFramework
           : undefined,
+    };
+  }
+
+  /** Owner-controlled authorization fence for internal evidence publication. */
+  static async directOwnerAuthority(
+    orgId: string,
+    userId: string,
+  ): Promise<TransactWriteItem> {
+    const a = await this.assertUserCanAccessOrg({ orgId, userId });
+    if (
+      a.role !== "OWNER" ||
+      a.workspaceType !== "COMPANY" ||
+      a.accessSource === "CABINET"
+    )
+      throw new AppError(403, "AUTHORITY_REVIEW_NOT_AUTHORIZED");
+    return {
+      ConditionCheck: {
+        TableName: config.PLATFORM_TABLE_NAME,
+        Key: {
+          PK: { S: KeyFactory.orgKey(orgId) },
+          SK: { S: KeyFactory.orgUserAccessSK(userId) },
+        },
+        ConditionExpression:
+          "entityType = :type AND orgId = :org AND userId = :user AND #status = :active AND #role = :owner AND workspaceType = :company AND (attribute_not_exists(accessSource) OR accessSource <> :cabinet)",
+        ExpressionAttributeNames: { "#status": "status", "#role": "role" },
+        ExpressionAttributeValues: {
+          ":type": { S: "USER_ORG_ACCESS" },
+          ":org": { S: orgId },
+          ":user": { S: userId },
+          ":active": { S: "ACTIVE" },
+          ":owner": { S: "OWNER" },
+          ":company": { S: "COMPANY" },
+          ":cabinet": { S: "CABINET" },
+        },
+      },
     };
   }
 
