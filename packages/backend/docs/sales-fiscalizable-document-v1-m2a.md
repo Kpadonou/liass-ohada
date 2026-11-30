@@ -352,3 +352,7 @@ Acceptance requires protocol-1 golden bytes/results unchanged; exact complete pr
 **Readiness: READY FOR FORMAL APPROVAL of this normative decision and proposed extensions/restrictions, NOT ready for source implementation or B01 acceptance.** Source evidence remains missing and is explicitly a prerequisite to runtime acceptance; it is not claimed complete by specification approval. If the approvers reject frozen capture or the narrower coverage, this proposal must be revised rather than defaulting to registry/rate inference.
 
 Safe next boundary after explicit approval is a separate scoped persistence/authority disposition for the new treatment capture/receipt/artifact resolver and reviewer authorization, followed only by specifically authorized SALES source implementation and M2-A complete-artifact evidence. No automatic M2-A producer completion, B01 approval or M2-B. D06 A05; D07–D10; D12; D15; D16's real-artifact gate; legacy D09 resolution; and other legal/production gates remain independent. No fiscal keys/writers, public routes, ProductAccess changes, provider or Restaurants integration are approved by D04.
+
+### 2026-11-30 architecture recommendation
+
+The [D04/A15 preparation package](sales-fiscal-preparation-architecture.md) specifies proposed review storage/resolution, reviewer authority, IFU states and the AIB/U01 approval question for scenarios 08/09. It records no formal approval and preserves all pending gates above.
