@@ -62,6 +62,7 @@ const reviewSchema = z
     invoiceId: ref,
     draftVersion: z.number().int().positive().safe(),
     draftDigest: artifact.shape.digest,
+    draftBytes: z.string().max(131072).optional(),
     selectionBaseVersion: z.number().int().min(0).safe(),
     reviewer: ref,
     reviewedAt: z.string().datetime(),
@@ -297,6 +298,7 @@ export class SalesTreatmentService {
         invoiceId,
         draftVersion: draft.version,
         draftDigest: draftDigest(draft),
+        draftBytes: canonical(clean(draft)),
         selectionBaseVersion: request.selectionBaseVersion,
         reviewer: actor,
         reviewedAt,
@@ -406,8 +408,13 @@ export class SalesTreatmentService {
     orgId: string,
     invoiceId: string,
     clientRequestId: string,
+    strictFiscal = false,
   ) {
-    const invoice = await SalesInvoiceRepository.get(orgId, invoiceId);
+    const invoice = await SalesInvoiceRepository.get(
+      orgId,
+      invoiceId,
+      strictFiscal,
+    );
     const receipt = await SalesInvoiceRepository.getIssueIdempotency(
       orgId,
       clientRequestId,
@@ -441,6 +448,50 @@ export class SalesTreatmentService {
       review.reviewedAt > invoice.issuedAt
     )
       throw new AppError(409, "SALES_TREATMENT_REVIEW_BINDING_INVALID");
+    if (strictFiscal) {
+      if (invoice.updatedAt !== invoice.issuedAt)
+        throw new AppError(409, "SALES_TREATMENT_SOURCE_CONFLICT");
+      if (
+        !review.draftBytes ||
+        hash(review.draftBytes) !== review.draftDigest ||
+        canonical(JSON.parse(review.draftBytes)) !== review.draftBytes
+      )
+        throw new AppError(409, "SALES_TREATMENT_SOURCE_CONFLICT");
+      const draft = SalesInvoiceSchema.parse(JSON.parse(review.draftBytes));
+      if (
+        draft.status !== "DRAFT" ||
+        draft.id !== invoice.id ||
+        draft.version !== review.draftVersion ||
+        canonical(clean(draft)) !== review.draftBytes
+      )
+        throw new AppError(409, "SALES_TREATMENT_SOURCE_CONFLICT");
+      const lifecycle = new Set([
+        "status",
+        "version",
+        "updatedAt",
+        "invoiceNumber",
+        "issueDate",
+        "issuedAt",
+        "issuanceAuthoritySnapshot",
+        "issuanceAuthorityDigest",
+        "lineTreatmentSnapshot",
+        "lineTreatmentDigest",
+        "treatmentReviewReference",
+      ]);
+      const economic = (v: object) =>
+        Object.fromEntries(
+          Object.entries(clean(v))
+            .filter(([k]) => !lifecycle.has(k))
+            .map(([k, v]) => [
+              k,
+              k === "lines"
+                ? [...v].sort((a, b) => a.position - b.position)
+                : v,
+            ]),
+        );
+      if (canonical(economic(draft)) !== canonical(economic(invoice)))
+        throw new AppError(409, "SALES_TREATMENT_SOURCE_CONFLICT");
+    }
     return { invoice, review };
   }
   static async resolve(

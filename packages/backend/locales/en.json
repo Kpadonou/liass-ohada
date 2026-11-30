@@ -526,5 +526,6 @@
   "SALES_TREATMENT_RULE_UNAPPROVED": "The approved treatment evidence is unavailable or no longer matches this invoice. Review the invoice before trying again.",
   "SALES_TREATMENT_SELECTION_CONFLICT": "The approved treatment evidence is unavailable or no longer matches this invoice. Review the invoice before trying again.",
   "SALES_TREATMENT_SELF_ISSUANCE_DENIED": "You are not authorized to perform this treatment review or issuance.",
-  "SALES_TREATMENT_SOURCE_CONFLICT": "The approved treatment evidence is unavailable or no longer matches this invoice. Review the invoice before trying again."
+  "SALES_TREATMENT_SOURCE_CONFLICT": "The approved treatment evidence is unavailable or no longer matches this invoice. Review the invoice before trying again.",
+  "SALES_V1_PROJECTION_INELIGIBLE": "This invoice does not have consistent approved source evidence for fiscal projection."
 }

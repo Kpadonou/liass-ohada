@@ -109,3 +109,7 @@ export type BeninPreparationInput = z.infer<typeof BeninPreparationInputSchema>;
 export type FiscalSourceRequest = z.infer<typeof FiscalSourceRequestSchema>;
 export type FiscalEnvironment = z.infer<typeof FiscalEnvironmentSchema>;
 export type FiscalLocalReadiness = z.infer<typeof FiscalLocalReadinessSchema>;
+
+export * from "./fiscalizable-document-v1";
+
+export * from "./benin-sales-projection-scope";

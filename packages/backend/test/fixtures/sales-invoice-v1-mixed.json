@@ -1,0 +1,170 @@
+{
+  "origin": "ISOLATED_SYNTHETIC_LOCAL_TEST",
+  "document": {
+    "schemaVersion": 1,
+    "orgId": "org-123",
+    "source": {
+      "domain": "SALES",
+      "documentType": "INVOICE",
+      "documentId": "SINV-90000000-0000-4000-8000-000000000001"
+    },
+    "sourceRevision": "4",
+    "sourceProof": {
+      "algorithm": "LIASS-SALES-ISSUED-SOURCE-2",
+      "digest": "8db4d6e8cc1de0b647be2bfd29305fe07835fd31d2de7cb54b77e9e79a46da75"
+    },
+    "projectionVersion": "LIASS-SALES-FDV1-2",
+    "projectionRevision": 1,
+    "projectionEvidenceDigest": "f585a0b7f68fe8f4eaf56a0dd5986f9f359020d20f64265c18183da0943dbd2d",
+    "canonicalizationProfile": "LIASS-FISCAL-C14N-1",
+    "snapshotDigest": "7dea84e07d87106c18ece8166f91f5c627d02c6073ef5b16fd4277a28ab7b408",
+    "commercialNumber": "00000001",
+    "issuedAt": "2026-11-04T12:00:00.000Z",
+    "issueDate": "2026-10-01",
+    "issueTimezone": "Africa/Porto-Novo",
+    "issuanceEvidence": {
+      "event": "SALES_ISSUED",
+      "reference": "INVOICE:SINV-90000000-0000-4000-8000-000000000001:4",
+      "digest": "65b14842c8feeebf14d15f5a0f3d92f953f5469e832c3629d7b1fb67b0241654",
+      "timezoneSourceReference": "11111111-1111-4111-8111-111111111111"
+    },
+    "currency": {
+      "code": "XOF",
+      "minorUnitScale": 0
+    },
+    "seller": {
+      "name": "Synthetic seller",
+      "country": "BJ",
+      "identifiers": []
+    },
+    "sellerProvenance": {
+      "identityReference": "11111111-1111-4111-8111-111111111111",
+      "identityVersion": "1",
+      "identityDigest": "2ac858c3174748af4644d5fcf0c89fab52b8f1680b8dbaee85d81255d3aa2efe",
+      "capturedAt": "2026-11-04T12:00:00.000Z",
+      "issuanceEventReference": "INVOICE:SINV-90000000-0000-4000-8000-000000000001:4"
+    },
+    "buyer": {
+      "kind": "UNIDENTIFIED"
+    },
+    "calculationPolicy": {
+      "id": "LIASS-SALES-LINE-HT-HALFUP",
+      "version": "1",
+      "definitionDigest": "c8d38f0350cab6a590e67aa1a02e831b3aa2f6ad780b0d4fa595d3a3eb0882c2",
+      "rounding": "HALF_UP",
+      "scope": "LINE"
+    },
+    "lines": [
+      {
+        "lineId": "SIL-90000000-0000-4000-8000-000000000002",
+        "sourceCoordinates": [
+          {
+            "sourceLineId": "SIL-90000000-0000-4000-8000-000000000002"
+          }
+        ],
+        "lineKind": "ITEM",
+        "fiscalTreatmentEvidence": {
+          "reference": "90000000-0000-4000-8000-000000000004:evidence:SIL-90000000-0000-4000-8000-000000000002",
+          "version": "1"
+        },
+        "position": 1,
+        "description": "Synthetic café 😀 漢字 A\nline",
+        "quantity": "2.5",
+        "unitPrice": "1000",
+        "priceBasis": "EXCLUDING_TAX",
+        "discount": {
+          "basis": "EXCLUDING_TAX",
+          "amountMinor": "0"
+        },
+        "netMinor": "2500",
+        "taxes": [
+          {
+            "taxId": "commercial-added-1",
+            "kind": "VAT",
+            "label": "Synthetic commercial tax",
+            "ratePercent": "0",
+            "basisMinor": "2500",
+            "amountMinor": "0",
+            "effect": "ADDED_TO_NET"
+          }
+        ],
+        "totalMinor": "2500"
+      },
+      {
+        "lineId": "SIL-90000000-0000-4000-8000-000000000003",
+        "sourceCoordinates": [
+          {
+            "sourceLineId": "SIL-90000000-0000-4000-8000-000000000003"
+          }
+        ],
+        "lineKind": "ITEM",
+        "fiscalTreatmentEvidence": {
+          "reference": "90000000-0000-4000-8000-000000000004:evidence:SIL-90000000-0000-4000-8000-000000000003",
+          "version": "1"
+        },
+        "position": 2,
+        "description": "Synthetic café 😀 漢字 B\nline",
+        "quantity": "3.25",
+        "unitPrice": "2000",
+        "priceBasis": "EXCLUDING_TAX",
+        "discount": {
+          "basis": "EXCLUDING_TAX",
+          "amountMinor": "0"
+        },
+        "netMinor": "6500",
+        "taxes": [
+          {
+            "taxId": "commercial-added-1",
+            "kind": "VAT",
+            "label": "Synthetic commercial tax",
+            "ratePercent": "18",
+            "basisMinor": "6500",
+            "amountMinor": "1170",
+            "effect": "ADDED_TO_NET"
+          }
+        ],
+        "totalMinor": "7670"
+      }
+    ],
+    "totals": {
+      "netMinor": "9000",
+      "taxMinor": "1170",
+      "totalMinor": "10170"
+    },
+    "kind": "INVOICE"
+  },
+  "evidence": {
+    "publicationBytes": "{\"kind\":\"publication\",\"payload\":{\"issuanceAuthorityDigest\":\"27babca4b6a6680ae20192a13955c929b5384ad30c86d7b2b0debfc02294d3fb\",\"issuanceEventReference\":\"INVOICE:SINV-90000000-0000-4000-8000-000000000001:4\",\"issueDate\":\"2026-10-01\",\"issuedAt\":\"2026-11-04T12:00:00.000Z\",\"issuedSourceVersion\":4,\"lineTreatmentDigest\":\"1b236ff1f6039e8faa1df0aa76798045e89e1e856d0020aea483f6a92500c9e9\",\"orgId\":\"org-123\",\"source\":{\"documentId\":\"SINV-90000000-0000-4000-8000-000000000001\",\"documentType\":\"INVOICE\",\"domain\":\"SALES\"},\"sourceRevision\":\"4\"},\"protocol\":\"LIASS-SALES-ISSUED-SOURCE-2\",\"version\":2}",
+    "sourceBytes": "{\"kind\":\"issued-source\",\"payload\":{\"document\":{\"calculationBinding\":{\"approvalReference\":\"D03-2026-11-04-COMMERCIAL-COMPATIBILITY\",\"calculationDefinitionFingerprint\":\"c8d38f0350cab6a590e67aa1a02e831b3aa2f6ad780b0d4fa595d3a3eb0882c2\",\"currencyCode\":\"XOF\",\"currencyRegistryDigest\":\"2d36e30d0f270a52306de2e95ce3bb2b978e45b99d9a4cdb41796724c86cc1b0\",\"currencyRegistryId\":\"LIASS-SALES-CURRENCY-COMPAT-2026-11-04\",\"currencyRegistryVersion\":\"1\",\"definitionBytesDigest\":\"440a482a247d581a1790c7f16c891acd117bbca6d28b2c28c4abfb0bd1e8e7f8\",\"minorUnitScale\":0,\"policyId\":\"LIASS-SALES-LINE-HT-HALFUP\",\"policyVersion\":\"1\"},\"createdAt\":\"2026-11-04T12:00:00.000Z\",\"currency\":\"XOF\",\"id\":\"SINV-90000000-0000-4000-8000-000000000001\",\"invoiceNumber\":\"00000001\",\"issuanceAuthorityDigest\":\"27babca4b6a6680ae20192a13955c929b5384ad30c86d7b2b0debfc02294d3fb\",\"issuanceAuthoritySnapshot\":{\"calculationBinding\":{\"approvalReference\":\"D03-2026-11-04-COMMERCIAL-COMPATIBILITY\",\"calculationDefinitionFingerprint\":\"c8d38f0350cab6a590e67aa1a02e831b3aa2f6ad780b0d4fa595d3a3eb0882c2\",\"currencyCode\":\"XOF\",\"currencyRegistryDigest\":\"2d36e30d0f270a52306de2e95ce3bb2b978e45b99d9a4cdb41796724c86cc1b0\",\"currencyRegistryId\":\"LIASS-SALES-CURRENCY-COMPAT-2026-11-04\",\"currencyRegistryVersion\":\"1\",\"definitionBytesDigest\":\"440a482a247d581a1790c7f16c891acd117bbca6d28b2c28c4abfb0bd1e8e7f8\",\"minorUnitScale\":0,\"policyId\":\"LIASS-SALES-LINE-HT-HALFUP\",\"policyVersion\":\"1\"},\"capturedAt\":\"2026-11-04T12:00:00.000Z\",\"documentId\":\"SINV-90000000-0000-4000-8000-000000000001\",\"documentType\":\"INVOICE\",\"issuanceEventReference\":\"INVOICE:SINV-90000000-0000-4000-8000-000000000001:4\",\"issueDate\":\"2026-10-01\",\"issuedAt\":\"2026-11-04T12:00:00.000Z\",\"issuedSourceVersion\":4,\"orgId\":\"org-123\",\"schemaVersion\":1,\"sellerAuthority\":{\"acceptanceReference\":\"acceptance\",\"acceptanceVersion\":\"1\",\"authorityReference\":\"PLATFORM_LEGAL_IDENTITY_REVIEW\",\"authorityVersion\":\"1\",\"evidenceReference\":\"11111111-1111-4111-8111-111111111111\",\"factStates\":[{\"evidenceReference\":\"acceptance\",\"fieldPath\":\"country\",\"state\":\"VERIFIED\"},{\"evidenceReference\":\"acceptance\",\"fieldPath\":\"name\",\"state\":\"VERIFIED\"}],\"identityDigest\":\"2ac858c3174748af4644d5fcf0c89fab52b8f1680b8dbaee85d81255d3aa2efe\",\"identityReference\":\"11111111-1111-4111-8111-111111111111\",\"identityVersion\":\"1\",\"legalEntityReference\":\"synthetic-entity\",\"orgId\":\"org-123\",\"seller\":{\"country\":\"BJ\",\"identifiers\":[],\"name\":\"Synthetic seller\"},\"subjectBindingState\":\"VERIFIED\"},\"timezoneAuthority\":{\"acceptedIdentifierArtifactDigest\":\"42c658d057c77948aa8d0208379b558cfa05a71d90708640bb48a9388a8f6bcc\",\"approvalReference\":\"timezone-approval\",\"orgId\":\"org-123\",\"reference\":\"11111111-1111-4111-8111-111111111111\",\"timezone\":\"Africa/Porto-Novo\",\"tzdbArtifactDigest\":\"77b541725937bb53bd92bd484c0b43bec8545e2d3431ee01f04ef8f2203ba2b7\",\"tzdbVersion\":\"2026a\",\"version\":\"1\"}},\"issueDate\":\"2026-10-01\",\"issuedAt\":\"2026-11-04T12:00:00.000Z\",\"lineCount\":2,\"lineTreatmentDigest\":\"1b236ff1f6039e8faa1df0aa76798045e89e1e856d0020aea483f6a92500c9e9\",\"lineTreatmentSnapshot\":{\"capturedAt\":\"2026-11-04T12:00:00.000Z\",\"documentId\":\"SINV-90000000-0000-4000-8000-000000000001\",\"documentType\":\"INVOICE\",\"entries\":[{\"approvalDigest\":\"a9e4646529a2306f18b3b65a7e091f30a214cee2cf91a1d782d4c4083bc581d1\",\"approvalReference\":\"90000000-0000-4000-8000-000000000004:approval:SIL-90000000-0000-4000-8000-000000000002\",\"approvalVersion\":\"1\",\"effect\":\"ADDED_TO_NET\",\"evidenceDigest\":\"ebbe3a6164bedd0d2a954fb9c7604f137a0c95a9b48ae95ec52d7d17e7437c9d\",\"evidenceReference\":\"90000000-0000-4000-8000-000000000004:evidence:SIL-90000000-0000-4000-8000-000000000002\",\"evidenceVersion\":\"1\",\"kind\":\"VAT\",\"label\":\"Synthetic commercial tax\",\"lineKind\":\"ITEM\",\"ratePercent\":\"0\",\"ruleId\":\"synthetic-A\",\"ruleVersion\":\"1\",\"sourceLineId\":\"SIL-90000000-0000-4000-8000-000000000002\",\"taxId\":\"commercial-added-1\"},{\"approvalDigest\":\"ce2a1661bb27ef4466be23aad579630249c9de8450fb74b2682910854200a920\",\"approvalReference\":\"90000000-0000-4000-8000-000000000004:approval:SIL-90000000-0000-4000-8000-000000000003\",\"approvalVersion\":\"1\",\"effect\":\"ADDED_TO_NET\",\"evidenceDigest\":\"7f6aa59c8648011ca72aefc131a67afc3e78183f57f0e040b84a1c5d4233987f\",\"evidenceReference\":\"90000000-0000-4000-8000-000000000004:evidence:SIL-90000000-0000-4000-8000-000000000003\",\"evidenceVersion\":\"1\",\"kind\":\"VAT\",\"label\":\"Synthetic commercial tax\",\"lineKind\":\"ITEM\",\"ratePercent\":\"18\",\"ruleId\":\"synthetic-B\",\"ruleVersion\":\"1\",\"sourceLineId\":\"SIL-90000000-0000-4000-8000-000000000003\",\"taxId\":\"commercial-added-1\"}],\"issuanceEventReference\":\"INVOICE:SINV-90000000-0000-4000-8000-000000000001:4\",\"issuedSourceVersion\":4,\"orgId\":\"org-123\",\"protocol\":\"LIASS-SALES-LINE-TREATMENT-1\",\"reviewedDraftVersion\":3,\"version\":1},\"lines\":[{\"createdAt\":\"2026-11-04T12:00:00.000Z\",\"description\":\"Synthetic café 😀 漢字 A\\nline\",\"id\":\"SIL-90000000-0000-4000-8000-000000000002\",\"position\":1,\"quantity\":\"2.5\",\"subtotal\":\"2500\",\"taxAmount\":\"0\",\"taxRate\":\"0\",\"total\":\"2500\",\"unitPrice\":\"1000\",\"updatedAt\":\"2026-11-04T12:00:00.000Z\"},{\"createdAt\":\"2026-11-04T12:00:00.000Z\",\"description\":\"Synthetic café 😀 漢字 B\\nline\",\"id\":\"SIL-90000000-0000-4000-8000-000000000003\",\"position\":2,\"quantity\":\"3.25\",\"subtotal\":\"6500\",\"taxAmount\":\"1170\",\"taxRate\":\"18\",\"total\":\"7670\",\"unitPrice\":\"2000\",\"updatedAt\":\"2026-11-04T12:00:00.000Z\"}],\"status\":\"ISSUED\",\"subtotal\":\"9000\",\"taxTotal\":\"1170\",\"total\":\"10170\",\"updatedAt\":\"2026-11-04T12:00:00.000Z\",\"version\":4},\"orgId\":\"org-123\",\"publication\":{\"digest\":\"65b14842c8feeebf14d15f5a0f3d92f953f5469e832c3629d7b1fb67b0241654\",\"reference\":\"INVOICE:SINV-90000000-0000-4000-8000-000000000001:4\"},\"source\":{\"documentId\":\"SINV-90000000-0000-4000-8000-000000000001\",\"documentType\":\"INVOICE\",\"domain\":\"SALES\"},\"sourceRevision\":\"4\"},\"protocol\":\"LIASS-SALES-ISSUED-SOURCE-2\",\"version\":2}",
+    "sourceProofBytes": "{\"kind\":\"source-proof\",\"payload\":{\"orgId\":\"org-123\",\"proofAlgorithm\":\"LIASS-SALES-ISSUED-SOURCE-2\",\"proofDigest\":\"8db4d6e8cc1de0b647be2bfd29305fe07835fd31d2de7cb54b77e9e79a46da75\",\"source\":{\"documentId\":\"SINV-90000000-0000-4000-8000-000000000001\",\"documentType\":\"INVOICE\",\"domain\":\"SALES\"},\"sourceRevision\":\"4\"},\"profile\":\"LIASS-FISCAL-C14N-1\",\"version\":1}",
+    "projectionBytes": "{\"kind\":\"projection-evidence\",\"payload\":{\"excluded\":[],\"included\":[{\"allocatedQuantity\":\"2.5\",\"allocatedTotalMinor\":\"2500\",\"coordinates\":[[\"SIL-90000000-0000-4000-8000-000000000002\",false,\"\",false,\"\",false,0,false,0]],\"lineId\":\"SIL-90000000-0000-4000-8000-000000000002\"},{\"allocatedQuantity\":\"3.25\",\"allocatedTotalMinor\":\"7670\",\"coordinates\":[[\"SIL-90000000-0000-4000-8000-000000000003\",false,\"\",false,\"\",false,0,false,0]],\"lineId\":\"SIL-90000000-0000-4000-8000-000000000003\"}],\"projectionRevision\":1,\"projectionVersion\":\"LIASS-SALES-FDV1-2\",\"sourceProofFingerprint\":\"4ffdaf68ab321ebf8f4881ad865f1ed9f85158e956ec3752c6ca0970d5c94b45\"},\"profile\":\"LIASS-FISCAL-C14N-1\",\"version\":1}",
+    "snapshotBytes": "{\"kind\":\"snapshot\",\"payload\":{\"buyer\":{\"kind\":\"UNIDENTIFIED\"},\"calculationPolicy\":{\"definitionDigest\":\"c8d38f0350cab6a590e67aa1a02e831b3aa2f6ad780b0d4fa595d3a3eb0882c2\",\"id\":\"LIASS-SALES-LINE-HT-HALFUP\",\"rounding\":\"HALF_UP\",\"scope\":\"LINE\",\"version\":\"1\"},\"canonicalizationProfile\":\"LIASS-FISCAL-C14N-1\",\"commercialNumber\":\"00000001\",\"currency\":{\"code\":\"XOF\",\"minorUnitScale\":0},\"issuanceEvidence\":{\"digest\":\"65b14842c8feeebf14d15f5a0f3d92f953f5469e832c3629d7b1fb67b0241654\",\"event\":\"SALES_ISSUED\",\"reference\":\"INVOICE:SINV-90000000-0000-4000-8000-000000000001:4\",\"timezoneSourceReference\":\"11111111-1111-4111-8111-111111111111\"},\"issueDate\":\"2026-10-01\",\"issueTimezone\":\"Africa/Porto-Novo\",\"issuedAt\":\"2026-11-04T12:00:00.000Z\",\"kind\":\"INVOICE\",\"lines\":[{\"description\":\"Synthetic café 😀 漢字 A\\nline\",\"discount\":{\"amountMinor\":\"0\",\"basis\":\"EXCLUDING_TAX\"},\"fiscalTreatmentEvidence\":{\"reference\":\"90000000-0000-4000-8000-000000000004:evidence:SIL-90000000-0000-4000-8000-000000000002\",\"version\":\"1\"},\"lineId\":\"SIL-90000000-0000-4000-8000-000000000002\",\"lineKind\":\"ITEM\",\"netMinor\":\"2500\",\"position\":1,\"priceBasis\":\"EXCLUDING_TAX\",\"quantity\":\"2.5\",\"sourceCoordinates\":[{\"sourceLineId\":\"SIL-90000000-0000-4000-8000-000000000002\"}],\"taxes\":[{\"amountMinor\":\"0\",\"basisMinor\":\"2500\",\"effect\":\"ADDED_TO_NET\",\"kind\":\"VAT\",\"label\":\"Synthetic commercial tax\",\"ratePercent\":\"0\",\"taxId\":\"commercial-added-1\"}],\"totalMinor\":\"2500\",\"unitPrice\":\"1000\"},{\"description\":\"Synthetic café 😀 漢字 B\\nline\",\"discount\":{\"amountMinor\":\"0\",\"basis\":\"EXCLUDING_TAX\"},\"fiscalTreatmentEvidence\":{\"reference\":\"90000000-0000-4000-8000-000000000004:evidence:SIL-90000000-0000-4000-8000-000000000003\",\"version\":\"1\"},\"lineId\":\"SIL-90000000-0000-4000-8000-000000000003\",\"lineKind\":\"ITEM\",\"netMinor\":\"6500\",\"position\":2,\"priceBasis\":\"EXCLUDING_TAX\",\"quantity\":\"3.25\",\"sourceCoordinates\":[{\"sourceLineId\":\"SIL-90000000-0000-4000-8000-000000000003\"}],\"taxes\":[{\"amountMinor\":\"1170\",\"basisMinor\":\"6500\",\"effect\":\"ADDED_TO_NET\",\"kind\":\"VAT\",\"label\":\"Synthetic commercial tax\",\"ratePercent\":\"18\",\"taxId\":\"commercial-added-1\"}],\"totalMinor\":\"7670\",\"unitPrice\":\"2000\"}],\"orgId\":\"org-123\",\"projectionEvidenceDigest\":\"f585a0b7f68fe8f4eaf56a0dd5986f9f359020d20f64265c18183da0943dbd2d\",\"projectionRevision\":1,\"projectionVersion\":\"LIASS-SALES-FDV1-2\",\"schemaVersion\":1,\"seller\":{\"country\":\"BJ\",\"identifiers\":[],\"name\":\"Synthetic seller\"},\"sellerProvenance\":{\"capturedAt\":\"2026-11-04T12:00:00.000Z\",\"identityDigest\":\"2ac858c3174748af4644d5fcf0c89fab52b8f1680b8dbaee85d81255d3aa2efe\",\"identityReference\":\"11111111-1111-4111-8111-111111111111\",\"identityVersion\":\"1\",\"issuanceEventReference\":\"INVOICE:SINV-90000000-0000-4000-8000-000000000001:4\"},\"source\":{\"documentId\":\"SINV-90000000-0000-4000-8000-000000000001\",\"documentType\":\"INVOICE\",\"domain\":\"SALES\"},\"sourceProof\":{\"algorithm\":\"LIASS-SALES-ISSUED-SOURCE-2\",\"digest\":\"8db4d6e8cc1de0b647be2bfd29305fe07835fd31d2de7cb54b77e9e79a46da75\"},\"sourceRevision\":\"4\",\"totals\":{\"netMinor\":\"9000\",\"taxMinor\":\"1170\",\"totalMinor\":\"10170\"}},\"profile\":\"LIASS-FISCAL-C14N-1\",\"version\":1}",
+    "canonicalDocument": "{\"buyer\":{\"kind\":\"UNIDENTIFIED\"},\"calculationPolicy\":{\"definitionDigest\":\"c8d38f0350cab6a590e67aa1a02e831b3aa2f6ad780b0d4fa595d3a3eb0882c2\",\"id\":\"LIASS-SALES-LINE-HT-HALFUP\",\"rounding\":\"HALF_UP\",\"scope\":\"LINE\",\"version\":\"1\"},\"canonicalizationProfile\":\"LIASS-FISCAL-C14N-1\",\"commercialNumber\":\"00000001\",\"currency\":{\"code\":\"XOF\",\"minorUnitScale\":0},\"issuanceEvidence\":{\"digest\":\"65b14842c8feeebf14d15f5a0f3d92f953f5469e832c3629d7b1fb67b0241654\",\"event\":\"SALES_ISSUED\",\"reference\":\"INVOICE:SINV-90000000-0000-4000-8000-000000000001:4\",\"timezoneSourceReference\":\"11111111-1111-4111-8111-111111111111\"},\"issueDate\":\"2026-10-01\",\"issueTimezone\":\"Africa/Porto-Novo\",\"issuedAt\":\"2026-11-04T12:00:00.000Z\",\"kind\":\"INVOICE\",\"lines\":[{\"description\":\"Synthetic café 😀 漢字 A\\nline\",\"discount\":{\"amountMinor\":\"0\",\"basis\":\"EXCLUDING_TAX\"},\"fiscalTreatmentEvidence\":{\"reference\":\"90000000-0000-4000-8000-000000000004:evidence:SIL-90000000-0000-4000-8000-000000000002\",\"version\":\"1\"},\"lineId\":\"SIL-90000000-0000-4000-8000-000000000002\",\"lineKind\":\"ITEM\",\"netMinor\":\"2500\",\"position\":1,\"priceBasis\":\"EXCLUDING_TAX\",\"quantity\":\"2.5\",\"sourceCoordinates\":[{\"sourceLineId\":\"SIL-90000000-0000-4000-8000-000000000002\"}],\"taxes\":[{\"amountMinor\":\"0\",\"basisMinor\":\"2500\",\"effect\":\"ADDED_TO_NET\",\"kind\":\"VAT\",\"label\":\"Synthetic commercial tax\",\"ratePercent\":\"0\",\"taxId\":\"commercial-added-1\"}],\"totalMinor\":\"2500\",\"unitPrice\":\"1000\"},{\"description\":\"Synthetic café 😀 漢字 B\\nline\",\"discount\":{\"amountMinor\":\"0\",\"basis\":\"EXCLUDING_TAX\"},\"fiscalTreatmentEvidence\":{\"reference\":\"90000000-0000-4000-8000-000000000004:evidence:SIL-90000000-0000-4000-8000-000000000003\",\"version\":\"1\"},\"lineId\":\"SIL-90000000-0000-4000-8000-000000000003\",\"lineKind\":\"ITEM\",\"netMinor\":\"6500\",\"position\":2,\"priceBasis\":\"EXCLUDING_TAX\",\"quantity\":\"3.25\",\"sourceCoordinates\":[{\"sourceLineId\":\"SIL-90000000-0000-4000-8000-000000000003\"}],\"taxes\":[{\"amountMinor\":\"1170\",\"basisMinor\":\"6500\",\"effect\":\"ADDED_TO_NET\",\"kind\":\"VAT\",\"label\":\"Synthetic commercial tax\",\"ratePercent\":\"18\",\"taxId\":\"commercial-added-1\"}],\"totalMinor\":\"7670\",\"unitPrice\":\"2000\"}],\"orgId\":\"org-123\",\"projectionEvidenceDigest\":\"f585a0b7f68fe8f4eaf56a0dd5986f9f359020d20f64265c18183da0943dbd2d\",\"projectionRevision\":1,\"projectionVersion\":\"LIASS-SALES-FDV1-2\",\"schemaVersion\":1,\"seller\":{\"country\":\"BJ\",\"identifiers\":[],\"name\":\"Synthetic seller\"},\"sellerProvenance\":{\"capturedAt\":\"2026-11-04T12:00:00.000Z\",\"identityDigest\":\"2ac858c3174748af4644d5fcf0c89fab52b8f1680b8dbaee85d81255d3aa2efe\",\"identityReference\":\"11111111-1111-4111-8111-111111111111\",\"identityVersion\":\"1\",\"issuanceEventReference\":\"INVOICE:SINV-90000000-0000-4000-8000-000000000001:4\"},\"snapshotDigest\":\"7dea84e07d87106c18ece8166f91f5c627d02c6073ef5b16fd4277a28ab7b408\",\"source\":{\"documentId\":\"SINV-90000000-0000-4000-8000-000000000001\",\"documentType\":\"INVOICE\",\"domain\":\"SALES\"},\"sourceProof\":{\"algorithm\":\"LIASS-SALES-ISSUED-SOURCE-2\",\"digest\":\"8db4d6e8cc1de0b647be2bfd29305fe07835fd31d2de7cb54b77e9e79a46da75\"},\"sourceRevision\":\"4\",\"totals\":{\"netMinor\":\"9000\",\"taxMinor\":\"1170\",\"totalMinor\":\"10170\"}}",
+    "classifications": [
+      {
+        "sourceLineId": "SIL-90000000-0000-4000-8000-000000000002",
+        "declaredGroup": "A",
+        "ruleReference": "synthetic-A",
+        "ruleVersion": "1",
+        "ruleDigest": "34a91f6b43f2a84cc7f744b9dabb189f2e6fa9ae1e36eb09399255fe8c63c1e9"
+      },
+      {
+        "sourceLineId": "SIL-90000000-0000-4000-8000-000000000003",
+        "declaredGroup": "B",
+        "ruleReference": "synthetic-B",
+        "ruleVersion": "1",
+        "ruleDigest": "879ae3327f1f795f0e79f16ee9188a244f4e7758486846c946bddfcd6d149c90"
+      }
+    ]
+  },
+  "readiness": {
+    "providerMutationEnabled": false,
+    "issues": [
+      "A05_FISCAL_CURRENCY_AUTHORITY_REQUIRED",
+      "FISCAL_APPLICABILITY_NOT_ESTABLISHED",
+      "B01_PRODUCER_ACCEPTANCE_REQUIRED",
+      "AIB_U01_NOT_ENABLED",
+      "PROVIDER_MAPPING_NOT_ENABLED"
+    ]
+  }
+}

@@ -527,5 +527,6 @@
   "SALES_TREATMENT_RULE_UNAPPROVED": "Les justificatifs de traitement approuvés sont indisponibles ou ne correspondent plus à cette facture. Vérifiez la facture avant de réessayer.",
   "SALES_TREATMENT_SELECTION_CONFLICT": "Les justificatifs de traitement approuvés sont indisponibles ou ne correspondent plus à cette facture. Vérifiez la facture avant de réessayer.",
   "SALES_TREATMENT_SELF_ISSUANCE_DENIED": "Vous n’êtes pas autorisé à effectuer cette validation de traitement ou cette émission.",
-  "SALES_TREATMENT_SOURCE_CONFLICT": "Les justificatifs de traitement approuvés sont indisponibles ou ne correspondent plus à cette facture. Vérifiez la facture avant de réessayer."
+  "SALES_TREATMENT_SOURCE_CONFLICT": "Les justificatifs de traitement approuvés sont indisponibles ou ne correspondent plus à cette facture. Vérifiez la facture avant de réessayer.",
+  "SALES_V1_PROJECTION_INELIGIBLE": "Cette facture ne dispose pas de justificatifs source approuvés et cohérents pour la projection fiscale."
 }

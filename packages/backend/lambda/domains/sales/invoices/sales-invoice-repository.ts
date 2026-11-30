@@ -5,7 +5,11 @@ import {
   SalesCalculationBinding,
 } from "@liass-ohada/shared/sales";
 import { TransactWriteItem } from "@aws-sdk/client-dynamodb";
-import { admission } from "@/lambda/shared/authority/integrity";
+import {
+  admission,
+  canonical,
+  clean,
+} from "@/lambda/shared/authority/integrity";
 import { verifyIssuedAuthority } from "../authority/sales-issuance-authority-service";
 import {
   AttributeValue,
@@ -362,6 +366,7 @@ export class SalesInvoiceRepository {
   static async get(
     orgId: string,
     invoiceId: string,
+    strictFiscal = false,
   ): Promise<SalesInvoice | undefined> {
     const result = await dynamoClient.send(
       new GetItemCommand({
@@ -374,7 +379,23 @@ export class SalesInvoiceRepository {
       }),
     );
     if (!result.Item) return undefined;
-    const item = SalesInvoiceItemSchema.parse(unmarshall(result.Item));
+    const raw = unmarshall(result.Item);
+    const item = SalesInvoiceItemSchema.parse(raw);
+    if (
+      strictFiscal &&
+      (canonical(clean(raw)) !== canonical(clean(item)) ||
+        [
+          item.subtotalMinor,
+          item.taxTotalMinor,
+          item.totalMinor,
+          ...item.lines.flatMap((l) => [
+            l.subtotalMinor,
+            l.taxAmountMinor,
+            l.totalMinor,
+          ]),
+        ].some((v) => !/^(0|[1-9]\d*)$/.test(v)))
+    )
+      throw new AppError(409, "SALES_TREATMENT_SOURCE_CONFLICT");
     if (item.orgId !== orgId || item.id !== invoiceId) return undefined;
     return toInvoice(item);
   }

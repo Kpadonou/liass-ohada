@@ -1,3 +1,4 @@
+import { projectSalesInvoiceV1 } from "./sales-invoice-v1-projection";
 import {
   SalesInvoiceSchema,
   SalesCreditNoteSchema,
@@ -11,7 +12,7 @@ import {
   hash,
 } from "@/lambda/shared/authority/integrity";
 
-/** D04 is OPEN. These requirements cannot be supplied by a caller's approval boolean. */
+/** Historical diagnostic requirements. The additive trusted projection below requires actual evidence. */
 export const SALES_V1_D04_BLOCKERS = Object.freeze([
   "SOURCE_PROOF_ALGORITHM_AND_PUBLICATION_BINDING",
   "PROJECTION_VERSION_REVISION_AND_COORDINATE_EVIDENCE",
@@ -21,10 +22,13 @@ export const SALES_V1_D04_BLOCKERS = Object.freeze([
 
 /**
  * SALES-owned internal candidate boundary. Never registered or called by a customer route.
- * Until D04 is decided it emits source evidence or a denial, NEVER a partial/complete V1 document.
+ * inspect preserves the legacy diagnostic result. projectInvoice resolves authentic protocol-2 evidence.
  * Diagnostic source hashes below are not a source-proof algorithm or a fiscal snapshot digest.
  */
 export class SalesFiscalizableDocumentProducer {
+  static projectInvoice(input: Parameters<typeof projectSalesInvoiceV1>[0]) {
+    return projectSalesInvoiceV1(input);
+  }
   static inspect(input: {
     orgId: string;
     documentType: "INVOICE" | "CREDIT_NOTE";
@@ -112,10 +116,12 @@ export class SalesFiscalizableDocumentProducer {
       if (source.lines.some((l) => /^0(?:\.0+)?$/.test(l.unitPrice)))
         return deny("ZERO_PRICE_JUSTIFICATION_AND_TREATMENT_MISSING");
       const sourceCopy = clean(source);
-      const issuedLineCoordinates = source.lines.map(line => ({
+      const issuedLineCoordinates = source.lines.map((line) => ({
         lineId: line.id,
         position: line.position,
-        ...("originalInvoiceLineId" in line ? { originalInvoiceLineId: line.originalInvoiceLineId } : {}),
+        ...("originalInvoiceLineId" in line
+          ? { originalInvoiceLineId: line.originalInvoiceLineId }
+          : {}),
         commercialTaxRate: line.taxRate,
       }));
       return {
@@ -132,7 +138,9 @@ export class SalesFiscalizableDocumentProducer {
         issuanceEvidence: {
           eventReference: snapshot.issuanceEventReference,
           authorityDigest: source.issuanceAuthorityDigest,
-          ...("originalInvoiceId" in source ? { originalInvoiceId: source.originalInvoiceId } : {}),
+          ...("originalInvoiceId" in source
+            ? { originalInvoiceId: source.originalInvoiceId }
+            : {}),
         },
         persistedAmountsMinor: {
           net: minor(source.subtotal),
