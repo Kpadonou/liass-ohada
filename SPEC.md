@@ -222,6 +222,10 @@ Liass-Resto is the first vertical solution and an independent top-level product 
 
 Every business domain owns its entities, invariants, persistence operations, and domain logic. Physical co-location in one DynamoDB table does not imply logical ownership.
 
+**Mandatory cross-product reuse principle:** When a capability already exists in one Liass-OHADA product and is genuinely cross-product, reuse or safely generalize the single owning shared implementation rather than duplicate it in another product. Before implementing a similar feature, inspect the existing code and contracts, identify the authoritative owner, and choose a thin product-specific adapter or a bounded extraction with compatibility tests. Distinct business requirements may justify separate domain logic; no speculative abstraction or cross-domain persistence shortcut is authorized.
+
+**Fiscalization example:** Benin e-MECeF preparation/execution, provider interaction, reconciliation, confirmation, recovery and fiscal evidence belong to the Fiscal Compliance domain. Restaurants, Sales and future products own their commercial source documents and translate them through explicit contracts into that one fiscal capability. A vertical must not own a second DGI connector or fiscal execution state machine. Preserve existing Restaurants behavior, immutable evidence, authorization, idempotency, and strict TEST/PRODUCTION isolation when extracting reusable parts.
+
 - A domain must not construct another domain's persistence keys, import another domain's repository internals, or mutate another domain's aggregates.
 - KeyFactory helpers and repositories must respect domain ownership even though concrete keys remain centralized.
 - Cross-domain collaboration must use explicit APIs or versioned domain/integration events.
