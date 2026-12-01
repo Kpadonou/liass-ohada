@@ -6,6 +6,7 @@ import { config, dynamoClient } from "@/lambda/shared/dynamo-client";
 import { KeyFactory } from "@/lambda/shared/key-builder";
 import { AppError } from "@/lambda/shared/app-error";
 import { FiscalCertificationInternalSchema, FiscalConnectionInternalSchema, FiscalCertificationInternal } from "./fiscal-persistence-model";
+import { SalesV1CertificationInternalSchema, SalesV1CertificationInternal } from "./sales-v1-persistence-model";
 
 const metadata = { PK: z.string(), SK: z.string(), orgId: z.string(), entityType: z.string() };
 const commandSchema = z.object({ ...metadata, entityType: z.literal("FISCAL_COMMAND"), intentHash: z.string().regex(/^[a-f0-9]{64}$/),
@@ -13,6 +14,8 @@ const commandSchema = z.object({ ...metadata, entityType: z.literal("FISCAL_COMM
   sourceDocumentId: z.string(), version: z.number().int().positive() }).strict();
 const historySchema = z.object({ ...metadata, entityType: z.literal("FISCAL_HISTORY"), actorUserId: z.string(),
   action: z.enum(["FISCAL_CERTIFICATION_PREPARED", "FISCAL_PREPARATION_UPDATED"]), data: FiscalCertificationInternalSchema }).strict();
+const v1HistorySchema = z.object({ ...metadata, entityType: z.literal("FISCAL_HISTORY"), actorUserId: z.string(),
+  action: z.literal("FISCAL_CERTIFICATION_PREPARED"), data: SalesV1CertificationInternalSchema }).strict();
 export class FiscalWriteConflict extends Error {}
 const record = <T>(orgId: string, sk: string, type: string, data: T) => ({ PK: KeyFactory.orgKey(orgId), SK: sk, orgId, entityType: type, data });
 
@@ -40,10 +43,21 @@ export class FiscalRepository {
     return data;
   }
   static async getCertification(orgId: string, source: FiscalSourceRequest) {
-    const data = await this.get(orgId, KeyFactory.fiscalCertificationSK(source.environment, source.sourceDocumentType, source.sourceDocumentId),
-      "FISCAL_CERTIFICATION", FiscalCertificationInternalSchema);
+    const sk = KeyFactory.fiscalCertificationSK(source.environment, source.sourceDocumentType, source.sourceDocumentId);
+    const existing = await this.get(orgId, sk, "FISCAL_CERTIFICATION", z.union([FiscalCertificationInternalSchema, SalesV1CertificationInternalSchema]));
+    if (existing && "preparationFormat" in existing) throw new AppError(409, "FISCAL_CERTIFICATION_ALREADY_EXISTS");
+    const data = existing;
     if (data && (data.environment !== source.environment || data.sourceDocumentType !== source.sourceDocumentType ||
       data.sourceDocumentId !== source.sourceDocumentId || data.preparationSnapshot.source.orgId !== orgId)) throw new AppError(404, "FISCAL_RECORD_NOT_FOUND");
+    return data;
+  }
+  static async getSalesV1Certification(orgId: string, sourceDocumentId: string) {
+    const data = await this.get(orgId, KeyFactory.fiscalCertificationSK("TEST", "INVOICE", sourceDocumentId),
+      "FISCAL_CERTIFICATION", z.union([FiscalCertificationInternalSchema, SalesV1CertificationInternalSchema]));
+    if (!data) return undefined;
+    if (!("preparationFormat" in data)) throw new AppError(409, "FISCAL_CERTIFICATION_ALREADY_EXISTS");
+    if (data.preparationSnapshot.source.orgId !== orgId || data.sourceDocumentId !== sourceDocumentId)
+      throw new AppError(404, "FISCAL_RECORD_NOT_FOUND");
     return data;
   }
   static async listConnections(orgId: string, environment: FiscalEnvironment, limit: number, cursor?: string) {
@@ -105,6 +119,17 @@ export class FiscalRepository {
       item.data.sourceDocumentId !== source.sourceDocumentId || item.data.preparationSnapshot.source.orgId !== orgId) throw new AppError(404, "FISCAL_RECORD_NOT_FOUND");
     return item.data;
   }
+  static async getSalesV1Revision(orgId: string, sourceDocumentId: string, version: number) {
+    const sk = KeyFactory.fiscalHistorySK("TEST", "INVOICE", sourceDocumentId, version);
+    const response = await dynamoClient.send(new GetItemCommand({ TableName: config.TABLE_NAME,
+      Key: marshall({ PK: KeyFactory.orgKey(orgId), SK: sk }), ConsistentRead: true }));
+    if (!response.Item) throw new AppError(404, "FISCAL_RECORD_NOT_FOUND");
+    const item = v1HistorySchema.parse(unmarshall(response.Item));
+    if (item.orgId !== orgId || item.PK !== KeyFactory.orgKey(orgId) || item.SK !== sk ||
+      item.data.preparationSnapshot.source.orgId !== orgId || item.data.sourceDocumentId !== sourceDocumentId)
+      throw new AppError(404, "FISCAL_RECORD_NOT_FOUND");
+    return item.data;
+  }
   static async savePreparation(orgId: string, data: FiscalCertificationInternal, expectedVersion: number,
     commandId: string, intentHash: string, actorUserId: string) {
     const sk = KeyFactory.fiscalCertificationSK(data.environment, data.sourceDocumentType, data.sourceDocumentId);
@@ -124,6 +149,23 @@ export class FiscalRepository {
         PK: KeyFactory.orgKey(orgId), SK: KeyFactory.fiscalCommandSK(commandId), orgId, entityType: "FISCAL_COMMAND", intentHash,
         environment: data.environment, sourceDocumentType: data.sourceDocumentType, sourceDocumentId: data.sourceDocumentId, version: data.version,
       })), ConditionExpression: "attribute_not_exists(PK)" } },
+    ]);
+  }
+  static async saveSalesV1Preparation(orgId: string, data: SalesV1CertificationInternal,
+    commandId: string, intentHash: string, actorUserId: string,
+    authorityCheck: NonNullable<ConstructorParameters<typeof TransactWriteItemsCommand>[0]["TransactItems"]>[number]) {
+    const sk = KeyFactory.fiscalCertificationSK("TEST", "INVOICE", data.sourceDocumentId);
+    await this.transact([
+      { Put: { TableName: config.TABLE_NAME, Item: boundedFiscalItem(record(orgId, sk, "FISCAL_CERTIFICATION", data)),
+        ConditionExpression: "attribute_not_exists(PK)" } },
+      { Put: { TableName: config.TABLE_NAME, Item: boundedFiscalItem({ ...record(orgId,
+        KeyFactory.fiscalHistorySK("TEST", "INVOICE", data.sourceDocumentId, 1), "FISCAL_HISTORY", data),
+        actorUserId, action: "FISCAL_CERTIFICATION_PREPARED" }), ConditionExpression: "attribute_not_exists(PK)" } },
+      { Put: { TableName: config.TABLE_NAME, Item: boundedFiscalItem(commandSchema.parse({
+        PK: KeyFactory.orgKey(orgId), SK: KeyFactory.fiscalCommandSK(commandId), orgId, entityType: "FISCAL_COMMAND", intentHash,
+        environment: "TEST", sourceDocumentType: "INVOICE", sourceDocumentId: data.sourceDocumentId, version: 1,
+      })), ConditionExpression: "attribute_not_exists(PK)" } },
+      authorityCheck,
     ]);
   }
   private static versionCondition(entityType: string, expectedVersion: number) {

@@ -1,7 +1,9 @@
 import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import { projectSalesInvoiceV1 } from "@/lambda/domains/sales/references/sales-invoice-v1-projection";
 import { SalesV1LocalPreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-local-preparation";
-import { FiscalRepository } from "@/lambda/domains/fiscal-compliance/core/fiscal-repository";
+import { FiscalRepository, boundedFiscalItem } from "@/lambda/domains/fiscal-compliance/core/fiscal-repository";
+import { SalesV1DurablePreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-durable-preparation";
+import { FiscalService } from "@/lambda/domains/fiscal-compliance/core/fiscal-service";
 import { SalesTreatmentService } from "@/lambda/domains/sales/authority/sales-treatment-service";
 import { SalesInvoiceService as Invoices } from "@/lambda/domains/sales/invoices/sales-invoice-service";
 import { SalesInvoiceRepository } from "@/lambda/domains/sales/invoices/sales-invoice-repository";
@@ -286,11 +288,129 @@ const project = (source: { invoice: { id: string }; commandId: string }) =>
 beforeEach(setup);
 afterEach(() => {
   delete process.env.SALES_FISCAL_REVIEW_AUTHORITIES;
+  delete process.env.SALES_FISCAL_V1_DURABLE_MODE;
   jest.useRealTimers();
   jest.restoreAllMocks();
   sdk.reset();
 });
 afterAll(() => sdk.restore());
+
+async function durableInput(source: { invoice: { id: string }; commandId: string }) {
+  const projected = await project(source);
+  return { orgId, userId: "reviewer", invoiceId: source.invoice.id,
+    issuanceCommandId: source.commandId, clientRequestId: uuid(), environment: "TEST" as const,
+    preparation: { documentType: "FV" as const, tradeClassification: "DOMESTIC" as const,
+      classificationEvidence: "synthetic local", aib: "NONE" as const,
+      buyerIdentity: { kind: "NO_IFU" as const }, operator: { name: "synthetic" },
+      lines: projected.evidence.classifications.map(c => ({ sourceLineId: c.sourceLineId,
+        taxGroup: c.declaredGroup, classificationEvidence: `${c.ruleReference}:${c.ruleVersion}:${c.ruleDigest}` })),
+      paymentDeclaration: [{ method: "VIREMENT" as const, amountMinor: projected.document.totals.totalMinor }] } };
+}
+
+test("durable V1 uses the single fiscal obligation, four atomic operations and replay", async () => {
+  const source = await issue(["A", "B"]), projected = await project(source);
+  const input = await durableInput(source);
+  await expect(SalesV1DurablePreparation.create(input)).rejects.toThrow("FISCAL_PREPARATION_NOT_EDITABLE");
+  process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+  const before = transactions.length;
+  const first = await SalesV1DurablePreparation.create(input);
+  expect(first).toMatchObject({ preparationFormat: "SALES_V1", status: "PREPARED", version: 1,
+    sourceDigest: projected.document.snapshotDigest });
+  expect(first.preparationSnapshot.source).toEqual(projected.document);
+  expect(first.preparationSnapshot.evidence).toEqual(projected.evidence);
+  expect(await SalesV1DurablePreparation.get({ orgId, userId: "reviewer",
+    invoiceId: source.invoice.id, environment: "TEST" })).toEqual(first);
+  await expect(SalesV1DurablePreparation.get({ orgId: "other-org", userId: "reviewer",
+    invoiceId: source.invoice.id, environment: "TEST" })).rejects.toThrow();
+  const stored = [...records.values()].find(v => v.entityType === "FISCAL_CERTIFICATION")!;
+  const itemBytes = Buffer.byteLength(JSON.stringify(marshall(stored)), "utf8");
+  expect(itemBytes).toBeLessThanOrEqual(350 * 1024);
+  expect(() => boundedFiscalItem({ ...stored, oversized: "x".repeat(350 * 1024) }))
+    .toThrow("FISCAL_SNAPSHOT_TOO_LARGE");
+  const tx = transactions[before].TransactItems!;
+  expect(tx).toHaveLength(4);
+  expect(tx.slice(0, 3).map(op => unmarshall(op.Put!.Item!).entityType)).toEqual([
+    "FISCAL_CERTIFICATION", "FISCAL_HISTORY", "FISCAL_COMMAND"]);
+  expect(tx[3].ConditionCheck).toBeDefined();
+  const rows = canonical([...records.entries()]);
+  expect(await SalesV1DurablePreparation.create(input)).toEqual(first);
+  expect(transactions).toHaveLength(before + 1);
+  expect(canonical([...records.entries()])).toBe(rows);
+  await expect(SalesV1DurablePreparation.create({ ...input, clientRequestId: uuid() }))
+    .rejects.toThrow("FISCAL_CERTIFICATION_ALREADY_EXISTS");
+  await expect(FiscalRepository.getCertification(orgId, { environment: "TEST", sourceDocumentType: "INVOICE",
+    sourceDocumentId: source.invoice.id })).rejects.toThrow("FISCAL_CERTIFICATION_ALREADY_EXISTS");
+  expect(canonical([...records.entries()])).toBe(rows);
+});
+
+test("durable V1 resolves a lost successful response and refuses changed command intent", async () => {
+  const source = await issue(), input = await durableInput(source);
+  process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+  let lost = false;
+  afterTransaction = tx => {
+    if (!lost && tx.TransactItems?.length === 4 &&
+      unmarshall(tx.TransactItems[0].Put!.Item!).entityType === "FISCAL_CERTIFICATION") {
+      lost = true;
+      throw Error("synthetic response lost after commit");
+    }
+  };
+  const first = await SalesV1DurablePreparation.create(input);
+  expect(lost).toBe(true);
+  expect(await SalesV1DurablePreparation.create(input)).toEqual(first);
+  await expect(SalesV1DurablePreparation.create({ ...input,
+    preparation: { ...input.preparation, classificationEvidence: "different claim" } }))
+    .rejects.toThrow("FISCAL_COMMAND_INTENT_CONFLICT");
+  expect([...records.values()].filter(v => v.entityType === "FISCAL_CERTIFICATION")).toHaveLength(1);
+});
+
+test("legacy and V1 creation race on the same obligation key", async () => {
+  const source = await issue(), input = await durableInput(source);
+  process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+  const legacy = { environment: "TEST" as const, sourceDocumentType: "INVOICE" as const,
+    sourceDocumentId: source.invoice.id, clientRequestId: uuid(), preparation: { lines: [] } };
+  const outcomes = await Promise.allSettled([
+    SalesV1DurablePreparation.create(input), FiscalService.prepare(orgId, "reviewer", legacy),
+  ]);
+  expect(outcomes.filter(v => v.status === "fulfilled")).toHaveLength(1);
+  expect(outcomes.filter(v => v.status === "rejected")).toHaveLength(1);
+  expect([...records.values()].filter(v => v.entityType === "FISCAL_CERTIFICATION")).toHaveLength(1);
+  expect([...records.values()].filter(v => v.entityType === "FISCAL_HISTORY")).toHaveLength(1);
+  expect([...records.values()].filter(v => v.entityType === "FISCAL_COMMAND")).toHaveLength(1);
+});
+
+test("durable V1 enforces owner membership at commit and rejects tampered historical replay", async () => {
+  const source = await issue(), input = await durableInput(source);
+  process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+  const member = records.get(`${K.orgKey(orgId)}|${K.orgUserAccessSK("reviewer")}`)!;
+  beforeTransaction = tx => {
+    if (tx.TransactItems?.length === 4) member.status = "REVOKED";
+  };
+  await expect(SalesV1DurablePreparation.create(input)).rejects.toThrow();
+  expect([...records.values()].filter(v => v.entityType === "FISCAL_CERTIFICATION")).toHaveLength(0);
+  beforeTransaction = undefined;
+  member.status = "ACTIVE";
+  const first = await SalesV1DurablePreparation.create(input);
+  const row = [...records.values()].find(v => v.entityType === "FISCAL_HISTORY")!;
+  const data = row.data as Record<string, unknown>;
+  const snapshot = data.preparationSnapshot as Record<string, unknown>;
+  const evidence = snapshot.evidence as Record<string, unknown>;
+  evidence.canonicalDocument = "tampered";
+  await expect(SalesV1DurablePreparation.create(input)).rejects.toThrow();
+  await expect(SalesV1DurablePreparation.get({ orgId, userId: "reviewer",
+    invoiceId: source.invoice.id, environment: "TEST" })).resolves.toEqual(first);
+  const current = [...records.values()].find(v => v.entityType === "FISCAL_CERTIFICATION")!;
+  const currentSnapshot = (current.data as Record<string, unknown>).preparationSnapshot as Record<string, unknown>;
+  const fiscal = currentSnapshot.fiscal as Record<string, unknown>;
+  const lines = fiscal.lines as Array<Record<string, unknown>>;
+  lines[0].taxGroup = "C";
+  await expect(SalesV1DurablePreparation.get({ orgId, userId: "reviewer",
+    invoiceId: source.invoice.id, environment: "TEST" })).rejects.toThrow();
+  lines[0].taxGroup = "A";
+  currentSnapshot.source = { tampered: true };
+  await expect(SalesV1DurablePreparation.get({ orgId, userId: "reviewer",
+    invoiceId: source.invoice.id, environment: "TEST" })).rejects.toThrow();
+  expect(first.sourceDigest).toBe(first.preparationSnapshot.source.snapshotDigest);
+});
 
 test("local Fiscal Compliance preparation consumes authentic A/B issuance without writing or enabling execution", async () => {
   const source = await issue(["A", "B"]);
@@ -727,6 +847,11 @@ test("30-line review at exactly 128 KiB projects with exact money/bytes and +1 b
       records.get(`${K.orgKey(orgId)}|${K.salesInvoiceSK(d.id)}`)!,
     ),
   ).toBeLessThanOrEqual(358400);
+  process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+  const durable = await SalesV1DurablePreparation.create(await durableInput(source));
+  const fiscalItem = records.get(`${K.orgKey(orgId)}|${K.fiscalCertificationSK("TEST", "INVOICE", d.id)}`)!;
+  expect(durable.preparationSnapshot.source.totals).toEqual(result.document.totals);
+  expect(marshalledBytes(fiscalItem)).toBeLessThanOrEqual(350 * 1024);
   const metrics = {
     lines: 30,
     reviewBytes: 131072,
@@ -741,6 +866,7 @@ test("30-line review at exactly 128 KiB projects with exact money/bytes and +1 b
     envelopeBytes: Buffer.byteLength(result.evidence.canonicalDocument),
     sourceBytes: Buffer.byteLength(result.evidence.sourceBytes),
     projectionBytes: Buffer.byteLength(result.evidence.projectionBytes),
+    fiscalItemBytes: marshalledBytes(fiscalItem),
     transactionOperations: 7,
     transactionJsonBytes: Buffer.byteLength(JSON.stringify(tx)),
     projectionStrongReads: reads.length,
