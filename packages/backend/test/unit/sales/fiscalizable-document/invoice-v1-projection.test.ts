@@ -1,6 +1,7 @@
 import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import { projectSalesInvoiceV1 } from "@/lambda/domains/sales/references/sales-invoice-v1-projection";
 import { SalesV1LocalPreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-local-preparation";
+import { FiscalRepository } from "@/lambda/domains/fiscal-compliance/core/fiscal-repository";
 import { SalesTreatmentService } from "@/lambda/domains/sales/authority/sales-treatment-service";
 import { SalesInvoiceService as Invoices } from "@/lambda/domains/sales/invoices/sales-invoice-service";
 import { SalesInvoiceRepository } from "@/lambda/domains/sales/invoices/sales-invoice-repository";
@@ -319,11 +320,15 @@ test("local Fiscal Compliance preparation consumes authentic A/B issuance withou
     { ...input, preparation: { ...input.preparation, aib: "A" as const } },
     { ...input, preparation: { ...input.preparation, documentType: "EV" as const } },
     { ...input, preparation: { ...input.preparation, lines: input.preparation.lines.map((l, i) => i ? l : { ...l, taxGroup: "B" as const }) } },
+    { ...input, preparation: { ...input.preparation, lines: input.preparation.lines.map((l, i) => i ? l : { ...l, classificationEvidence: "unbound claim" }) } },
     { ...input, preparation: { ...input.preparation, paymentDeclaration: [{ method: "VIREMENT" as const, amountMinor: "1" }] } },
     { ...input, preparation: { ...input.preparation, buyerIdentity: { kind: "BJ_IFU" as const, ifu: "UNVERIFIED", evidence: "claim" } } },
   ]) await expect(SalesV1LocalPreparation.prepare(changed)).rejects.toThrow();
   await expect(SalesV1LocalPreparation.prepare({ ...input, orgId: "other-org" })).rejects.toThrow();
   await expect(SalesV1LocalPreparation.prepare({ ...input, issuanceCommandId: uuid() })).rejects.toThrow();
+  const legacy = jest.spyOn(FiscalRepository, "getCertification").mockResolvedValue({} as never);
+  await expect(SalesV1LocalPreparation.prepare(input)).rejects.toThrow("FISCAL_CERTIFICATION_ALREADY_EXISTS");
+  legacy.mockRestore();
   expect(canonical([...records.entries()])).toBe(before);
 });
 

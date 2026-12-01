@@ -19,6 +19,10 @@ export class SalesV1LocalPreparation {
     const produced = await SalesFiscalizableDocumentProducer.projectInvoice({
       orgId: request.orgId, invoiceId: request.invoiceId, issuanceCommandId: request.issuanceCommandId,
     });
+    // Read-only D09 fence. A future writer must enforce this in the same atomic transaction.
+    if (await FiscalRepository.getCertification(request.orgId, {
+      environment: request.environment, sourceDocumentType: "INVOICE", sourceDocumentId: request.invoiceId,
+    })) throw new AppError(409, "FISCAL_CERTIFICATION_ALREADY_EXISTS");
     const document = FiscalizableDocumentV1Schema.parse(produced.document);
     const fiscal = request.preparation;
     const fail = (): never => { throw new AppError(409, "FISCAL_CLASSIFICATION_INVALID"); };
@@ -31,7 +35,9 @@ export class SalesV1LocalPreparation {
     const declared = new Map(fiscal.lines.map(line => [line.sourceLineId, line]));
     if (declared.size !== document.lines.length || document.lines.some(line => {
       const proof = reviewed.get(line.lineId), assertion = declared.get(line.lineId);
-      return !proof || !assertion || !assertion.classificationEvidence || assertion.taxGroup !== proof.declaredGroup;
+      return !proof || !assertion ||
+        assertion.classificationEvidence !== `${proof.ruleReference}:${proof.ruleVersion}:${proof.ruleDigest}` ||
+        assertion.taxGroup !== proof.declaredGroup;
     })) fail();
     // An ordinary Sales tax identifier is not a verified Benin IFU.
     if (fiscal.buyerIdentity?.kind === "BJ_IFU" ||
