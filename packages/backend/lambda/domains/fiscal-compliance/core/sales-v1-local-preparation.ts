@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BeninPreparationInputSchema, FiscalLocalReadinessSchema, FiscalizableDocumentV1Schema } from "@liass-ohada/shared/fiscal-compliance";
-import { SalesFiscalizableDocumentProducer } from "../../sales/references/sales-fiscalizable-document-producer";
+import { SalesV1FiscalSourceAdapter } from "../../sales/references/sales-v1-fiscal-source-adapter";
 import { FiscalRepository } from "./fiscal-repository";
 import { AppError } from "@/lambda/shared/app-error";
 
@@ -16,7 +16,7 @@ const Request = z.object({
 export class SalesV1LocalPreparation {
   static async prepare(input: z.input<typeof Request>) {
     const request = Request.parse(input);
-    const produced = await SalesFiscalizableDocumentProducer.projectInvoice({
+    const produced = await SalesV1FiscalSourceAdapter.projectIssuedInvoice({
       orgId: request.orgId, invoiceId: request.invoiceId, issuanceCommandId: request.issuanceCommandId,
     });
     // Read-only D09 fence. A future writer must enforce this in the same atomic transaction.

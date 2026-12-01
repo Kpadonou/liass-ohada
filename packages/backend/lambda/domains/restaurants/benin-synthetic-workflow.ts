@@ -1,7 +1,6 @@
 import { SyntheticFiscalOrchestrator } from "../fiscal-compliance/core/synthetic-fiscal-orchestrator";
-import { FiscalAttemptStore } from "../fiscal-compliance/persistence/fiscal-attempt-store";
+import { syntheticBeninWorkflow } from "../fiscal-compliance/core/synthetic-benin-workflow";
 import { BeninEMecefTestAdapter } from "../fiscal-compliance/providers/benin-emecef/benin-emecef-test-adapter";
-import { DurableBeninBinding } from "../fiscal-compliance/providers/benin-emecef/durable-benin-binding";
 import { restaurantBeninPreparation } from "./benin-fiscal-request-mapper";
 
 /** Local synthetic composition only. Authorization remains an explicit trusted
@@ -17,13 +16,11 @@ export function restaurantBeninSyntheticWorkflow(input: {
   credential: () => string;
   authorize: ConstructorParameters<typeof SyntheticFiscalOrchestrator>[2];
 }) {
-  if (process.env.NODE_ENV !== "test")
-    throw new Error("FISCAL_WORKFLOW_DISABLED");
-  return new SyntheticFiscalOrchestrator(
-    new FiscalAttemptStore(),
-    new DurableBeninBinding(input.adapter, input.credential),
-    input.authorize,
-    restaurantBeninPreparation(
+  return syntheticBeninWorkflow({
+    adapter: input.adapter,
+    credential: input.credential,
+    authorize: input.authorize,
+    prepare: restaurantBeninPreparation(
       input.outletId,
       input.sessionId,
       input.classifications,
@@ -31,5 +28,5 @@ export function restaurantBeninSyntheticWorkflow(input: {
       undefined,
       input.originalInvoiceId,
     ),
-  );
+  });
 }

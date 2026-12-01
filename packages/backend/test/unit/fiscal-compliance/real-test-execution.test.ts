@@ -9,8 +9,10 @@ import { mockClient } from "aws-sdk-client-mock";
 import { dynamoClient } from "@/lambda/shared/dynamo-client";
 import {
   restaurantBeninRealTestWorkflow,
+  realTestConfigurationSchema,
   RealTestConfiguration,
 } from "@/lambda/domains/restaurants/benin-real-test-workflow";
+import { beninRealTestConfigurationSchema } from "@/lambda/domains/fiscal-compliance/core/benin-real-test-workflow";
 import { restaurantBeninPreparation } from "@/lambda/domains/restaurants/benin-fiscal-request-mapper";
 import { ConfirmationCapture } from "@/lambda/domains/fiscal-compliance/persistence/confirmation-capture";
 import { FiscalAttemptStore } from "@/lambda/domains/fiscal-compliance/persistence/fiscal-attempt-store";
@@ -58,6 +60,13 @@ const config: RealTestConfiguration = {
   mapping: {},
   expectedFiscalTotals: totals,
 };
+test("shared TEST workflow accepts product source IDs while Restaurants retains UUID scope", () => {
+  const { outletId: _outlet, sessionId: _session, classifications: _classes,
+    mapping: _mapping, ...shared } = config;
+  const salesId = "SINV-90000000-0000-4000-8000-000000000001";
+  expect(beninRealTestConfigurationSchema.safeParse({ ...shared, invoiceId: salesId }).success).toBe(true);
+  expect(realTestConfigurationSchema.safeParse({ ...config, invoiceId: salesId }).success).toBe(false);
+});
 const identity = {
   orgId: "org",
   environment: "TEST" as const,
