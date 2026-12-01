@@ -1,5 +1,6 @@
 import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import { projectSalesInvoiceV1 } from "@/lambda/domains/sales/references/sales-invoice-v1-projection";
+import { SalesV1LocalPreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-local-preparation";
 import { SalesTreatmentService } from "@/lambda/domains/sales/authority/sales-treatment-service";
 import { SalesInvoiceService as Invoices } from "@/lambda/domains/sales/invoices/sales-invoice-service";
 import { SalesInvoiceRepository } from "@/lambda/domains/sales/invoices/sales-invoice-repository";
@@ -289,6 +290,42 @@ afterEach(() => {
   sdk.reset();
 });
 afterAll(() => sdk.restore());
+
+test("local Fiscal Compliance preparation consumes authentic A/B issuance without writing or enabling execution", async () => {
+  const source = await issue(["A", "B"]);
+  const projected = await project(source);
+  const input = {
+    orgId, invoiceId: source.invoice.id, issuanceCommandId: source.commandId, environment: "TEST" as const,
+    preparation: {
+      documentType: "FV" as const, tradeClassification: "DOMESTIC" as const,
+      classificationEvidence: "Synthetic local review only", aib: "NONE" as const,
+      buyerIdentity: { kind: "NO_IFU" as const }, operator: { name: "Synthetic operator" },
+      lines: projected.evidence.classifications.map(c => ({ sourceLineId: c.sourceLineId,
+        taxGroup: c.declaredGroup, classificationEvidence: `${c.ruleReference}:${c.ruleVersion}:${c.ruleDigest}` })),
+      paymentDeclaration: [{ method: "VIREMENT" as const, amountMinor: projected.document.totals.totalMinor }],
+    },
+  };
+  const before = canonical([...records.entries()]);
+  const first = await SalesV1LocalPreparation.prepare(input);
+  const replay = await SalesV1LocalPreparation.prepare(input);
+  expect(first.document).toEqual(projected.document);
+  expect(first.evidence).toEqual(projected.evidence);
+  expect(first.expected.itemTotalsMinor).toEqual(projected.document.lines.map(l => l.totalMinor));
+  expect(first.expected.itemTotalsMinor.reduce((s, n) => s + BigInt(n), 0n).toString()).toBe(first.expected.totalMinor);
+  expect(first.readiness).toMatchObject({ localInputsComplete: false, providerMutationEnabled: false });
+  expect(replay).toEqual(first);
+  expect(canonical([...records.entries()])).toBe(before);
+  for (const changed of [
+    { ...input, preparation: { ...input.preparation, aib: "A" as const } },
+    { ...input, preparation: { ...input.preparation, documentType: "EV" as const } },
+    { ...input, preparation: { ...input.preparation, lines: input.preparation.lines.map((l, i) => i ? l : { ...l, taxGroup: "B" as const }) } },
+    { ...input, preparation: { ...input.preparation, paymentDeclaration: [{ method: "VIREMENT" as const, amountMinor: "1" }] } },
+    { ...input, preparation: { ...input.preparation, buyerIdentity: { kind: "BJ_IFU" as const, ifu: "UNVERIFIED", evidence: "claim" } } },
+  ]) await expect(SalesV1LocalPreparation.prepare(changed)).rejects.toThrow();
+  await expect(SalesV1LocalPreparation.prepare({ ...input, orgId: "other-org" })).rejects.toThrow();
+  await expect(SalesV1LocalPreparation.prepare({ ...input, issuanceCommandId: uuid() })).rejects.toThrow();
+  expect(canonical([...records.entries()])).toBe(before);
+});
 
 test.each([["A"], ["B"], ["A", "B"]] as Array<Array<"A" | "B">>)(
   "actual reviewed issuance produces complete V1 %j with independent bytes",

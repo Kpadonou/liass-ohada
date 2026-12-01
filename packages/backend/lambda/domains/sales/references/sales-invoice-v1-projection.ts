@@ -378,7 +378,6 @@ export async function projectSalesInvoiceV1(input: {
       issues: [
         "A05_FISCAL_CURRENCY_AUTHORITY_REQUIRED",
         "FISCAL_APPLICABILITY_NOT_ESTABLISHED",
-        "B01_PRODUCER_ACCEPTANCE_REQUIRED",
         "AIB_U01_NOT_ENABLED",
         "PROVIDER_MAPPING_NOT_ENABLED",
       ],
