@@ -1,3 +1,4 @@
+import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import { projectSalesInvoiceV1 } from "@/lambda/domains/sales/references/sales-invoice-v1-projection";
 import { SalesTreatmentService } from "@/lambda/domains/sales/authority/sales-treatment-service";
 import { SalesInvoiceService as Invoices } from "@/lambda/domains/sales/invoices/sales-invoice-service";
@@ -10,9 +11,15 @@ import { canonical, clean, hash } from "@/lambda/shared/authority/integrity";
 import { KeyFactory as K } from "@/lambda/shared/key-builder";
 import {
   GetItemCommand,
+  ScanCommand,
+  QueryCommand,
   TransactWriteItemsCommand,
   type TransactWriteItemsCommandInput,
 } from "@aws-sdk/client-dynamodb";
+import type {
+  SalesInvoice,
+  SalesDraftInvoice,
+} from "@liass-ohada/shared/sales";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { SalesCustomerService as Customers } from "@/lambda/domains/sales/customers/sales-customer-service";
@@ -51,12 +58,31 @@ function rule(group: "A" | "B", aib = "NONE") {
   };
 }
 const rules = [rule("A"), rule("B")];
+const transactions: TransactWriteItemsCommandInput[] = [];
+let beforeTransaction:
+  | ((input: TransactWriteItemsCommandInput) => void)
+  | undefined;
+let afterTransaction:
+  | ((input: TransactWriteItemsCommandInput) => void)
+  | undefined;
 async function setup() {
+  beforeTransaction = afterTransaction = undefined;
+  transactions.length = 0;
   installStore();
   // SDK transport only; evaluate all observed conditions before applying any put.
   sdk
     .on(TransactWriteItemsCommand)
     .callsFake((input: TransactWriteItemsCommandInput) => {
+      transactions.push(input);
+      beforeTransaction?.(input);
+      const addresses = input.TransactItems!.map((op) => {
+        const item = op.Put
+          ? unmarshall(op.Put.Item!)
+          : unmarshall(op.ConditionCheck!.Key!);
+        return `${op.Put?.TableName ?? op.ConditionCheck?.TableName}|${key(item)}`;
+      });
+      if (new Set(addresses).size !== addresses.length)
+        throw Error("Duplicate transaction item");
       const ops = input.TransactItems!.map(
         (op) => op.ConditionCheck ?? op.Put!,
       );
@@ -97,6 +123,7 @@ async function setup() {
           const item = unmarshall(op.Item!);
           records.set(key(item), item);
         }
+      afterTransaction?.(input);
       return {};
     });
   records.set("grant|review", {
@@ -167,6 +194,7 @@ async function setup() {
     accessSource: "DIRECT",
   };
   records.set(key(member), member);
+  jest.mocked(TenantAccessService.assertUserCanAccessOrg).mockRestore();
   process.env.SALES_FISCAL_REVIEW_AUTHORITIES = JSON.stringify([
     {
       orgId,
@@ -247,7 +275,7 @@ async function issue(
   });
   return { invoice, commandId, review };
 }
-const project = (source: Awaited<ReturnType<typeof issue>>) =>
+const project = (source: { invoice: { id: string }; commandId: string }) =>
   projectSalesInvoiceV1({
     orgId,
     invoiceId: source.invoice.id,
@@ -454,4 +482,539 @@ test("shared contract rejects economic and structural inconsistencies", async ()
   const positions = clean(document);
   positions.lines[1].position = positions.lines[0].position;
   expect(FiscalizableDocumentV1Schema.safeParse(positions).success).toBe(false);
+});
+
+// Representative producer evidence uses actual services/repositories and the
+// same bounded, condition-evaluating SDK transport as the small golden fixture.
+async function draftFor(count: number, largeNumbers = false) {
+  let d = await Invoices.create(orgId, "issuer", { currency: "XOF" });
+  for (let i = 0; i < count; i++) {
+    d = await Invoices.addLine(orgId, "issuer", d.id, {
+      expectedVersion: d.version,
+      description: `Representative ${i}: café 😀 漢字 "quoted"\nline`,
+      quantity: largeNumbers
+        ? "999999999999999999.999999"
+        : ["2.5", "3.25", "0.000001"][i % 3],
+      unitPrice: largeNumbers
+        ? "999999999999999999.999999"
+        : ["1000.2", "2000.01", "500000.5"][i % 3],
+      taxRate: i % 2 ? "18" : "0",
+    });
+  }
+  if (d.status !== "DRAFT") throw Error("Expected draft");
+  return d;
+}
+function reviewRequest(d: SalesDraftInvoice, selectionBaseVersion = 0) {
+  return {
+    expectedVersion: d.version,
+    selectionBaseVersion,
+    rules,
+    entries: d.lines.map((l) => ({
+      sourceLineId: l.id,
+      lineKind: "ITEM",
+      taxId: "commercial-added-1",
+      kind: "VAT",
+      label: "Synthetic commercial tax",
+      ratePercent: l.taxRate,
+      effect: "ADDED_TO_NET",
+      ruleId: `synthetic-${l.taxRate === "0" ? "A" : "B"}`,
+      ruleVersion: "1",
+      justification: "Synthetic producer evidence only",
+    })),
+  };
+}
+async function issueReviewed(d: SalesDraftInvoice, reviewReference: string) {
+  const commandId = uuid();
+  const request = {
+    expectedVersion: d.version,
+    clientRequestId: commandId,
+    issueDate: "2026-10-01",
+    treatmentReviewReference: reviewReference,
+  };
+  const invoice = await Invoices.issue(orgId, "issuer", d.id, request);
+  return { invoice, commandId, review: { reviewReference }, request };
+}
+function revision(reference: string) {
+  const r = records.get(
+    `${K.orgKey(orgId)}|${K.salesFiscalReviewRevisionSK(reference)}`,
+  );
+  if (!r) throw Error("Missing actual review revision");
+  return r;
+}
+const marshalledBytes = (v: object) =>
+  Buffer.byteLength(JSON.stringify(marshall(v)), "utf8");
+async function verifyIndependent(
+  result: Awaited<ReturnType<typeof projectSalesInvoiceV1>>,
+  invoice: SalesInvoice,
+) {
+  const byteNames = [
+    "publicationBytes",
+    "sourceBytes",
+    "sourceProofBytes",
+    "projectionBytes",
+    "snapshotBytes",
+    "canonicalDocument",
+  ] as const;
+  const raw = byteNames.map((n) => result.evidence[n]);
+  const oracle: Array<{ bytes: string; digest: string }> = JSON.parse(
+    execFileSync(
+      "python3",
+      [resolve("test/helpers/fiscal-canonical-oracle.py")],
+      {
+        input: JSON.stringify(raw.map((b) => JSON.parse(b))),
+        encoding: "utf8",
+        maxBuffer: 4 * 1024 * 1024,
+      },
+    ),
+  );
+  for (let i = 0; i < raw.length; i++) {
+    expect(oracle[i].bytes).toBe(raw[i]);
+    expect(oracle[i].digest).toBe(hash(raw[i]));
+  }
+  expect(result.document.sourceProof.digest).toBe(oracle[1].digest);
+  expect(result.document.issuanceEvidence.digest).toBe(oracle[0].digest);
+  expect(result.document.projectionEvidenceDigest).toBe(oracle[3].digest);
+  expect(result.document.snapshotDigest).toBe(oracle[4].digest);
+  const amounts: Array<{
+    netMinor: string;
+    taxMinor: string;
+    totalMinor: string;
+  }> = JSON.parse(
+    execFileSync(
+      "python3",
+      [resolve("test/helpers/sales-commercial-oracle.py")],
+      { input: JSON.stringify(invoice.lines), encoding: "utf8" },
+    ),
+  );
+  result.document.lines.forEach((l, i) => {
+    expect({
+      netMinor: l.netMinor,
+      taxMinor: l.taxes[0].amountMinor,
+      totalMinor: l.totalMinor,
+    }).toEqual(amounts[i]);
+    expect(invoice.lines[i].subtotal).toBe(amounts[i].netMinor);
+    expect(invoice.lines[i].taxAmount).toBe(amounts[i].taxMinor);
+    expect(invoice.lines[i].total).toBe(amounts[i].totalMinor);
+    expect(l.sourceCoordinates).toEqual([
+      { sourceLineId: invoice.lines[i].id },
+    ]);
+  });
+  expect(result.document.totals).toEqual(
+    amounts.reduce(
+      (s, a) => ({
+        netMinor: String(BigInt(s.netMinor) + BigInt(a.netMinor)),
+        taxMinor: String(BigInt(s.taxMinor) + BigInt(a.taxMinor)),
+        totalMinor: String(BigInt(s.totalMinor) + BigInt(a.totalMinor)),
+      }),
+      { netMinor: "0", taxMinor: "0", totalMinor: "0" },
+    ),
+  );
+  const evidence = JSON.parse(result.evidence.projectionBytes).payload;
+  expect(evidence.included.map((v: { lineId: string }) => v.lineId)).toEqual(
+    invoice.lines.map((l) => l.id).sort(),
+  );
+  expect(evidence.excluded).toEqual([]);
+  for (const included of evidence.included) {
+    const line = result.document.lines.find(
+      (l) => l.lineId === included.lineId,
+    )!;
+    expect(included.coordinates).toEqual([
+      [line.lineId, false, "", false, "", false, 0, false, 0],
+    ]);
+    expect(included.allocatedQuantity).toBe(line.quantity);
+    expect(included.allocatedTotalMinor).toBe(line.totalMinor);
+  }
+}
+
+test("30-line review at exactly 128 KiB projects with exact money/bytes and +1 byte rejects atomically", async () => {
+  const d = await draftFor(30);
+  const baseline = await SalesTreatmentService.review(
+    orgId,
+    "reviewer",
+    d.id,
+    reviewRequest(d),
+  );
+  const baselineBytes = marshalledBytes(revision(baseline.reviewReference));
+  const padded = reviewRequest(d, 1);
+  let remaining = 131072 - baselineBytes;
+  expect(remaining).toBeGreaterThan(0);
+  for (const e of padded.entries) {
+    const add = Math.min(remaining, 2000 - e.justification.length);
+    e.justification += "x".repeat(add);
+    remaining -= add;
+  }
+  expect(remaining).toBe(0);
+  const accepted = await SalesTreatmentService.review(
+    orgId,
+    "reviewer",
+    d.id,
+    padded,
+  );
+  expect(marshalledBytes(revision(accepted.reviewReference))).toBe(131072);
+  const overflow = clean(padded);
+  overflow.selectionBaseVersion = 2;
+  overflow.entries.find((e) => e.justification.length < 2000)!.justification +=
+    "x";
+  const before = canonical([...records.entries()]),
+    calls = transactions.length;
+  await expect(
+    SalesTreatmentService.review(orgId, "reviewer", d.id, overflow),
+  ).rejects.toThrow("AUTHORITY_ITEM_TOO_LARGE");
+  expect(canonical([...records.entries()])).toBe(before);
+  expect(transactions.length).toBe(calls);
+  const source = await issueReviewed(d, accepted.reviewReference);
+  const gets = sdk.commandCalls(GetItemCommand).length;
+  const result = await project(source);
+  const reads = sdk.commandCalls(GetItemCommand).slice(gets);
+  expect(reads).toHaveLength(3);
+  expect(reads.every((c) => c.args[0].input.ConsistentRead)).toBe(true);
+  expect(sdk.commandCalls(ScanCommand)).toHaveLength(0);
+  expect(sdk.commandCalls(QueryCommand)).toHaveLength(0);
+  await verifyIndependent(result, source.invoice);
+  const writes = transactions.length;
+  expect(await Invoices.issue(orgId, "issuer", d.id, source.request)).toEqual(
+    source.invoice,
+  );
+  expect(await project(source)).toEqual(result);
+  expect(transactions.length).toBe(writes);
+  const tx = transactions.find((t) => t.TransactItems?.length === 7)!;
+  expect(tx.TransactItems).toHaveLength(7);
+  expect(Buffer.byteLength(JSON.stringify(tx))).toBeLessThan(4 * 1024 * 1024);
+  expect(
+    marshalledBytes(
+      records.get(`${K.orgKey(orgId)}|${K.salesInvoiceSK(d.id)}`)!,
+    ),
+  ).toBeLessThanOrEqual(358400);
+  const metrics = {
+    lines: 30,
+    reviewBytes: 131072,
+    invoiceBytes: marshalledBytes(
+      records.get(`${K.orgKey(orgId)}|${K.salesInvoiceSK(d.id)}`)!,
+    ),
+    receiptBytes: marshalledBytes(
+      records.get(
+        `${K.orgKey(orgId)}|${K.salesInvoiceIssueIdempotencySK(source.commandId)}`,
+      )!,
+    ),
+    envelopeBytes: Buffer.byteLength(result.evidence.canonicalDocument),
+    sourceBytes: Buffer.byteLength(result.evidence.sourceBytes),
+    projectionBytes: Buffer.byteLength(result.evidence.projectionBytes),
+    transactionOperations: 7,
+    transactionJsonBytes: Buffer.byteLength(JSON.stringify(tx)),
+    projectionStrongReads: reads.length,
+    totals: result.document.totals,
+  };
+  console.log("SALES_V1_NEAR_LIMIT_EVIDENCE", metrics);
+}, 15000);
+
+test("100-line commercial boundary remains valid when bounded fiscal review is oversized", async () => {
+  const d = await draftFor(100);
+  const before = canonical([...records.entries()]);
+  await expect(
+    SalesTreatmentService.review(orgId, "reviewer", d.id, reviewRequest(d)),
+  ).rejects.toThrow("AUTHORITY_ITEM_TOO_LARGE");
+  expect(canonical([...records.entries()])).toBe(before);
+  await expect(
+    Invoices.addLine(orgId, "issuer", d.id, {
+      expectedVersion: d.version,
+      description: "101st",
+      quantity: "1",
+      unitPrice: "1",
+      taxRate: "0",
+    }),
+  ).rejects.toThrow("MAX_INVOICE_LINES_EXCEEDED");
+  const commandId = uuid();
+  const invoice = await Invoices.issue(orgId, "issuer", d.id, {
+    expectedVersion: d.version,
+    clientRequestId: commandId,
+    issueDate: "2026-10-01",
+  });
+  expect(invoice.lines).toHaveLength(100);
+  expect(invoice).not.toHaveProperty("lineTreatmentSnapshot");
+  await expect(
+    projectSalesInvoiceV1({
+      orgId,
+      invoiceId: d.id,
+      issuanceCommandId: commandId,
+    }),
+  ).rejects.toThrow();
+}, 15000);
+
+test("maximum source decimal precision keeps values above safe Number range exact", async () => {
+  const d = await draftFor(2, true);
+  const r = await SalesTreatmentService.review(
+    orgId,
+    "reviewer",
+    d.id,
+    reviewRequest(d),
+  );
+  const source = await issueReviewed(d, r.reviewReference);
+  const result = await project(source);
+  expect(BigInt(result.document.totals.totalMinor)).toBeGreaterThan(
+    BigInt(Number.MAX_SAFE_INTEGER),
+  );
+  await verifyIndependent(result, source.invoice);
+});
+
+test.each(["reviewer-revocation", "review-disable", "draft-race"])(
+  "issuance transaction fences %s without partial commercial effects",
+  async (kind) => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const d = await draftFor(2);
+    const r = await SalesTreatmentService.review(
+      orgId,
+      "reviewer",
+      d.id,
+      reviewRequest(d),
+    );
+    beforeTransaction = (input) => {
+      if (input.TransactItems?.length !== 7) return;
+      beforeTransaction = undefined;
+      if (kind === "reviewer-revocation")
+        records.get(
+          `${K.orgKey(orgId)}|${K.orgUserAccessSK("reviewer")}`,
+        )!.status = "REVOKED";
+      if (kind === "review-disable")
+        records.get(
+          `${K.orgKey(orgId)}|${K.salesFiscalReviewCurrentSK(d.id)}`,
+        )!.status = "DISABLED";
+      if (kind === "draft-race")
+        records.get(`${K.orgKey(orgId)}|${K.salesInvoiceSK(d.id)}`)!.version =
+          d.version + 1;
+    };
+    await expect(issueReviewed(d, r.reviewReference)).rejects.toThrow();
+    expect((await SalesInvoiceRepository.get(orgId, d.id))!.status).toBe(
+      "DRAFT",
+    );
+    expect(
+      [...records.values()].some(
+        (v) => v.entityType === "SALES_INVOICE_ISSUE_IDEMPOTENCY",
+      ),
+    ).toBe(false);
+    expect(
+      [...records.values()].some(
+        (v) => v.entityType === "SALES_INVOICE_SEQUENCE",
+      ),
+    ).toBe(false);
+  },
+);
+
+test("lost issuance response resolves original receipt; replay and changed intent cannot mint another invoice", async () => {
+  const d = await draftFor(2);
+  const r = await SalesTreatmentService.review(
+    orgId,
+    "reviewer",
+    d.id,
+    reviewRequest(d),
+  );
+  let injected = false;
+  afterTransaction = (input) => {
+    if (input.TransactItems?.length === 7) {
+      afterTransaction = undefined;
+      injected = true;
+      throw new Error("Injected response lost after atomic commit");
+    }
+  };
+  const source = await issueReviewed(d, r.reviewReference);
+  expect(injected).toBe(true);
+  const first = await project(source),
+    writes = transactions.length;
+  process.env.SALES_FISCAL_REVIEW_AUTHORITIES = "[]";
+  records.get(`${K.orgKey(orgId)}|${K.orgUserAccessSK("reviewer")}`)!.status =
+    "REVOKED";
+  expect(await Invoices.issue(orgId, "issuer", d.id, source.request)).toEqual(
+    source.invoice,
+  );
+  expect(await project(source)).toEqual(first);
+  await expect(
+    Invoices.issue(orgId, "issuer", d.id, {
+      ...source.request,
+      issueDate: "2026-10-02",
+    }),
+  ).rejects.toThrow("SALES_INVOICE_IDEMPOTENCY_KEY_REUSED");
+  await expect(
+    Invoices.issue(orgId, "issuer", d.id, {
+      ...source.request,
+      treatmentReviewReference: uuid(),
+    }),
+  ).rejects.toThrow("SALES_INVOICE_IDEMPOTENCY_KEY_REUSED");
+  expect(transactions.length).toBe(writes);
+  expect(
+    [...records.values()].filter(
+      (v) => v.entityType === "SALES_INVOICE_ISSUE_IDEMPOTENCY",
+    ),
+  ).toHaveLength(1);
+});
+
+test("competing issuance intents for one draft produce one committed invoice", async () => {
+  const d = await draftFor(2);
+  const r = await SalesTreatmentService.review(
+    orgId,
+    "reviewer",
+    d.id,
+    reviewRequest(d),
+  );
+  const results = await Promise.allSettled([
+    issueReviewed(d, r.reviewReference),
+    issueReviewed(d, r.reviewReference),
+  ]);
+  expect(results.filter((v) => v.status === "fulfilled")).toHaveLength(1);
+  expect(results.filter((v) => v.status === "rejected")).toHaveLength(1);
+  expect(
+    [...records.values()].filter(
+      (v) => v.entityType === "SALES_INVOICE_ISSUE_IDEMPOTENCY",
+    ),
+  ).toHaveLength(1);
+  const winner = results.find(
+    (
+      v,
+    ): v is PromiseFulfilledResult<Awaited<ReturnType<typeof issueReviewed>>> =>
+      v.status === "fulfilled",
+  )!;
+  await expect(project(winner.value)).resolves.toHaveProperty("document");
+});
+
+test("foreign tenant grant, review and receipt cannot authorize or resolve a source", async () => {
+  const d = await draftFor(2);
+  const assignments = JSON.parse(process.env.SALES_FISCAL_REVIEW_AUTHORITIES!);
+  assignments[0].orgId = "foreign";
+  const configured = process.env.SALES_FISCAL_REVIEW_AUTHORITIES!;
+  process.env.SALES_FISCAL_REVIEW_AUTHORITIES = JSON.stringify(assignments);
+  await expect(
+    SalesTreatmentService.review(orgId, "reviewer", d.id, reviewRequest(d)),
+  ).rejects.toThrow();
+  process.env.SALES_FISCAL_REVIEW_AUTHORITIES = configured;
+  const r = await SalesTreatmentService.review(
+    orgId,
+    "reviewer",
+    d.id,
+    reviewRequest(d),
+  );
+  const source = await issueReviewed(d, r.reviewReference);
+  const receipt = records.get(
+    `${K.orgKey(orgId)}|${K.salesInvoiceIssueIdempotencySK(source.commandId)}`,
+  )!;
+  receipt.orgId = "foreign";
+  await expect(project(source)).rejects.toThrow();
+  receipt.orgId = orgId;
+  const immutable = revision(r.reviewReference);
+  immutable.orgId = "foreign";
+  await expect(project(source)).rejects.toThrow();
+});
+
+test.each(["AIB-5", "group-C", "specific-tax", "unknown-scope"])(
+  "unsupported pinned declaration stays blocked: %s",
+  async (kind) => {
+    const d = await draftFor(2),
+      request = reviewRequest(d);
+    const altered = request.rules.map((r) => {
+      const value = JSON.parse(r.bytes);
+      if (kind === "AIB-5") value.aib = "B";
+      if (kind === "group-C") value.taxGroup = "C";
+      if (kind === "specific-tax") value.taxSpecificMinor = "10";
+      if (kind === "unknown-scope") delete value.taxGroup;
+      const bytes = canonical(value);
+      return { ...r, bytes, digest: hash(bytes) };
+    });
+    const assignments = JSON.parse(
+      process.env.SALES_FISCAL_REVIEW_AUTHORITIES!,
+    );
+    assignments[0].rules = altered.map((r) => ({
+      id: r.reference,
+      version: r.version,
+      digest: r.digest,
+    }));
+    process.env.SALES_FISCAL_REVIEW_AUTHORITIES = JSON.stringify(assignments);
+    const r = await SalesTreatmentService.review(orgId, "reviewer", d.id, {
+      ...request,
+      rules: altered,
+    });
+    const source = await issueReviewed(d, r.reviewReference);
+    await expect(project(source)).rejects.toThrow();
+  },
+);
+
+test.each(["member-role", "revoked", "cabinet", "wrong-workspace"])(
+  "canonical membership denies review: %s",
+  async (kind) => {
+    const d = await draftFor(2);
+    const member = records.get(
+      `${K.orgKey(orgId)}|${K.orgUserAccessSK("reviewer")}`,
+    )!;
+    if (kind === "member-role") member.role = "MEMBER";
+    if (kind === "revoked") member.status = "REVOKED";
+    if (kind === "cabinet") member.accessSource = "CABINET";
+    if (kind === "wrong-workspace") member.workspaceType = "ACCOUNTING_FIRM";
+    const before = canonical([...records.entries()]);
+    await expect(
+      SalesTreatmentService.review(orgId, "reviewer", d.id, reviewRequest(d)),
+    ).rejects.toThrow();
+    expect(canonical([...records.entries()])).toBe(before);
+  },
+);
+
+test("self-issuance and a different invoice's review cannot authorize publication", async () => {
+  const a = await draftFor(2),
+    b = await draftFor(2);
+  const ar = await SalesTreatmentService.review(
+    orgId,
+    "reviewer",
+    a.id,
+    reviewRequest(a),
+  );
+  const br = await SalesTreatmentService.review(
+    orgId,
+    "reviewer",
+    b.id,
+    reviewRequest(b),
+  );
+  await expect(
+    Invoices.issue(orgId, "reviewer", a.id, {
+      expectedVersion: a.version,
+      clientRequestId: uuid(),
+      issueDate: "2026-10-01",
+      treatmentReviewReference: ar.reviewReference,
+    }),
+  ).rejects.toThrow("SALES_TREATMENT_SELF_ISSUANCE_DENIED");
+  await expect(issueReviewed(a, br.reviewReference)).rejects.toThrow(
+    "SALES_TREATMENT_SELECTION_CONFLICT",
+  );
+  expect(
+    [...records.values()].filter(
+      (v) => v.entityType === "SALES_INVOICE_ISSUE_IDEMPOTENCY",
+    ),
+  ).toHaveLength(0);
+});
+
+test("malformed Unicode and duplicate-key rule artifacts cannot be normalized into trusted evidence", async () => {
+  const source = await issue();
+  const item = records.get(
+    `${K.orgKey(orgId)}|${K.salesInvoiceSK(source.invoice.id)}`,
+  )!;
+  (item.lines as Array<Record<string, unknown>>)[0].description = "bad\ud800";
+  await expect(project(source)).rejects.toThrow();
+  const d = await draftFor(2),
+    request = reviewRequest(d);
+  const altered = request.rules.map((r) =>
+    r.reference === "synthetic-A"
+      ? {
+          ...r,
+          bytes: '{"taxGroup":"B","taxGroup":"A"}',
+          digest: hash('{"taxGroup":"B","taxGroup":"A"}'),
+        }
+      : r,
+  );
+  const assignments = JSON.parse(process.env.SALES_FISCAL_REVIEW_AUTHORITIES!);
+  assignments[0].rules = altered.map((r) => ({
+    id: r.reference,
+    version: r.version,
+    digest: r.digest,
+  }));
+  process.env.SALES_FISCAL_REVIEW_AUTHORITIES = JSON.stringify(assignments);
+  await expect(
+    SalesTreatmentService.review(orgId, "reviewer", d.id, {
+      ...request,
+      rules: altered,
+    }),
+  ).rejects.toThrow("AUTHORITY_ARTIFACT_INVALID");
 });

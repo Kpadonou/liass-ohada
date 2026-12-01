@@ -114,3 +114,7 @@ Local foundation verification: 108 focused tests passed across treatment foundat
 ## Local projection continuation — 2026-11-30
 
 The [M2-A local invoice evidence](sales-fiscalizable-document-v1-m2a.md#2026-11-30--local-immutable-invoice-v1-projection-evidence) records the additive non-AIB projection and exact synthetic artifact/oracle results. New review items retain canonical draft bytes under the existing 128 KiB cap so issued economics can be compared to their original reviewed preimage. This introduces no key/resource or historical upgrade. Local complete invoice evidence is available; formal B01 acceptance and all independent compliance/integration gates remain pending.
+
+## Technical producer evidence — 2026-12-01
+
+The [bounded B01/M2-A evidence completion](sales-fiscalizable-document-v1-m2a.md#2026-12-01--bounded-b01m2-a-technical-evidence-completion) records representative/near-limit calculations, exact 128 KiB admission and +1-byte rejection, canonical/financial oracles, atomic races, lost-response recovery and authorization/tenant denials. Technical GO applies to the next local non-AIB preparation adapter development only; formal founder acceptance, D09/A15/D15 durable integration disposition and all legal/provider/DGI gates remain independent. Execution activation is NO-GO. Production implementation, resources and approved budgets are unchanged.
