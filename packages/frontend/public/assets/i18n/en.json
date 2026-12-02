@@ -3793,6 +3793,7 @@
       }
     },
     "ITEMS": {
+      "FISCAL": { "LABEL": "Declared fiscal group", "NONE": "Unclassified", "HINT": "User declaration only. Fiscal approval is required before fiscalization." },
       "PAGE": {
         "EYEBROW": "Sales",
         "TITLE": "Items & services",

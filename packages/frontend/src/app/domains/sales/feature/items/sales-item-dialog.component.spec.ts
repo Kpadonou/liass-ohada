@@ -57,6 +57,7 @@ describe('SalesItemDialogComponent', () => {
 
     expect(api.update).toHaveBeenCalledWith('SI-1', {
       expectedVersion: 7,
+      fiscalClassification: null,
       itemType: 'SERVICE',
       name: 'Conseil premium',
       unit: 'Heure'

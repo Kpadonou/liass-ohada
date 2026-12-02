@@ -45,6 +45,7 @@ export class SalesItemDialogComponent {
   protected readonly isEdit = this.data.mode === 'edit';
   private readonly authoritativeItem = signal(this.data.item);
   protected readonly form = this.formBuilder.nonNullable.group({
+    fiscalGroup: [this.data.item?.fiscalClassification?.group ?? ''],
     itemType: [this.data.item?.itemType ?? 'PRODUCT', Validators.required],
     name: [this.data.item?.name ?? '', [Validators.required, Validators.maxLength(160)]],
     description: [this.data.item?.description ?? '', Validators.maxLength(2000)],
@@ -86,6 +87,7 @@ export class SalesItemDialogComponent {
     const raw = this.form.getRawValue();
     return {
       itemType: raw.itemType as SalesCatalogItemType,
+      fiscalClassification: raw.fiscalGroup ? { group: raw.fiscalGroup as 'A' | 'B', status: 'DECLARED' } : null,
       name: raw.name.trim(),
       ...optional('description', raw.description),
       ...optional('unit', raw.unit)
@@ -103,6 +105,7 @@ export class SalesItemDialogComponent {
       const current = await this.queryClient.fetchQuery(this.queries.detail(itemId));
       this.authoritativeItem.set(current);
       this.form.reset({
+        fiscalGroup: current.fiscalClassification?.group ?? '',
         itemType: current.itemType,
         name: current.name,
         description: current.description ?? '',

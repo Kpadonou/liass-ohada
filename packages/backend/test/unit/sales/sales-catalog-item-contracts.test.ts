@@ -9,6 +9,12 @@ import {
 const timestamp = "2026-08-28T10:00:00.000Z";
 
 describe("SALES Catalog Item shared contracts", () => {
+  test.each(["A", "B"])("accepts declared group %s without approval", group => {
+    const fiscalClassification = { group, status: "DECLARED" };
+    expect(CreateSalesCatalogItemRequestSchema.parse({ itemType: "PRODUCT", name: "Article", fiscalClassification }).fiscalClassification).toEqual(fiscalClassification);
+    expect(UpdateSalesCatalogItemRequestSchema.parse({ expectedVersion: 1, fiscalClassification: null }).fiscalClassification).toBeNull();
+    expect(CreateSalesCatalogItemRequestSchema.safeParse({ itemType: "PRODUCT", name: "Article", fiscalClassification: { group, status: "APPROVED" } }).success).toBe(false);
+  });
   test.each(["PRODUCT", "SERVICE"] as const)(
     "validates a %s and trims business fields",
     (itemType) => {

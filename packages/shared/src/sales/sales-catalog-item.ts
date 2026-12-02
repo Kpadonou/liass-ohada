@@ -10,12 +10,18 @@ const optionalTrimmedString = (maxLength: number) =>
   );
 
 export const SalesCatalogItemTypeSchema = z.enum(["PRODUCT", "SERVICE"]);
+/** User declaration only; never approved fiscal treatment evidence. Null clears it. */
+export const SalesCatalogFiscalClassificationSchema = z.object({
+  group: z.enum(["A", "B"]),
+  status: z.literal("DECLARED"),
+}).strict();
 
 const mutableSalesCatalogItemFields = {
   itemType: SalesCatalogItemTypeSchema,
   name: z.string().trim().min(1).max(160),
   description: optionalTrimmedString(2000),
   unit: optionalTrimmedString(80),
+  fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
 };
 
 export const SalesCatalogItemSchema = z
@@ -40,6 +46,7 @@ export const UpdateSalesCatalogItemRequestSchema = z
     name: mutableSalesCatalogItemFields.name.optional(),
     description: mutableSalesCatalogItemFields.description,
     unit: mutableSalesCatalogItemFields.unit,
+    fiscalClassification: mutableSalesCatalogItemFields.fiscalClassification,
   })
   .strict()
   .refine(

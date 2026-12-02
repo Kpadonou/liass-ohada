@@ -3793,6 +3793,7 @@
       }
     },
     "ITEMS": {
+      "FISCAL": { "LABEL": "Groupe fiscal déclaré", "NONE": "Non classé", "HINT": "Déclaration utilisateur uniquement. Une validation fiscale est requise avant fiscalisation." },
       "PAGE": {
         "EYEBROW": "Ventes",
         "TITLE": "Articles & services",
