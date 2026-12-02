@@ -14,6 +14,7 @@ import { BENIN_EMECEF_BASE_URLS } from "./environments";
 export const BENIN_EMECEF_TEST_BASE_URL = BENIN_EMECEF_BASE_URLS.TEST;
 import * as dto from "./invoice-dtos";
 import { calculateBeninSpecificTaxTtcLine } from "./benin-tax-calculation";
+import { beninItemAmount } from "./benin-item-amount";
 export { BeninInvoiceRequest } from "./invoice-dtos";
 
 // Single-process pilot capability. Never recreate after an unknown outcome.
@@ -896,13 +897,6 @@ function validateInvoiceRequest(
     ))
   )
     throw new BeninEMecefConnectorError("INVALID_PAYLOAD");
-  const quantityAmount = (price: number, quantity: number) => {
-    const fixed = quantity.toFixed(3);
-    if (Number(fixed) !== quantity)
-      throw new BeninEMecefConnectorError("INVALID_PAYLOAD");
-    const quantityMilli = BigInt(fixed.replace(".", ""));
-    return (BigInt(price) * quantityMilli + 500n) / 1000n;
-  };
   let total = 0n;
   for (const [index, item] of invoice.items.entries()) {
     if (
@@ -919,7 +913,9 @@ function validateInvoiceRequest(
     ) {
       throw new BeninEMecefConnectorError("INVALID_PAYLOAD");
     }
-    const amount = quantityAmount(item.price, item.quantity);
+    let amount: bigint;
+    try { amount = beninItemAmount(item.price, item.quantity); }
+    catch { throw new BeninEMecefConnectorError("INVALID_PAYLOAD"); }
     if (amount > BigInt(Number.MAX_SAFE_INTEGER))
       throw new BeninEMecefConnectorError("INVALID_PAYLOAD");
     const fiscalAmount = calculateBeninSpecificTaxTtcLine({

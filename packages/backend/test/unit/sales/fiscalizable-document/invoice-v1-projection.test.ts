@@ -3,6 +3,10 @@ import { projectSalesInvoiceV1 } from "@/lambda/domains/sales/references/sales-i
 import { SalesV1LocalPreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-local-preparation";
 import { FiscalRepository, boundedFiscalItem } from "@/lambda/domains/fiscal-compliance/core/fiscal-repository";
 import { SalesV1DurablePreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-durable-preparation";
+import { salesBeninSyntheticPreparation } from "@/lambda/domains/fiscal-compliance/core/sales-benin-synthetic-preparation";
+import { salesBeninSyntheticWorkflow } from "@/lambda/domains/sales/references/sales-benin-synthetic-workflow";
+import { FiscalAttemptStore } from "@/lambda/domains/fiscal-compliance/persistence/fiscal-attempt-store";
+import { canonicalBeninRequest } from "@/lambda/domains/fiscal-compliance/providers/benin-emecef/invoice-dtos";
 import { FiscalService } from "@/lambda/domains/fiscal-compliance/core/fiscal-service";
 import { SalesTreatmentService } from "@/lambda/domains/sales/authority/sales-treatment-service";
 import { SalesInvoiceService as Invoices } from "@/lambda/domains/sales/invoices/sales-invoice-service";
@@ -15,6 +19,7 @@ import { canonical, clean, hash } from "@/lambda/shared/authority/integrity";
 import { KeyFactory as K } from "@/lambda/shared/key-builder";
 import {
   GetItemCommand,
+  PutItemCommand,
   ScanCommand,
   QueryCommand,
   TransactWriteItemsCommand,
@@ -289,6 +294,7 @@ beforeEach(setup);
 afterEach(() => {
   delete process.env.SALES_FISCAL_REVIEW_AUTHORITIES;
   delete process.env.SALES_FISCAL_V1_DURABLE_MODE;
+  delete process.env.FISCAL_SYNTHETIC_STORAGE;
   jest.useRealTimers();
   jest.restoreAllMocks();
   sdk.reset();
@@ -306,6 +312,117 @@ async function durableInput(source: { invoice: { id: string }; commandId: string
         taxGroup: c.declaredGroup, classificationEvidence: `${c.ruleReference}:${c.ruleVersion}:${c.ruleDigest}` })),
       paymentDeclaration: [{ method: "VIREMENT" as const, amountMinor: projected.document.totals.totalMinor }] } };
 }
+
+function installAttemptWrites() {
+  // Only the fiscal attempt item uses this CAS transport; Sales setup retains
+  // its existing PutItem behavior for commercial and authority revisions.
+  sdk.on(PutItemCommand).callsFake(input => {
+    const item = unmarshall(input.Item!);
+    if (item.entityType !== "FISCAL_ATTEMPT_EFFECT") throw Error("Unexpected fiscal test write");
+    const prior = records.get(key(item));
+    const values = unmarshall(input.ExpressionAttributeValues ?? {});
+    const valid = input.ConditionExpression === "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+      ? !prior
+      : prior?.version === values[":version"] && prior?.orgId === values[":org"] &&
+        prior?.entityType === values[":type"];
+    if (!valid) throw Object.assign(Error("conditional write rejected"),
+      { name: "ConditionalCheckFailedException" });
+    records.set(key(item), item);
+    return {};
+  });
+}
+
+test("Sales maps stored A/B HT invoices to exact provider TTC and completes the shared offline lifecycle", async () => {
+  const source = await issue(["A", "B"]), base = await durableInput(source);
+  const request = { ...base, preparation: { ...base.preparation, paymentDeclaration: [
+    { method: "VIREMENT" as const, amountMinor: "2500" },
+    { method: "CARTEBANCAIRE" as const, amountMinor: "7670" },
+  ] } };
+  process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+  process.env.FISCAL_SYNTHETIC_STORAGE = "1";
+  const durable = await SalesV1DurablePreparation.create(request);
+  installAttemptWrites();
+  const principal = { orgId, actorId: "reviewer" };
+  const identity = { orgId, environment: "TEST" as const, sourceDomain: "sales",
+    sourceDocumentType: "INVOICE", sourceDocumentId: source.invoice.id,
+    jurisdiction: "BJ", obligation: "NORMALIZE" };
+  const preparation = salesBeninSyntheticPreparation({ invoiceId: source.invoice.id,
+    sellerIfu: "synthetic-seller-only", operatorUserId: "reviewer" });
+  const prepared = await preparation(principal, identity);
+  const payload = prepared.payload as { invoice: { items: Array<{ price: number; quantity: number; taxGroup: string }>; payment: Array<{ amount: number }> };
+    expected: { itemTotals: number[]; total: number } };
+  expect(payload.invoice.items.map(v => [v.price, v.quantity, v.taxGroup])).toEqual([
+    [1000, 2.5, "A"], [2360, 3.25, "B"]]);
+  expect(payload.expected).toEqual({ itemTotals: [2500, 7670], total: 10170 });
+  expect(payload.invoice.payment).toEqual([
+    { name: "VIREMENT", amount: 2500 }, { name: "CARTEBANCAIRE", amount: 7670 }]);
+  expect(prepared.sourceDigest).toBe(durable.sourceDigest);
+  const calls: string[] = [];
+  const security = { dateTime: "synthetic-date", qrCode: "synthetic-qr", codeMECeFDGI: "synthetic-code",
+    counters: "1/1", nim: "synthetic-device" };
+  const provider = { kind: "MOCK" as const,
+    async createInvoice(p: typeof prepared) { calls.push("CREATE"); expect(p.requestDigest).toBe(prepared.requestDigest);
+      return { uid: "synthetic-uid", total: p.total, reconciled: true }; },
+    async getInvoice(uid: string) { calls.push("GET"); expect(uid).toBe("synthetic-uid"); return payload.invoice; },
+    async verifyInvoice(uid: string, p: typeof prepared) {
+      const observed = await this.getInvoice(uid);
+      if (canonicalBeninRequest(clean(observed)) !== canonicalBeninRequest(clean((p.payload as typeof payload).invoice)))
+        throw Error("synthetic detail mismatch");
+      return observed;
+    },
+    async confirmInvoice(uid: string) { calls.push("CONFIRM"); expect(uid).toBe("synthetic-uid"); return security; },
+  };
+  const authorize = jest.fn(async () => {});
+  const workflow = () => salesBeninSyntheticWorkflow({ invoiceId: source.invoice.id,
+    sellerIfu: "synthetic-seller-only", operatorUserId: "reviewer", provider, authorize });
+  expect(() => salesBeninSyntheticWorkflow({ invoiceId: source.invoice.id,
+    sellerIfu: "synthetic-seller-only", operatorUserId: "reviewer",
+    provider: { ...provider, kind: "BENIN_EMECEF_TEST" }, authorize })).toThrow("FISCAL_WORKFLOW_DISABLED");
+  const created = await workflow().create(principal, identity, "attempt-sales", "create-sales");
+  expect(created.state.status).toBe("CREATED");
+  expect((await preparation(principal, identity)).payload).toEqual(prepared.payload);
+  const observed = await workflow().reconcile(principal, identity);
+  expect(observed).toMatchObject({ statusChanged: false, observation: payload.invoice });
+  expect((await new FiscalAttemptStore().read(identity))?.status).toBe("CREATED");
+  await workflow().confirm(principal, identity, "confirm-sales", { confirm: true });
+  expect((await new FiscalAttemptStore().read(identity))?.security).toEqual(security);
+  expect(calls).toEqual(["CREATE", "GET", "CONFIRM"]);
+  expect(authorize).toHaveBeenCalledTimes(3);
+  await expect(workflow().create(principal, identity, "other-attempt", "another-create")).rejects.toThrow();
+});
+
+test("Sales provider mapping rejects authentic unrepresentable TTC prices before reservation", async () => {
+  const draft = await draftFor(3);
+  const review = await SalesTreatmentService.review(orgId, "reviewer", draft.id, reviewRequest(draft));
+  const source = await issueReviewed(draft, review.reviewReference), input = await durableInput(source);
+  process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+  process.env.FISCAL_SYNTHETIC_STORAGE = "1";
+  await SalesV1DurablePreparation.create(input);
+  const principal = { orgId, actorId: "reviewer" };
+  const identity = { orgId, environment: "TEST" as const, sourceDomain: "sales",
+    sourceDocumentType: "INVOICE", sourceDocumentId: source.invoice.id, jurisdiction: "BJ", obligation: "NORMALIZE" };
+  const prepare = salesBeninSyntheticPreparation({ invoiceId: source.invoice.id,
+    sellerIfu: "synthetic", operatorUserId: "reviewer" });
+  await expect(prepare(principal, identity)).rejects.toThrow("FISCAL_PRICE_UNREPRESENTABLE");
+  expect([...records.values()].filter(v => v.entityType === "FISCAL_ATTEMPT_EFFECT")).toHaveLength(0);
+});
+
+test("Sales provider mapping rejects authentic sub-milli quantities before reservation", async () => {
+  let draft = await Invoices.create(orgId, "issuer", { currency: "XOF" });
+  draft = await Invoices.addLine(orgId, "issuer", draft.id, { expectedVersion: draft.version,
+    description: "Synthetic tiny quantity", quantity: "0.000001", unitPrice: "1000000", taxRate: "0" });
+  if (draft.status !== "DRAFT") throw Error("Expected synthetic draft");
+  const review = await SalesTreatmentService.review(orgId, "reviewer", draft.id, reviewRequest(draft));
+  const source = await issueReviewed(draft, review.reviewReference);
+  process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+  await SalesV1DurablePreparation.create(await durableInput(source));
+  const prepare = salesBeninSyntheticPreparation({ invoiceId: source.invoice.id,
+    sellerIfu: "synthetic", operatorUserId: "reviewer" });
+  await expect(prepare({ orgId, actorId: "reviewer" }, { orgId, environment: "TEST",
+    sourceDomain: "sales", sourceDocumentType: "INVOICE", sourceDocumentId: source.invoice.id,
+    jurisdiction: "BJ", obligation: "NORMALIZE" })).rejects.toThrow("FISCAL_QUANTITY_UNREPRESENTABLE");
+  expect([...records.values()].filter(v => v.entityType === "FISCAL_ATTEMPT_EFFECT")).toHaveLength(0);
+});
 
 test("durable V1 uses the single fiscal obligation, four atomic operations and replay", async () => {
   const source = await issue(["A", "B"]), projected = await project(source);
