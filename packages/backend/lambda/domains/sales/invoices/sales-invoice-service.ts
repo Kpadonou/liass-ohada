@@ -12,6 +12,7 @@ import {
 } from "../authority/sales-issuance-authority-service";
 import { randomUUID } from "crypto";
 import type { SalesInvoiceLine } from "@liass-ohada/shared/sales";
+import { SalesV1DurablePreparation } from "../../fiscal-compliance/core/sales-v1-durable-preparation";
 import {
   AddSalesInvoiceLineRequest,
   AddSalesInvoiceLineRequestSchema,
@@ -431,6 +432,8 @@ export class SalesInvoiceService {
     const userId = EntityIdSchema.parse(actorUserId);
     const id = EntityIdSchema.parse(invoiceId);
     const request = IssueSalesInvoiceRequestSchema.parse(input);
+    if (request.fiscalPreparation && process.env.STAGE !== "dev")
+      throw new AppError(403, "FISCAL_PREPARATION_NOT_EDITABLE");
     const existing = await SalesInvoiceRepository.getIssueIdempotency(
       tenantId,
       request.clientRequestId,
@@ -483,6 +486,9 @@ export class SalesInvoiceService {
       const issued = SalesInvoiceSchema.parse({
         ...current,
         status: "ISSUED",
+        ...(process.env.STAGE === "dev" && request.fiscalPreparation ? { fiscalPreparationIntent: {
+          commandId: request.clientRequestId, requestedBy: userId, preparation: request.fiscalPreparation,
+        } } : {}),
         issuanceAuthoritySnapshot: authority.issuanceAuthoritySnapshot,
         issuanceAuthorityDigest: authority.issuanceAuthorityDigest,
         ...(treatment
@@ -524,6 +530,7 @@ export class SalesInvoiceService {
           resultingVersion: issued.version,
           timestamp: issuedAt,
         });
+        await this.resumeFiscalPreparation(tenantId, issued);
         return issued;
       } catch (error) {
         if (!(error instanceof SalesInvoiceIssueTransactionError)) {
@@ -635,12 +642,27 @@ export class SalesInvoiceService {
         throw new AppError(500, "SALES_INVOICE_IDEMPOTENCY_INTEGRITY_ERROR");
     }
     verifyTreatmentBinding(invoice, orgId);
+    if (JSON.stringify(invoice.fiscalPreparationIntent?.preparation) !== JSON.stringify(request.fiscalPreparation))
+      throw new AppError(409, "SALES_INVOICE_IDEMPOTENCY_KEY_REUSED");
     if (
       record.lineTreatmentDigest !== invoice.lineTreatmentDigest ||
       record.treatmentReviewReference !== invoice.treatmentReviewReference
     )
       throw new AppError(500, "SALES_TREATMENT_RECEIPT_INTEGRITY");
+    await this.resumeFiscalPreparation(orgId, invoice);
     return invoice;
+  }
+
+  private static async resumeFiscalPreparation(orgId: string, invoice: SalesIssuedInvoice) {
+    const intent = invoice.fiscalPreparationIntent;
+    if (!intent || process.env.STAGE !== "dev") return;
+    try {
+      await SalesV1DurablePreparation.create({ orgId, userId: intent.requestedBy, invoiceId: invoice.id,
+        issuanceCommandId: intent.commandId, clientRequestId: intent.commandId,
+        environment: "TEST", preparation: intent.preparation });
+    } catch {
+      console.info("[SALES_FISCAL_PREPARATION_PENDING]", { orgId, invoiceId: invoice.id });
+    }
   }
 
   private static assertVersion(

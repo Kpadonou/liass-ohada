@@ -25,7 +25,8 @@ export class SalesV1DurablePreparation {
     return value;
   }
   static async create(input: z.input<typeof Request>) {
-    if (process.env.SALES_FISCAL_V1_DURABLE_MODE !== "synthetic-dev-only")
+    if (process.env.SALES_FISCAL_V1_DURABLE_MODE !== "synthetic-dev-only" &&
+      !(process.env.STAGE === "dev" && process.env.SALES_FISCAL_V1_DURABLE_MODE === "dev-preparation-only"))
       throw new AppError(403, "FISCAL_PREPARATION_NOT_EDITABLE");
     const request = Request.parse(input);
     const authorityCheck = await TenantAccessService.directOwnerAuthority(request.orgId, request.userId);

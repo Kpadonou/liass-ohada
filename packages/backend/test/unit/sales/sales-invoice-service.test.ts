@@ -10,6 +10,7 @@ import { SalesCustomerService } from "@/lambda/domains/sales/customers/sales-cus
 import { SalesCatalogItemService } from "@/lambda/domains/sales/catalog/sales-catalog-item-service";
 import { SalesSettingsService } from "@/lambda/domains/sales/settings/sales-settings-service";
 import { SalesInvoiceCalculator } from "@/lambda/domains/sales/invoices/sales-invoice-calculator";
+import { SalesV1DurablePreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-durable-preparation";
 
 const timestamp = "2026-08-28T10:00:00.000Z";
 const customer = {
@@ -443,6 +444,28 @@ describe("SalesInvoiceService", () => {
         description: expect.anything(),
       }),
     );
+  });
+
+  test("DEV issuance commits preparation intent before a blocked continuation and resumes it", async () => {
+    process.env.STAGE = "dev";
+    const current = { ...draft, lines: [invoiceLine()], lineCount: 1 };
+    jest.spyOn(SalesInvoiceRepository, "getIssueIdempotency").mockResolvedValue(undefined);
+    jest.spyOn(SalesInvoiceRepository, "get").mockResolvedValue(current);
+    jest.spyOn(SalesInvoiceRepository, "getSequence").mockResolvedValue({ exists: false, lastValue: "0" });
+    const write = jest.spyOn(SalesInvoiceRepository, "issueAtomically").mockResolvedValue();
+    const prepare = jest.spyOn(SalesV1DurablePreparation, "create").mockRejectedValue(Error("missing approved evidence"));
+    const commandId = "243dc17a-6c2b-4e2d-87b8-2ad2ae9f12da";
+    const preparation = { lines: [], aib: "NONE" as const };
+    try {
+      const issued = await SalesInvoiceService.issue("org-123", "user-1", "SINV-1", {
+        expectedVersion: 1, clientRequestId: commandId, issueDate: "2026-09-08", fiscalPreparation: preparation });
+      expect(issued.status).toBe("ISSUED");
+      expect(write.mock.calls[0][0].invoice.fiscalPreparationIntent).toEqual({ commandId, requestedBy: "user-1", preparation });
+      expect(write.mock.invocationCallOrder[0]).toBeLessThan(prepare.mock.invocationCallOrder[0]);
+      await SalesInvoiceService['resumeFiscalPreparation']("org-123", issued);
+      expect(prepare).toHaveBeenCalledTimes(2);
+      expect(prepare.mock.calls[0][0]).toEqual(prepare.mock.calls[1][0]);
+    } finally { delete process.env.STAGE; }
   });
 
   test("issues a customer-optional zero-total Draft without live reload or recalculation", async () => {

@@ -1,6 +1,7 @@
 import { salesTreatmentFields } from "./sales-treatment";
 import { salesAuthorityFields } from "./sales-issuance-authority";
 import { z } from "zod";
+import { BeninPreparationInputSchema } from "../fiscal-compliance/preparation-input";
 import { SalesCatalogFiscalClassificationSchema } from "./sales-catalog-item";
 import { SalesCustomerAddressSchema } from "./sales-customer";
 import { CurrencyCodeSchema } from "./sales-settings";
@@ -113,6 +114,7 @@ export const SalesInvoiceLineSchema = z
   .strict();
 
 const invoiceHeaderFields = {
+  fiscalPreparationIntent: z.object({ commandId: z.string().uuid(), requestedBy: z.string().min(1), preparation: BeninPreparationInputSchema }).strict().optional(),
   ...salesAuthorityFields,
   ...salesTreatmentFields,
   id: z.string().min(1),
@@ -276,6 +278,7 @@ export const RemoveSalesInvoiceLineRequestSchema = z
 
 export const IssueSalesInvoiceRequestSchema = z
   .object({
+    fiscalPreparation: BeninPreparationInputSchema.optional(),
     expectedVersion: z.number().int().positive(),
     clientRequestId: z.string().uuid(),
     treatmentReviewReference: z.string().uuid().optional(),
