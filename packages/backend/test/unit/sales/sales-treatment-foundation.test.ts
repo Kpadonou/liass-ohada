@@ -140,6 +140,28 @@ beforeEach(() => {
 });
 afterEach(() => {
   delete process.env.SALES_FISCAL_REVIEW_AUTHORITIES;
+  delete process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS;
+});
+test("single owner issues from a pinned organization rule without a fictional reviewer; revocation fences capture", async () => {
+  const bytes = canonical({ protocol: "LIASS-SALES-BJ-PROJECTION-SCOPE-1", version: 1,
+    country: "BJ", currency: "XOF", documentType: "FV", aib: "NONE", taxGroup: "B",
+    commercialTreatment: { kind: "VAT", label: "Synthetic added tax", ratePercent: "18", effect: "ADDED_TO_NET" } });
+  const approvedRule = { reference: "owner-rule-b", version: "1", bytes, digest: hash(bytes) };
+  const approval = { orgId: org, ownerUserId: actor, approvalReference: "owner-approved-rules",
+    approvalVersion: "1", approvedAt: timestamp, rules: [approvedRule] };
+  process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS = JSON.stringify([approval]);
+  const classified = clean({ ...draft, lines: [{ ...draft.lines[0],
+    fiscalClassification: { group: "B", status: "DECLARED" } }] });
+  draftSpy.mockResolvedValue(classified);
+  const selected = await SalesTreatmentService.captureSelected(org, classified, actor, new Date().toISOString());
+  expect(selected.lineTreatmentSnapshot.entries).toHaveLength(1);
+  const persisted = await SalesTreatmentService.resolve(org, draft.id, selected.treatmentReviewReference);
+  expect(persisted.organizationRuleApproval).toEqual(approval);
+  expect(persisted.reviewer).toBe(actor);
+  expect(capturedTransactions.map((t) => t.length)).toEqual([3, 5]);
+  delete process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS;
+  await expect(SalesTreatmentService.capture(org, classified, selected.treatmentReviewReference,
+    actor, new Date().toISOString())).rejects.toThrow("SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE");
 });
 async function reviewed() {
   return SalesTreatmentService.review(org, actor, draft.id, request);

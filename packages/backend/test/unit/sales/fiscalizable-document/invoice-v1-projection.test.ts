@@ -305,8 +305,29 @@ test("normal issuance automatically captures the selected approved review for de
   })).resolves.toEqual(source.invoice);
 });
 beforeEach(setup);
+test("single-owner organization approval produces an immutable Sales source", async () => {
+  let draft = await Invoices.create(orgId, "reviewer", { currency: "XOF" });
+  draft = await Invoices.addLine(orgId, "reviewer", draft.id, { expectedVersion: draft.version,
+    description: "Synthetic owner case", quantity: "2", unitPrice: "1000", taxRate: "0",
+    fiscalClassification: { group: "A", status: "DECLARED" } });
+  if (draft.status !== "DRAFT") throw Error("Expected draft");
+  process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS = JSON.stringify([{
+    orgId, ownerUserId: "reviewer", approvalReference: "synthetic-org-rule-approval",
+    approvalVersion: "1", approvedAt: "2026-01-01T00:00:00.000Z", rules: [rules[0]],
+  }]);
+  const commandId = uuid();
+  const invoice = await Invoices.issue(orgId, "reviewer", draft.id, { expectedVersion: draft.version,
+    clientRequestId: commandId, issueDate: "2026-10-01" });
+  const result = await project({ invoice, commandId });
+  expect(result.evidence.classifications[0].declaredGroup).toBe("A");
+  expect(invoice.treatmentReviewReference).toBeDefined();
+  delete process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS;
+  await expect(Invoices.issue(orgId, "reviewer", draft.id, { expectedVersion: draft.version,
+    clientRequestId: commandId, issueDate: "2026-10-01" })).resolves.toEqual(invoice);
+});
 afterEach(() => {
   delete process.env.SALES_FISCAL_REVIEW_AUTHORITIES;
+  delete process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS;
   delete process.env.SALES_FISCAL_V1_DURABLE_MODE;
   delete process.env.FISCAL_SYNTHETIC_STORAGE;
   delete process.env.SALES_FISCAL_V1_REAL_READ_ENABLED;

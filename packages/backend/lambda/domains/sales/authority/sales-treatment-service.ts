@@ -47,6 +47,31 @@ const grantSchema = z
       .max(100),
   })
   .strict();
+const organizationApprovalSchema = z.object({
+  orgId: ref,
+  ownerUserId: ref,
+  approvalReference: ref,
+  approvalVersion: ref,
+  approvedAt: z.string().datetime(),
+  rules: z.array(artifact).min(1).max(100),
+}).strict();
+/** Deployment-controlled, explicitly attributable organization rule evidence.
+ * Missing configuration never converts a Sales declaration into approval. */
+function organizationApproval(orgId: string, ownerUserId: string) {
+  const approvals = z.array(organizationApprovalSchema).max(100).parse(
+    JSON.parse(process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS ?? "[]"),
+  );
+  const matches = approvals.filter((a) => a.orgId === orgId && a.ownerUserId === ownerUserId);
+  if (matches.length !== 1) throw new AppError(403, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE");
+  const approval = matches[0];
+  for (const rule of approval.rules) {
+    assertArtifact(rule);
+    BeninSalesProjectionScopeSchema.parse(JSON.parse(rule.bytes));
+  }
+  if (new Set(approval.rules.map((r) => canonical([r.reference, r.version]))).size !== approval.rules.length)
+    throw new AppError(409, "SALES_TREATMENT_ARTIFACT_DUPLICATE");
+  return approval;
+}
 const declaration = SalesTreatmentEntrySchema.omit({
   evidenceReference: true,
   evidenceVersion: true,
@@ -67,6 +92,7 @@ const reviewSchema = z
     selectionBaseVersion: z.number().int().min(0).safe(),
     reviewer: ref,
     reviewedAt: z.string().datetime(),
+    organizationRuleApproval: organizationApprovalSchema.optional(),
     grant: grantSchema,
     entries: z.array(SalesTreatmentEntrySchema).min(1).max(100),
     artifacts: z.array(artifact).min(3).max(300),
@@ -108,7 +134,14 @@ export function validateTreatmentReview(
     r.orgId !== orgId ||
     r.invoiceId !== invoiceId ||
     r.grant.orgId !== orgId ||
-    r.grant.userId !== r.reviewer
+    r.grant.userId !== r.reviewer ||
+    (r.organizationRuleApproval !== undefined && (
+      r.organizationRuleApproval.orgId !== orgId ||
+      r.organizationRuleApproval.ownerUserId !== r.reviewer ||
+      r.organizationRuleApproval.approvalReference !== r.grant.authorityReference ||
+      r.organizationRuleApproval.approvalVersion !== r.grant.authorityVersion ||
+      canonical(r.organizationRuleApproval.rules.map((rule) => ({ id: rule.reference, version: rule.version, digest: rule.digest }))) !== canonical(r.grant.rules)
+    ))
   )
     throw new AppError(409, "SALES_TREATMENT_BINDING_INVALID");
   const keys = new Set<string>();
@@ -199,7 +232,7 @@ export function validateTreatmentReview(
   return r;
 }
 export class SalesTreatmentService {
-  /** Issuance may consume an active review, but cannot approve a declaration. */
+  /** Consume a selected human review or an explicit owner-approved rule set. */
   static async captureSelected(
     orgId: string,
     invoice: unknown,
@@ -207,7 +240,29 @@ export class SalesTreatmentService {
     issuedAt: string,
   ) {
     const draft = SalesInvoiceSchema.parse(invoice);
-    const current = await store(draft.id).current(orgId);
+    let current: Awaited<ReturnType<RevisionStore["current"]>>;
+    try {
+      current = await store(draft.id).current(orgId);
+    } catch (error) {
+      if (!(error instanceof AppError) || error.messageCode !== "AUTHORITY_UNAVAILABLE") throw error;
+      const approval = organizationApproval(orgId, issuer);
+      const entries = draft.lines.map((line) => {
+        const declared = line.fiscalClassification;
+        if (declared?.status !== "DECLARED") throw new AppError(409, "SALES_TREATMENT_DECLARATION_INCOMPLETE");
+        const candidates = approval.rules.filter((rule) => {
+          const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(rule.bytes));
+          return scope.taxGroup === declared.group && normalize(scope.commercialTreatment.ratePercent) === normalize(line.taxRate);
+        });
+        if (candidates.length !== 1) throw new AppError(409, "SALES_ORGANIZATION_RULE_SELECTION_AMBIGUOUS");
+        const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(candidates[0].bytes));
+        return { sourceLineId: line.id, lineKind: "ITEM" as const, taxId: "commercial-added-1" as const,
+          ...scope.commercialTreatment, ruleId: candidates[0].reference, ruleVersion: candidates[0].version,
+          justification: `Organization rule approval ${approval.approvalReference}:${approval.approvalVersion}` };
+      });
+      await this.review(orgId, issuer, draft.id, { expectedVersion: draft.version,
+        selectionBaseVersion: 0, entries, rules: approval.rules }, approval);
+      current = await store(draft.id).current(orgId);
+    }
     const reviewReference = String(current.revision.revisionId);
     const review = await this.resolve(orgId, draft.id, reviewReference);
     for (const line of draft.lines) {
@@ -226,6 +281,7 @@ export class SalesTreatmentService {
     actor: string,
     invoiceId: string,
     input: unknown,
+    approvedOrganizationRules?: z.infer<typeof organizationApprovalSchema>,
   ) {
     const request = z
       .object({
@@ -240,7 +296,16 @@ export class SalesTreatmentService {
       })
       .strict()
       .parse(input);
-    const g = grant(orgId, actor);
+    const approved = approvedOrganizationRules && organizationApproval(orgId, actor);
+    if (approvedOrganizationRules && canonical(approved) !== canonical(approvedOrganizationRules))
+      throw new AppError(403, "SALES_ORGANIZATION_RULE_APPROVAL_CHANGED");
+    const g = approved ? {
+      orgId, userId: actor, authorityReference: approved.approvalReference,
+      authorityVersion: approved.approvalVersion,
+      rules: approved.rules.map((r) => ({ id: r.reference, version: r.version, digest: r.digest })),
+    } : grant(orgId, actor);
+    if (approved && canonical(request.rules) !== canonical(approved.rules))
+      throw new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_CHANGED");
     const ownerCheck = await TenantAccessService.directOwnerAuthority(
       orgId,
       actor,
@@ -324,6 +389,7 @@ export class SalesTreatmentService {
         selectionBaseVersion: request.selectionBaseVersion,
         reviewer: actor,
         reviewedAt,
+        ...(approved ? { organizationRuleApproval: approved } : {}),
         grant: g,
         entries,
         artifacts,
@@ -394,12 +460,20 @@ export class SalesTreatmentService {
       draft.currency !== "XOF" ||
       r.draftVersion !== draft.version ||
       r.draftDigest !== draftDigest(draft) ||
-      r.reviewedAt > issuedAt
+      (r.organizationRuleApproval ? r.organizationRuleApproval.approvedAt > issuedAt : r.reviewedAt > issuedAt)
     )
       throw new AppError(409, "SALES_TREATMENT_SOURCE_CONFLICT");
-    if (issuer === r.reviewer)
+    if (issuer === r.reviewer && !r.organizationRuleApproval)
       throw new AppError(403, "SALES_TREATMENT_SELF_ISSUANCE_DENIED");
-    if (canonical(grant(orgId, r.reviewer)) !== canonical(r.grant))
+    const currentGrant = r.organizationRuleApproval
+      ? (() => { const approval = organizationApproval(orgId, r.reviewer);
+        if (canonical(approval) !== canonical(r.organizationRuleApproval))
+          throw new AppError(403, "SALES_ORGANIZATION_RULE_APPROVAL_CHANGED");
+        return { orgId, userId: r.reviewer, authorityReference: approval.approvalReference,
+          authorityVersion: approval.approvalVersion,
+          rules: approval.rules.map((rule) => ({ id: rule.reference, version: rule.version, digest: rule.digest })) }; })()
+      : grant(orgId, r.reviewer);
+    if (canonical(currentGrant) !== canonical(r.grant))
       throw new AppError(403, "SALES_TREATMENT_AUTHORITY_CHANGED");
     const ownerCheck = await TenantAccessService.directOwnerAuthority(
       orgId,
@@ -467,7 +541,7 @@ export class SalesTreatmentService {
         canonical(invoice.lineTreatmentSnapshot!.entries) ||
       review.draftVersion !==
         invoice.lineTreatmentSnapshot!.reviewedDraftVersion ||
-      review.reviewedAt > invoice.issuedAt
+      (review.organizationRuleApproval ? review.organizationRuleApproval.approvedAt > invoice.issuedAt : review.reviewedAt > invoice.issuedAt)
     )
       throw new AppError(409, "SALES_TREATMENT_REVIEW_BINDING_INVALID");
     if (strictFiscal) {
