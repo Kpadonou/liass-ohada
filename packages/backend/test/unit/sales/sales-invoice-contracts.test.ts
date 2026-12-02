@@ -15,6 +15,14 @@ import {
 } from "@liass-ohada/shared/sales";
 
 const timestamp = "2026-08-28T10:00:00.000Z";
+test("draft classification accepts declared A/B corrections and rejects supplied provenance or approval", () => {
+  for (const group of ["A", "B"]) {
+    expect(UpdateSalesInvoiceLineRequestSchema.parse({ expectedVersion: 1, fiscalClassification: { group, status: "DECLARED" } }).fiscalClassification?.group).toBe(group);
+    expect(UpdateSalesInvoiceLineRequestSchema.safeParse({ expectedVersion: 1, fiscalClassification: { group, status: "APPROVED" } }).success).toBe(false);
+  }
+  expect(UpdateSalesInvoiceLineRequestSchema.parse({ expectedVersion: 1, fiscalClassification: null }).fiscalClassification).toBeNull();
+  expect(UpdateSalesInvoiceLineRequestSchema.safeParse({ expectedVersion: 1, fiscalClassificationSource: { catalogItemId: "forged", catalogItemVersion: 1, group: "A" } }).success).toBe(false);
+});
 const draft = {
   id: "SINV-1",
   status: "DRAFT" as const,

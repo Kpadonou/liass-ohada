@@ -5,6 +5,7 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import {
   SalesInvoiceQuantitySchema,
   SalesInvoiceTaxRateSchema,
@@ -46,7 +47,7 @@ export function invoiceLineUnitPatch(
 
 @Component({
   selector: 'liass-sales-invoice-line-dialog',
-  imports: [LiassButtonComponent, LiassSkeletonComponent, MatButtonToggleModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatInputModule, ReactiveFormsModule, TranslocoModule],
+  imports: [MatSelectModule, LiassButtonComponent, LiassSkeletonComponent, MatButtonToggleModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatInputModule, ReactiveFormsModule, TranslocoModule],
   templateUrl: './sales-invoice-line-dialog.component.html'
 })
 export class SalesInvoiceLineDialogComponent {
@@ -74,6 +75,7 @@ export class SalesInvoiceLineDialogComponent {
   protected readonly hasPrevious = computed(() => this.cursorHistory().length > 0);
   protected readonly hasNext = computed(() => !!this.itemsQuery.data()?.nextCursor);
   protected readonly form = this.formBuilder.nonNullable.group({
+    fiscalGroup: [this.data.line?.fiscalClassification?.group ?? ''],
     description: [this.data.line?.description ?? '', [Validators.maxLength(2000)]],
     unit: [this.data.line?.unit ?? '', [Validators.maxLength(80)]],
     quantity: [this.data.line?.quantity ?? '1', [Validators.required, zodValidator(SalesInvoiceQuantitySchema)]],
@@ -85,11 +87,17 @@ export class SalesInvoiceLineDialogComponent {
     if (this.isEdit) return;
     this.sourceMode.set(mode);
     this.selectedItem.set(null);
+    this.form.controls.fiscalGroup.setValue('');
+    this.form.controls.fiscalGroup.markAsPristine();
     this.errorMessage.set(null);
   }
 
   protected selectItem(item: SalesCatalogItem): void {
-    if (item.isActive) this.selectedItem.set(item);
+    if (item.isActive) {
+      this.selectedItem.set(item);
+      this.form.controls.fiscalGroup.setValue(item.fiscalClassification?.group ?? '');
+      this.form.controls.fiscalGroup.markAsPristine();
+    }
   }
 
   protected nextPage(): void {
@@ -155,6 +163,7 @@ export class SalesInvoiceLineDialogComponent {
     return {
       expectedVersion: this.data.invoice.version,
       ...(catalogItemId ? { catalogItemId } : {}),
+      ...(!catalogItemId || this.form.controls.fiscalGroup.dirty ? { fiscalClassification: raw.fiscalGroup ? { group: raw.fiscalGroup as 'A' | 'B', status: 'DECLARED' as const } : null } : {}),
       ...((this.sourceMode() === 'free' || this.form.controls.description.dirty) && raw.description.trim() ? { description: raw.description.trim() } : {}),
       ...(this.form.controls.unit.dirty && raw.unit.trim() ? { unit: raw.unit.trim() } : {}),
       quantity: raw.quantity,
@@ -168,6 +177,7 @@ export class SalesInvoiceLineDialogComponent {
     return {
       expectedVersion: this.data.invoice.version,
       description: raw.description.trim(),
+      ...(this.form.controls.fiscalGroup.dirty ? { fiscalClassification: raw.fiscalGroup ? { group: raw.fiscalGroup as 'A' | 'B', status: 'DECLARED' as const } : null } : {}),
       ...invoiceLineUnitPatch(raw.unit, this.form.controls.unit.dirty),
       quantity: raw.quantity,
       unitPrice: raw.unitPrice,

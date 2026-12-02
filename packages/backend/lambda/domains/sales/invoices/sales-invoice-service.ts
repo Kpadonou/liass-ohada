@@ -11,6 +11,7 @@ import {
   verifyIssuedAuthority,
 } from "../authority/sales-issuance-authority-service";
 import { randomUUID } from "crypto";
+import type { SalesInvoiceLine } from "@liass-ohada/shared/sales";
 import {
   AddSalesInvoiceLineRequest,
   AddSalesInvoiceLineRequestSchema,
@@ -260,6 +261,8 @@ export class SalesInvoiceService {
 
     let description = request.description;
     let unit = request.unit;
+    let fiscalClassification = request.fiscalClassification;
+    let fiscalClassificationSource: SalesInvoiceLine["fiscalClassificationSource"];
     if (request.catalogItemId) {
       const item = await SalesCatalogItemService.get(
         tenantId,
@@ -268,6 +271,10 @@ export class SalesInvoiceService {
       if (!item.isActive) throw new AppError(409, "SALES_ITEM_INACTIVE");
       description ??= item.name;
       unit ??= item.unit;
+      if (item.fiscalClassification) {
+        fiscalClassificationSource = { catalogItemId: item.id, catalogItemVersion: item.version, group: item.fiscalClassification.group };
+        if (fiscalClassification === undefined) fiscalClassification = item.fiscalClassification;
+      }
     }
     if (!description) throw new AppError(400, "ERROR_INVALID_INPUT");
 
@@ -279,6 +286,8 @@ export class SalesInvoiceService {
         id: `SIL-${randomUUID()}`,
         position: current.version,
         catalogItemId: request.catalogItemId,
+        fiscalClassification,
+        fiscalClassificationSource,
         description,
         unit,
         quantity: request.quantity,
@@ -329,6 +338,7 @@ export class SalesInvoiceService {
       "quantity",
       "unitPrice",
       "taxRate",
+      "fiscalClassification",
     ] as const) {
       if (!Object.prototype.hasOwnProperty.call(request, field)) continue;
       const value = request[field];
@@ -343,6 +353,8 @@ export class SalesInvoiceService {
         id: existing.id,
         position: existing.position,
         catalogItemId: existing.catalogItemId,
+        fiscalClassification: mutable.fiscalClassification as SalesInvoiceLine["fiscalClassification"],
+        fiscalClassificationSource: existing.fiscalClassificationSource,
         description: String(mutable.description),
         unit: mutable.unit as string | undefined,
         quantity: String(mutable.quantity),

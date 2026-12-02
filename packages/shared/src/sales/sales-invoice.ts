@@ -1,6 +1,7 @@
 import { salesTreatmentFields } from "./sales-treatment";
 import { salesAuthorityFields } from "./sales-issuance-authority";
 import { z } from "zod";
+import { SalesCatalogFiscalClassificationSchema } from "./sales-catalog-item";
 import { SalesCustomerAddressSchema } from "./sales-customer";
 import { CurrencyCodeSchema } from "./sales-settings";
 
@@ -96,6 +97,8 @@ export const SalesInvoiceLineSchema = z
     id: z.string().min(1),
     position: z.number().int().positive(),
     catalogItemId: z.string().min(1).optional(),
+    fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
+    fiscalClassificationSource: z.object({ catalogItemId: z.string().min(1), catalogItemVersion: z.number().int().positive(), group: z.enum(["A", "B"]) }).strict().optional(),
     description: z.string().trim().min(1).max(2000),
     unit: z.string().trim().min(1).max(80).optional(),
     quantity: SalesInvoiceQuantitySchema,
@@ -232,6 +235,7 @@ export const AddSalesInvoiceLineRequestSchema = z
   .object({
     expectedVersion: z.number().int().positive(),
     catalogItemId: z.string().trim().min(1).max(200).optional(),
+    fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
     description: optionalTrimmedString(2000),
     unit: optionalTrimmedString(80),
     quantity: SalesInvoiceQuantitySchema,
@@ -251,6 +255,7 @@ export const AddSalesInvoiceLineRequestSchema = z
 
 export const UpdateSalesInvoiceLineRequestSchema = z
   .object({
+    fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
     expectedVersion: z.number().int().positive(),
     description: z.string().trim().min(1).max(2000).optional(),
     unit: optionalTrimmedString(80).nullable(),

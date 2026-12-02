@@ -59,6 +59,8 @@ const moneyToMinorUnits = (value: string, scale: number): bigint => {
 };
 
 export interface CalculateSalesInvoiceLineInput {
+  fiscalClassification?: SalesInvoiceLine["fiscalClassification"];
+  fiscalClassificationSource?: SalesInvoiceLine["fiscalClassificationSource"];
   catalogItemId?: string;
   createdAt: string;
   description: string;
