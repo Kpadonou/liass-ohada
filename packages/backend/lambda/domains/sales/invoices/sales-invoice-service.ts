@@ -474,6 +474,11 @@ export class SalesInvoiceService {
         currency: current.currency,
         calculationBinding: current.calculationBinding,
       });
+      const hasFiscalDeclaration = current.lines.some((line) => line.fiscalClassification?.status === "DECLARED");
+      if (request.fiscalPreparation && !hasFiscalDeclaration)
+        throw new AppError(409, "SALES_TREATMENT_DECLARATION_REQUIRED");
+      if (hasFiscalDeclaration && (current.currency !== "XOF" || current.lines.some((line) => !line.fiscalClassification || line.fiscalClassification.status !== "DECLARED")))
+        throw new AppError(409, "SALES_TREATMENT_DECLARATION_INCOMPLETE");
       const treatment = request.treatmentReviewReference
         ? await SalesTreatmentService.capture(
             tenantId,
@@ -482,7 +487,9 @@ export class SalesInvoiceService {
             userId,
             issuedAt,
           )
-        : undefined;
+        : hasFiscalDeclaration
+          ? await SalesTreatmentService.captureSelected(tenantId, current, userId, issuedAt)
+          : undefined;
       const issued = SalesInvoiceSchema.parse({
         ...current,
         status: "ISSUED",
@@ -614,7 +621,7 @@ export class SalesInvoiceService {
       record.invoiceId !== invoiceId ||
       record.issueDate !== request.issueDate ||
       record.originalExpectedVersion !== request.expectedVersion ||
-      record.treatmentReviewReference !== request.treatmentReviewReference
+      (request.treatmentReviewReference !== undefined && record.treatmentReviewReference !== request.treatmentReviewReference)
     ) {
       throw new AppError(409, "SALES_INVOICE_IDEMPOTENCY_KEY_REUSED");
     }
@@ -631,6 +638,9 @@ export class SalesInvoiceService {
       });
       throw new AppError(500, "SALES_INVOICE_ISSUANCE_INTEGRITY_ERROR");
     }
+    if (request.treatmentReviewReference === undefined && record.treatmentReviewReference !== undefined &&
+      !invoice.lines.every((line) => line.fiscalClassification?.status === "DECLARED"))
+      throw new AppError(409, "SALES_INVOICE_IDEMPOTENCY_KEY_REUSED");
     if (
       record.issuanceAuthorityDigest ||
       invoice.issuanceAuthorityDigest ||

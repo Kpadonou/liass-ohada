@@ -70,6 +70,14 @@
       </div>
     </dl>
 
+    @if (declaredFiscalLines.length) {
+      <div class="rounded-app-card border border-app-border bg-app-surface-muted p-4 text-sm text-app-text" role="note">
+        <p class="font-semibold">{{ 'SALES.INVOICES.ISSUE.FISCAL_REVIEW_TITLE' | transloco }}</p>
+        <p class="mt-1 text-app-text-secondary">{{ 'SALES.INVOICES.ISSUE.FISCAL_REVIEW_DESCRIPTION' | transloco }}</p>
+        <p class="mt-2">{{ 'SALES.INVOICES.ISSUE.FISCAL_DECLARED_COUNT' | transloco: { count: declaredFiscalLines.length } }}</p>
+      </div>
+    }
+
     <mat-form-field appearance="outline" class="w-full">
       <mat-label>{{ 'SALES.INVOICES.FIELDS.ISSUE_DATE' | transloco }}</mat-label>
       <input

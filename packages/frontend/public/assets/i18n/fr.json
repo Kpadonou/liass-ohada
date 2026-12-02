@@ -3953,6 +3953,9 @@
       "ISSUE": {
         "TITLE": "Émettre cette facture ?",
         "REVIEW_INTRO": "Vérifiez les informations ci-dessous avant l’émission.",
+        "FISCAL_REVIEW_TITLE": "Examen de la classification fiscale",
+        "FISCAL_REVIEW_DESCRIPTION": "Les groupes A/B déclarés exigent un examen approuvé et actif pour ce brouillon exact. L’émission vérifie et fige cette preuve. Une déclaration seule ne vaut pas approbation.",
+        "FISCAL_DECLARED_COUNT": "Lignes classées : {{count}}",
         "IRREVERSIBLE_TITLE": "Cette action est irréversible.",
         "IRREVERSIBLE_DESCRIPTION": "Après émission, le numéro, la date, le client, les lignes, les montants et les autres informations commerciales ne pourront plus être modifiés.",
         "DATE_HINT": "La date de facture peut être antérieure ou future.",
@@ -3964,6 +3967,7 @@
           "INVALID_DATE": "Saisissez une date de facture valide.",
           "AMBIGUOUS": "Le résultat de l’émission n’a pas pu être confirmé.",
           "FAILED": "La facture n’a pas pu être émise.",
+          "FISCAL_REVIEW": "La preuve d’examen fiscal est absente, modifiée ou incompatible avec les groupes déclarés. Un examinateur autorisé doit approuver le brouillon actuel avant l’émission.",
           "VERSION_CONFLICT": "Ce brouillon a été modifié entre-temps. Les informations ont été actualisées. Vérifiez la facture avant de l’émettre.",
           "ALREADY_ISSUED": "Cette facture a déjà été émise.",
           "IDEMPOTENCY_REUSED": "Cette demande d’émission ne peut pas être poursuivie. La facture a été actualisée ; vérifiez-la avant de recommencer.",

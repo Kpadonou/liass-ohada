@@ -11,6 +11,7 @@ import { SalesCatalogItemService } from "@/lambda/domains/sales/catalog/sales-ca
 import { SalesSettingsService } from "@/lambda/domains/sales/settings/sales-settings-service";
 import { SalesInvoiceCalculator } from "@/lambda/domains/sales/invoices/sales-invoice-calculator";
 import { SalesV1DurablePreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-durable-preparation";
+import { SalesTreatmentService } from "@/lambda/domains/sales/authority/sales-treatment-service";
 
 const timestamp = "2026-08-28T10:00:00.000Z";
 const customer = {
@@ -448,11 +449,15 @@ describe("SalesInvoiceService", () => {
 
   test("DEV issuance commits preparation intent before a blocked continuation and resumes it", async () => {
     process.env.STAGE = "dev";
-    const current = { ...draft, lines: [invoiceLine()], lineCount: 1 };
+    const current = { ...draft, currency: "XOF", calculationBinding: calculationBinding("XOF"), lines: [{ ...invoiceLine(), fiscalClassification: { group: "B" as const, status: "DECLARED" as const } }], lineCount: 1 };
     jest.spyOn(SalesInvoiceRepository, "getIssueIdempotency").mockResolvedValue(undefined);
     jest.spyOn(SalesInvoiceRepository, "get").mockResolvedValue(current);
     jest.spyOn(SalesInvoiceRepository, "getSequence").mockResolvedValue({ exists: false, lastValue: "0" });
     const write = jest.spyOn(SalesInvoiceRepository, "issueAtomically").mockResolvedValue();
+    const selected = jest.spyOn(SalesTreatmentService, "captureSelected").mockResolvedValue({
+      lineTreatmentSnapshot: { protocol: "LIASS-SALES-LINE-TREATMENT-1", version: 1, orgId: "org-123", documentType: "INVOICE", documentId: "SINV-1", reviewedDraftVersion: 1, issuedSourceVersion: 2, issuanceEventReference: "INVOICE:SINV-1:2", capturedAt: timestamp, entries: [{ sourceLineId: invoiceLine().id, lineKind: "ITEM", taxId: "commercial-added-1", kind: "VAT", label: "Synthetic", ratePercent: "0", effect: "ADDED_TO_NET", ruleId: "rule", ruleVersion: "1", evidenceReference: "e", evidenceVersion: "1", evidenceDigest: "a".repeat(64), approvalReference: "p", approvalVersion: "1", approvalDigest: "b".repeat(64) }] },
+      lineTreatmentDigest: "a".repeat(64), treatmentReviewReference: "243dc17a-6c2b-4e2d-87b8-2ad2ae9f12da", checks: [],
+    } as unknown as Awaited<ReturnType<typeof SalesTreatmentService.captureSelected>>);
     const prepare = jest.spyOn(SalesV1DurablePreparation, "create").mockRejectedValue(Error("missing approved evidence"));
     const commandId = "243dc17a-6c2b-4e2d-87b8-2ad2ae9f12da";
     const preparation = { lines: [], aib: "NONE" as const };
@@ -460,6 +465,7 @@ describe("SalesInvoiceService", () => {
       const issued = await SalesInvoiceService.issue("org-123", "user-1", "SINV-1", {
         expectedVersion: 1, clientRequestId: commandId, issueDate: "2026-09-08", fiscalPreparation: preparation });
       expect(issued.status).toBe("ISSUED");
+      expect(selected).toHaveBeenCalledTimes(1);
       expect(write.mock.calls[0][0].invoice.fiscalPreparationIntent).toEqual({ commandId, requestedBy: "user-1", preparation });
       expect(write.mock.invocationCallOrder[0]).toBeLessThan(prepare.mock.invocationCallOrder[0]);
       await SalesInvoiceService['resumeFiscalPreparation']("org-123", issued);

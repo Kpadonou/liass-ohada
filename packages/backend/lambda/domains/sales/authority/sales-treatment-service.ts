@@ -20,6 +20,7 @@ import { TenantAccessService } from "@/lambda/shared/services/tenant-access-serv
 import { AppError } from "@/lambda/shared/app-error";
 import { verifyIssuedAuthority } from "./sales-issuance-authority-service";
 import { SalesInvoiceRepository } from "../invoices/sales-invoice-repository";
+import { BeninSalesProjectionScopeSchema } from "@liass-ohada/shared/fiscal-compliance";
 
 const ref = z.string().min(1).max(200);
 const artifact = z
@@ -198,6 +199,27 @@ export function validateTreatmentReview(
   return r;
 }
 export class SalesTreatmentService {
+  /** Issuance may consume an active review, but cannot approve a declaration. */
+  static async captureSelected(
+    orgId: string,
+    invoice: unknown,
+    issuer: string,
+    issuedAt: string,
+  ) {
+    const draft = SalesInvoiceSchema.parse(invoice);
+    const current = await store(draft.id).current(orgId);
+    const reviewReference = String(current.revision.revisionId);
+    const review = await this.resolve(orgId, draft.id, reviewReference);
+    for (const line of draft.lines) {
+      const entry = review.entries.find((e) => e.sourceLineId === line.id);
+      const pin = review.grant.rules.find((r) => r.id === entry?.ruleId && r.version === entry.ruleVersion);
+      const artifact = review.artifacts.find((a) => a.reference === pin?.id && a.version === pin.version && a.digest === pin.digest);
+      const scope = artifact && BeninSalesProjectionScopeSchema.safeParse(JSON.parse(artifact.bytes));
+      if (!line.fiscalClassification || line.fiscalClassification.status !== "DECLARED" || !scope?.success || scope.data.taxGroup !== line.fiscalClassification.group)
+        throw new AppError(409, "SALES_TREATMENT_DECLARATION_MISMATCH");
+    }
+    return this.capture(orgId, draft, reviewReference, issuer, issuedAt);
+  }
   /** Internal DEV command only; deployment configuration is the explicit review grant. */
   static async review(
     orgId: string,
@@ -477,6 +499,7 @@ export class SalesTreatmentService {
         "lineTreatmentSnapshot",
         "lineTreatmentDigest",
         "treatmentReviewReference",
+        "fiscalPreparationIntent",
       ]);
       const economic = (v: object) =>
         Object.fromEntries(

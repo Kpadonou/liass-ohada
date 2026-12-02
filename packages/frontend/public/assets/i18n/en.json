@@ -3953,6 +3953,9 @@
       "ISSUE": {
         "TITLE": "Issue this invoice?",
         "REVIEW_INTRO": "Review the information below before issuing.",
+        "FISCAL_REVIEW_TITLE": "Fiscal classification review",
+        "FISCAL_REVIEW_DESCRIPTION": "Declared A/B groups require an active approved review for this exact draft. Issuance checks and freezes that evidence. A declaration alone is not approval.",
+        "FISCAL_DECLARED_COUNT": "Classified lines: {{count}}",
         "IRREVERSIBLE_TITLE": "This action is irreversible.",
         "IRREVERSIBLE_DESCRIPTION": "After issuing, the number, date, customer, lines, amounts and other commercial information can no longer be changed.",
         "DATE_HINT": "The invoice date may be in the past or future.",
@@ -3964,6 +3967,7 @@
           "INVALID_DATE": "Enter a valid invoice date.",
           "AMBIGUOUS": "The issuance result could not be confirmed.",
           "FAILED": "The invoice could not be issued.",
+          "FISCAL_REVIEW": "Fiscal review evidence is missing, changed, or does not match the declared groups. Have an authorized reviewer approve the current draft before issuing.",
           "VERSION_CONFLICT": "This draft changed in the meantime. The information was refreshed. Review the invoice before issuing it.",
           "ALREADY_ISSUED": "This invoice has already been issued.",
           "IDEMPOTENCY_REUSED": "This issuance request cannot continue. The invoice was refreshed; review it before starting again.",

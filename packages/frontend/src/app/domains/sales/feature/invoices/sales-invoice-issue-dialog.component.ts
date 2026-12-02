@@ -60,6 +60,7 @@ export class SalesInvoiceIssueDialogComponent {
   protected readonly validDate = computed(() =>
     SalesInvoiceIssueDateSchema.safeParse(this.issueDate()).success
   );
+  protected readonly declaredFiscalLines = this.invoice.lines.filter((line) => line.fiscalClassification?.status === 'DECLARED');
   private readonly clientRequestId = createInvoiceIssueRequestId();
 
   protected money(value: string): string {
@@ -108,6 +109,9 @@ export class SalesInvoiceIssueDialogComponent {
       } else {
         this.ambiguous.set(isAmbiguousSalesInvoiceIssueFailure(error));
         this.errorMessage.set(
+          (code?.startsWith('SALES_TREATMENT_')
+            ? this.transloco.translate('SALES.INVOICES.ISSUE.ERRORS.FISCAL_REVIEW')
+            : null) ??
           safeMessageFromError(error) ??
             this.transloco.translate(
               this.ambiguous()

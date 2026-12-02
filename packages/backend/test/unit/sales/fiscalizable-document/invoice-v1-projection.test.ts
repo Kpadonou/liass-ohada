@@ -225,6 +225,7 @@ async function issue(
   groups: Array<"A" | "B"> = ["A", "B"],
   withAib = false,
   identified = false,
+  automaticReview = false,
 ) {
   const customer = identified
     ? await Customers.create(orgId, "issuer", {
@@ -250,6 +251,7 @@ async function issue(
       quantity: i === 0 ? "2.500000" : "3.250000",
       unitPrice: i === 0 ? "1000.000000" : "2000",
       taxRate: g === "A" ? "0.0000" : "18.0000",
+      ...(automaticReview ? { fiscalClassification: { group: g, status: "DECLARED" as const } } : {}),
     });
   const actualRules = withAib ? [rule("A", "A"), rule("B", "A")] : rules;
   if (withAib) {
@@ -283,7 +285,7 @@ async function issue(
     expectedVersion: d.version,
     clientRequestId: commandId,
     issueDate: "2026-10-01",
-    treatmentReviewReference: review.reviewReference,
+    ...(automaticReview ? {} : { treatmentReviewReference: review.reviewReference }),
   });
   return { invoice, commandId, review };
 }
@@ -293,6 +295,15 @@ const project = (source: { invoice: { id: string }; commandId: string }) =>
     invoiceId: source.invoice.id,
     issuanceCommandId: source.commandId,
   });
+test("normal issuance automatically captures the selected approved review for declared A/B lines", async () => {
+  const source = await issue(["A", "B"], false, false, true);
+  expect(source.invoice.treatmentReviewReference).toBe(source.review.reviewReference);
+  expect(source.invoice.lineTreatmentSnapshot?.entries).toHaveLength(2);
+  await expect(project(source)).resolves.toHaveProperty("document");
+  await expect(Invoices.issue(orgId, "issuer", source.invoice.id, {
+    expectedVersion: source.invoice.version - 1, clientRequestId: source.commandId, issueDate: "2026-10-01",
+  })).resolves.toEqual(source.invoice);
+});
 beforeEach(setup);
 afterEach(() => {
   delete process.env.SALES_FISCAL_REVIEW_AUTHORITIES;
