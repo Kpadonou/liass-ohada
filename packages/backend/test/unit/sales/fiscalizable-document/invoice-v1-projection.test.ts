@@ -5,6 +5,7 @@ import { FiscalRepository, boundedFiscalItem } from "@/lambda/domains/fiscal-com
 import { SalesV1DurablePreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-durable-preparation";
 import { salesBeninSyntheticPreparation } from "@/lambda/domains/fiscal-compliance/core/sales-benin-synthetic-preparation";
 import { salesBeninSyntheticWorkflow } from "@/lambda/domains/sales/references/sales-benin-synthetic-workflow";
+import { salesBeninRealTestWorkflow, salesRealTestConfigurationSchema } from "@/lambda/domains/sales/references/sales-benin-real-test-workflow";
 import { FiscalAttemptStore } from "@/lambda/domains/fiscal-compliance/persistence/fiscal-attempt-store";
 import { canonicalBeninRequest } from "@/lambda/domains/fiscal-compliance/providers/benin-emecef/invoice-dtos";
 import { FiscalService } from "@/lambda/domains/fiscal-compliance/core/fiscal-service";
@@ -331,6 +332,30 @@ function installAttemptWrites() {
     return {};
   });
 }
+
+test("Sales real TEST composition requires a binding and remains disabled independently of Restaurants", () => {
+  const totals = Object.fromEntries(["ta", "tb", "tc", "td", "taa", "tab", "tac", "tad", "tae", "taf", "hab", "had", "vab", "vad", "aib", "ts", "total"].map(k => [k, 0]));
+  const config = { orgId, operatorUserId: "reviewer", invoiceId: "11111111-1111-4111-8111-111111111111",
+    token: "test-only-token", ifu: "unverified", nim: "unverified", sourceDigest: "a".repeat(64),
+    expectedFiscalTotals: totals };
+  expect(salesRealTestConfigurationSchema.safeParse(config).success).toBe(false);
+  const withBinding = { ...config, fiscalBinding: { environment: "TEST",
+    connectionId: "22222222-2222-4222-8222-222222222222", policyVersion: 1,
+    issuancePointId: "33333333-3333-4333-8333-333333333333" } };
+  // The Sales gate must win even when the shared Restaurants TEST gate is on.
+  process.env.FISCAL_REAL_TEST_ENABLED = "1";
+  process.env.FISCAL_EXECUTION_MODE = "REAL_TEST";
+  process.env.STAGE = "dev";
+  try {
+    expect(() => salesBeninRealTestWorkflow(withBinding as never, async () => {}))
+      .toThrow("SALES_REAL_TEST_EXECUTION_DISABLED");
+    expect([...records.values()].filter(v => v.entityType === "FISCAL_ATTEMPT_EFFECT")).toHaveLength(0);
+  } finally {
+    delete process.env.FISCAL_REAL_TEST_ENABLED;
+    delete process.env.FISCAL_EXECUTION_MODE;
+    delete process.env.STAGE;
+  }
+});
 
 test("Sales maps stored A/B HT invoices to exact provider TTC and completes the shared offline lifecycle", async () => {
   const source = await issue(["A", "B"]), base = await durableInput(source);
