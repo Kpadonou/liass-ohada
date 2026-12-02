@@ -3,6 +3,8 @@ import { projectSalesInvoiceV1 } from "@/lambda/domains/sales/references/sales-i
 import { SalesV1LocalPreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-local-preparation";
 import { FiscalRepository, boundedFiscalItem } from "@/lambda/domains/fiscal-compliance/core/fiscal-repository";
 import { SalesV1DurablePreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-durable-preparation";
+import { SalesV1RealEvidenceReader } from "@/lambda/domains/fiscal-compliance/core/sales-v1-real-evidence-reader";
+import { OrganizationFiscalRepository } from "@/lambda/shared/repositories/organization-fiscal-repository";
 import { salesBeninSyntheticPreparation } from "@/lambda/domains/fiscal-compliance/core/sales-benin-synthetic-preparation";
 import { salesBeninSyntheticWorkflow } from "@/lambda/domains/sales/references/sales-benin-synthetic-workflow";
 import { salesBeninRealTestWorkflow, salesRealTestConfigurationSchema } from "@/lambda/domains/sales/references/sales-benin-real-test-workflow";
@@ -296,6 +298,7 @@ afterEach(() => {
   delete process.env.SALES_FISCAL_REVIEW_AUTHORITIES;
   delete process.env.SALES_FISCAL_V1_DURABLE_MODE;
   delete process.env.FISCAL_SYNTHETIC_STORAGE;
+  delete process.env.SALES_FISCAL_V1_REAL_READ_ENABLED;
   jest.useRealTimers();
   jest.restoreAllMocks();
   sdk.reset();
@@ -332,6 +335,58 @@ function installAttemptWrites() {
     return {};
   });
 }
+
+test("real Sales evidence read is default closed and rejects absent, stale, and tampered proof", async () => {
+  const source = await issue(["A", "B"]);
+  const fiscalBinding = { environment: "TEST" as const,
+    connectionId: "22222222-2222-4222-8222-222222222222", policyVersion: 1 };
+  const input = { orgId, userId: "reviewer", invoiceId: source.invoice.id,
+    sellerIfu: "verified-test-only", fiscalBinding };
+  await expect(SalesV1RealEvidenceReader.read(input)).rejects.toThrow("SALES_REAL_EVIDENCE_READ_DISABLED");
+  process.env.SALES_FISCAL_V1_REAL_READ_ENABLED = "1";
+  process.env.STAGE = "dev";
+  try {
+    await expect(SalesV1RealEvidenceReader.read(input)).rejects.toThrow("SALES_REAL_EVIDENCE_MISSING");
+    process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+    await SalesV1DurablePreparation.create(await durableInput(source));
+    const bound = jest.spyOn(OrganizationFiscalRepository, "resolveBoundIssuanceConnection")
+      .mockRejectedValue(Error("PLATFORM_FISCAL_CREDENTIAL_INVALID"));
+    await expect(SalesV1RealEvidenceReader.read(input)).rejects.toThrow("PLATFORM_FISCAL_CREDENTIAL_INVALID");
+    expect(bound).toHaveBeenCalledTimes(1);
+    await expect(SalesV1RealEvidenceReader.read({ ...input, orgId: "another-org" }))
+      .rejects.toThrow();
+    const certificationKey = `${K.orgKey(orgId)}|${K.fiscalCertificationSK("TEST", "INVOICE", source.invoice.id)}`;
+    const item = records.get(certificationKey)!;
+    const data = item.data as { preparationSnapshot: { evidence: { sourceBytes: string } } };
+    data.preparationSnapshot.evidence.sourceBytes += "tampered";
+    await expect(SalesV1RealEvidenceReader.read(input)).rejects.toThrow();
+    expect(bound).toHaveBeenCalledTimes(1);
+  } finally {
+    delete process.env.STAGE;
+  }
+});
+
+test("real Sales evidence never promotes an unbound seller IFU into eligibility", async () => {
+  const source = await issue(["A", "B"]);
+  process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+  await SalesV1DurablePreparation.create(await durableInput(source));
+  process.env.SALES_FISCAL_V1_REAL_READ_ENABLED = "1";
+  process.env.STAGE = "dev";
+  const fiscalBinding = { environment: "TEST" as const,
+    connectionId: "22222222-2222-4222-8222-222222222222", policyVersion: 1 };
+  const sellerIfu = "synthetic-ifu-only";
+  jest.spyOn(OrganizationFiscalRepository, "resolveBoundIssuanceConnection")
+    .mockResolvedValue({ data: { connectionId: fiscalBinding.connectionId, taxpayerIfu: sellerIfu } } as never);
+  jest.spyOn(Legal, "readFiscalTaxpayerAuthority").mockResolvedValue({ ifu: sellerIfu,
+    binding: { reference: id, version: "1", digest: "a".repeat(64), selectionVersion: 1 } } as never);
+  try {
+    await expect(SalesV1RealEvidenceReader.read({ orgId, userId: "reviewer", invoiceId: source.invoice.id,
+      sellerIfu, fiscalBinding })).rejects.toThrow("SALES_REAL_SELLER_BINDING_MISMATCH");
+    expect([...records.values()].filter(v => v.entityType === "FISCAL_ATTEMPT_EFFECT")).toHaveLength(0);
+  } finally {
+    delete process.env.STAGE;
+  }
+});
 
 test("Sales real TEST composition requires a binding and remains disabled independently of Restaurants", () => {
   const totals = Object.fromEntries(["ta", "tb", "tc", "td", "taa", "tab", "tac", "tad", "tae", "taf", "hab", "had", "vab", "vad", "aib", "ts", "total"].map(k => [k, 0]));

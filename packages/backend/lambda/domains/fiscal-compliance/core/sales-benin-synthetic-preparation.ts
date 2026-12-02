@@ -4,23 +4,24 @@ import { canonicalBeninRequest, InvoiceRequestDataDtoSchema } from "../providers
 import { beninItemAmount } from "../providers/benin-emecef/benin-item-amount";
 import { calculateBeninSpecificTaxTtcLine } from "../providers/benin-emecef/benin-tax-calculation";
 import { SalesV1DurablePreparation } from "./sales-v1-durable-preparation";
+import type { SalesV1CertificationInternal } from "./sales-v1-persistence-model";
 import type { FiscalPrincipal, VerifiedFiscalPreparation } from "./synthetic-fiscal-orchestrator";
 import type { FiscalObligationIdentity } from "./fiscal-attempt-state";
 
 const configurationSchema = z.object({ invoiceId: z.string().min(1).max(200),
   sellerIfu: z.string().min(1).max(100), operatorUserId: z.string().min(1).max(200) }).strict();
 
-/** Offline mapping of an authenticated, stored Sales V1 preparation. No eligibility inference. */
-export function salesBeninSyntheticPreparation(configuration: z.input<typeof configurationSchema>) {
+/** Shared Sales V1 mapping math; the caller supplies an authorized evidence reader. */
+export function salesBeninPreparation(configuration: z.input<typeof configurationSchema>,
+  read: (orgId: string, userId: string, invoiceId: string) => Promise<SalesV1CertificationInternal>) {
   const config = configurationSchema.parse(configuration);
   return async (principal: FiscalPrincipal, identity: FiscalObligationIdentity): Promise<VerifiedFiscalPreparation> => {
     if (identity.sourceDomain !== "sales" || identity.sourceDocumentType !== "INVOICE" ||
       identity.sourceDocumentId !== config.invoiceId || identity.environment !== "TEST" ||
       identity.jurisdiction !== "BJ" || identity.obligation !== "NORMALIZE" ||
-      identity.orgId !== principal.orgId || principal.actorId !== config.operatorUserId ||
-      process.env.NODE_ENV !== "test") throw new Error("FISCAL_MAPPING_SCOPE_DENIED");
-    const stored = await SalesV1DurablePreparation.get({ orgId: principal.orgId,
-      userId: principal.actorId, invoiceId: config.invoiceId, environment: "TEST" });
+      identity.orgId !== principal.orgId || principal.actorId !== config.operatorUserId)
+      throw new Error("FISCAL_MAPPING_SCOPE_DENIED");
+    const stored = await read(principal.orgId, principal.actorId, config.invoiceId);
     const { source, fiscal, evidence, expected } = stored.preparationSnapshot;
     if (source.currency.code !== "XOF" || source.currency.minorUnitScale !== 0 ||
       fiscal.documentType !== "FV" || fiscal.tradeClassification !== "DOMESTIC" || fiscal.aib !== "NONE" ||
@@ -85,4 +86,12 @@ export function salesBeninSyntheticPreparation(configuration: z.input<typeof con
       requestDigest: hash(canonicalBeninRequest(clean(payload))), total,
       fiscalGroupTotals: groups, fiscalAdditionalTotals: { aib: 0, ts: 0 }, payload };
   };
+}
+
+/** Offline test-only wrapper retains the synthetic durable-reader guard. */
+export function salesBeninSyntheticPreparation(configuration: z.input<typeof configurationSchema>) {
+  return salesBeninPreparation(configuration, async (orgId, userId, invoiceId) => {
+    if (process.env.NODE_ENV !== "test") throw new Error("FISCAL_MAPPING_SCOPE_DENIED");
+    return SalesV1DurablePreparation.get({ orgId, userId, invoiceId, environment: "TEST" });
+  });
 }
