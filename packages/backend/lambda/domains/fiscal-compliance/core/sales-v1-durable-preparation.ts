@@ -1,3 +1,7 @@
+import { SalesInvoiceRepository } from "../../sales/invoices/sales-invoice-repository";
+import { KeyFactory } from "@/lambda/shared/key-builder";
+import { config } from "@/lambda/shared/dynamo-client";
+import { marshall } from "@aws-sdk/util-dynamodb";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { BeninPreparationInputSchema } from "@liass-ohada/shared/fiscal-compliance";
@@ -11,7 +15,7 @@ import { FiscalRepository, FiscalWriteConflict } from "./fiscal-repository";
 const Request = z.object({ orgId: z.string().min(1).max(200), userId: z.string().min(1).max(200),
   invoiceId: z.string().min(1).max(200), issuanceCommandId: z.string().uuid(),
   clientRequestId: z.string().uuid(), environment: z.literal("TEST"),
-  preparation: BeninPreparationInputSchema }).strict();
+  preparation: BeninPreparationInputSchema, paymentSnapshotVersion: z.number().int().positive().optional() }).strict();
 
 /** Internal-only synthetic DEV writer. No handler, route, provider action or PROD enablement. */
 export class SalesV1DurablePreparation {
@@ -25,11 +29,19 @@ export class SalesV1DurablePreparation {
     return value;
   }
   static async create(input: z.input<typeof Request>) {
-    if (process.env.SALES_FISCAL_V1_DURABLE_MODE !== "synthetic-dev-only" &&
-      !(process.env.STAGE === "dev" && process.env.SALES_FISCAL_V1_DURABLE_MODE === "dev-preparation-only"))
-      throw new AppError(403, "FISCAL_PREPARATION_NOT_EDITABLE");
     const request = Request.parse(input);
-    const authorityCheck = await TenantAccessService.directOwnerAuthority(request.orgId, request.userId);
+    const issued = process.env.STAGE === "dev" ? await SalesInvoiceRepository.get(request.orgId, request.invoiceId) : undefined;
+    const automatic = issued?.status === "ISSUED" && issued.fiscalPreparationIntent?.automatic === true &&
+      issued.fiscalPreparationIntent.requestedBy === request.userId && issued.fiscalPreparationIntent.commandId === request.issuanceCommandId && request.clientRequestId === request.issuanceCommandId;
+    if (process.env.SALES_FISCAL_V1_DURABLE_MODE !== "synthetic-dev-only" &&
+      !automatic && !(process.env.STAGE === "dev" && process.env.SALES_FISCAL_V1_DURABLE_MODE === "dev-preparation-only"))
+      throw new AppError(403, "FISCAL_PREPARATION_NOT_EDITABLE");
+    if (automatic) await TenantAccessService.assertUserCanAccessOrg({ orgId: request.orgId, userId: request.userId });
+    const authorityCheck = automatic ? { ConditionCheck: { TableName: config.PLATFORM_TABLE_NAME,
+      Key: marshall({ PK: KeyFactory.orgKey(request.orgId), SK: KeyFactory.orgUserAccessSK(request.userId) }),
+      ConditionExpression: "entityType = :type AND orgId = :org AND userId = :user AND #status = :active",
+      ExpressionAttributeNames: { "#status": "status" }, ExpressionAttributeValues: marshall({ ":type": "USER_ORG_ACCESS", ":org": request.orgId, ":user": request.userId, ":active": "ACTIVE" }) } }
+      : await TenantAccessService.directOwnerAuthority(request.orgId, request.userId);
     const intentHash = hash(canonical({ kind: "SALES_V1_CREATE", orgId: request.orgId,
       invoiceId: request.invoiceId, issuanceCommandId: request.issuanceCommandId,
       environment: request.environment, preparation: request.preparation }));
@@ -61,7 +73,10 @@ export class SalesV1DurablePreparation {
       version: 1, createdAt: preparedAt, updatedAt: preparedAt });
     try {
       await FiscalRepository.saveSalesV1Preparation(request.orgId, data, request.clientRequestId,
-        intentHash, request.userId, authorityCheck);
+        intentHash, request.userId, authorityCheck, automatic && request.paymentSnapshotVersion ? [{ ConditionCheck: {
+          TableName: config.TABLE_NAME, Key: marshall({ PK: KeyFactory.orgKey(request.orgId), SK: KeyFactory.salesReceivableSK(request.invoiceId) }),
+          ConditionExpression: "#version = :version AND orgId = :org", ExpressionAttributeNames: { "#version": "version" },
+          ExpressionAttributeValues: marshall({ ":version": request.paymentSnapshotVersion, ":org": request.orgId }) } }] : []);
     } catch (error) {
       const committed = await replay();
       if (committed) return committed;

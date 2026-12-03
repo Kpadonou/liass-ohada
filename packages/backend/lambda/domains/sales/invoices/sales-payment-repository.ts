@@ -371,6 +371,7 @@ export class SalesPaymentRepository {
         Limit: input.limit ?? 50,
         ExclusiveStartKey: decodeCursor(input.cursor, orgId, invoiceId),
         ScanIndexForward: true,
+        ConsistentRead: true,
       }),
     );
     return {

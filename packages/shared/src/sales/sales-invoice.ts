@@ -114,7 +114,7 @@ export const SalesInvoiceLineSchema = z
   .strict();
 
 const invoiceHeaderFields = {
-  fiscalPreparationIntent: z.object({ commandId: z.string().uuid(), requestedBy: z.string().min(1), preparation: BeninPreparationInputSchema }).strict().optional(),
+  fiscalPreparationIntent: z.object({ commandId: z.string().uuid(), requestedBy: z.string().min(1), preparation: BeninPreparationInputSchema.optional(), automatic: z.literal(true).optional(), status: z.literal("PENDING").optional() }).strict().optional(),
   ...salesAuthorityFields,
   ...salesTreatmentFields,
   id: z.string().min(1),

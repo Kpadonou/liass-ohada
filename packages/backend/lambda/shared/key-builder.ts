@@ -439,6 +439,7 @@ export const KeyFactory = {
   thirdPartyPrefix: (type: string) => `TP#${type.toUpperCase()}#`,
   salesCustomerPrefix: () => "SALES_CUSTOMER#",
   salesItemPrefix: () => "SALES_ITEM#",
+  salesPreparationRecoverySK: (id: string) => `FISCAL_PREPARATION_RECOVERY#SALES#${id}`,
   organizationFiscalRulesCurrentSK: () => "PLATFORM_FISCAL_RULES#CURRENT",
   organizationFiscalRulesRevisionSK: (id: string) => `PLATFORM_FISCAL_RULES#REV#${id}`,
   salesFiscalReviewRevisionSK: (id: string) => `SALES_FISCAL_REVIEW#REV#${id}`,

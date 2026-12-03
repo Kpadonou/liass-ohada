@@ -1,3 +1,4 @@
+import { SalesAutomaticPreparation } from "../references/sales-automatic-preparation";
 import {
   SalesTreatmentService,
   verifyTreatmentBinding,
@@ -493,8 +494,8 @@ export class SalesInvoiceService {
       const issued = SalesInvoiceSchema.parse({
         ...current,
         status: "ISSUED",
-        ...(process.env.STAGE === "dev" && request.fiscalPreparation ? { fiscalPreparationIntent: {
-          commandId: request.clientRequestId, requestedBy: userId, preparation: request.fiscalPreparation,
+        ...(process.env.STAGE === "dev" && (request.fiscalPreparation || treatment) ? { fiscalPreparationIntent: {
+          commandId: request.clientRequestId, requestedBy: userId, ...(request.fiscalPreparation ? { preparation: request.fiscalPreparation } : { automatic: true, status: "PENDING" }),
         } } : {}),
         issuanceAuthoritySnapshot: authority.issuanceAuthoritySnapshot,
         issuanceAuthorityDigest: authority.issuanceAuthorityDigest,
@@ -666,6 +667,8 @@ export class SalesInvoiceService {
   private static async resumeFiscalPreparation(orgId: string, invoice: SalesIssuedInvoice) {
     const intent = invoice.fiscalPreparationIntent;
     if (!intent || process.env.STAGE !== "dev") return;
+    if (intent.automatic) { await SalesAutomaticPreparation.resume(orgId, invoice); return; }
+    if (!intent.preparation) return;
     try {
       await SalesV1DurablePreparation.create({ orgId, userId: intent.requestedBy, invoiceId: invoice.id,
         issuanceCommandId: intent.commandId, clientRequestId: intent.commandId,

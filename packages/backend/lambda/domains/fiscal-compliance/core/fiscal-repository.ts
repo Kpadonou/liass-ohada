@@ -1,4 +1,4 @@
-import { GetItemCommand, QueryCommand, TransactWriteItemsCommand, AttributeValue } from "@aws-sdk/client-dynamodb";
+import { PutItemCommand, GetItemCommand, QueryCommand, TransactWriteItemsCommand, AttributeValue } from "@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import { z } from "zod";
 import { BeninFiscalProfileSchema, FiscalEnvironment, FiscalSourceRequest } from "@liass-ohada/shared/fiscal-compliance";
@@ -26,6 +26,15 @@ export function boundedFiscalItem(item: Record<string, unknown>): Record<string,
   return marshalled;
 }
 export class FiscalRepository {
+  static async recordSalesRecovery(orgId: string, invoiceId: string, commandId: string, status: string, diagnostic: string) {
+      await dynamoClient.send(new PutItemCommand({ TableName: config.TABLE_NAME,
+        Item: marshall({ PK: KeyFactory.orgKey(orgId), SK: KeyFactory.salesPreparationRecoverySK(invoiceId),
+          entityType: 'FISCAL_PREPARATION_RECOVERY', orgId, invoiceId: invoiceId, commandId: commandId,
+          status, diagnostic, updatedAt: new Date().toISOString() }),
+        ConditionExpression: 'attribute_not_exists(PK) OR (commandId = :command AND #status <> :prepared)',
+        ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: marshall({ ':command': commandId, ':prepared': 'PREPARED' }) }));
+  }
+
   private static async get<T>(orgId: string, sk: string, entityType: string, schema: z.ZodType<T>): Promise<T | undefined> {
     const response = await dynamoClient.send(new GetItemCommand({ TableName: config.TABLE_NAME,
       Key: marshall({ PK: KeyFactory.orgKey(orgId), SK: sk }), ConsistentRead: true }));
@@ -153,7 +162,7 @@ export class FiscalRepository {
   }
   static async saveSalesV1Preparation(orgId: string, data: SalesV1CertificationInternal,
     commandId: string, intentHash: string, actorUserId: string,
-    authorityCheck: NonNullable<ConstructorParameters<typeof TransactWriteItemsCommand>[0]["TransactItems"]>[number]) {
+    authorityCheck: NonNullable<ConstructorParameters<typeof TransactWriteItemsCommand>[0]["TransactItems"]>[number], additionalChecks: NonNullable<ConstructorParameters<typeof TransactWriteItemsCommand>[0]["TransactItems"]> = []) {
     const sk = KeyFactory.fiscalCertificationSK("TEST", "INVOICE", data.sourceDocumentId);
     await this.transact([
       { Put: { TableName: config.TABLE_NAME, Item: boundedFiscalItem(record(orgId, sk, "FISCAL_CERTIFICATION", data)),
@@ -166,6 +175,7 @@ export class FiscalRepository {
         environment: "TEST", sourceDocumentType: "INVOICE", sourceDocumentId: data.sourceDocumentId, version: 1,
       })), ConditionExpression: "attribute_not_exists(PK)" } },
       authorityCheck,
+      ...additionalChecks,
     ]);
   }
   private static versionCondition(entityType: string, expectedVersion: number) {
