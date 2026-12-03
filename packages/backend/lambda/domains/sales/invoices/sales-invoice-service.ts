@@ -1,3 +1,4 @@
+import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import { SalesAutomaticPreparation } from "../references/sales-automatic-preparation";
 import {
   SalesTreatmentService,
@@ -93,6 +94,7 @@ const customerSnapshot = async (
     email: customer.email,
     phone: customer.phone,
     taxIdentifier: customer.taxIdentifier,
+    ...(customer.fiscalIdentity ? { fiscalIdentity: customer.fiscalIdentity } : {}),
     billingAddress: customer.billingAddress,
   };
 };
@@ -491,9 +493,17 @@ export class SalesInvoiceService {
         : hasFiscalDeclaration
           ? await SalesTreatmentService.captureSelected(tenantId, current, userId, issuedAt)
           : undefined;
+      let fiscalOperatorSnapshot;
+      if (treatment && process.env.STAGE === "dev") {
+        try {
+          const access = await TenantAccessService.assertUserCanAccessOrg({ orgId: tenantId, userId });
+          if (access.displayName?.trim()) fiscalOperatorSnapshot = { id: userId, name: access.displayName.trim() };
+        } catch { /* Missing operator authority leaves preparation blocked. */ }
+      }
       const issued = SalesInvoiceSchema.parse({
         ...current,
         status: "ISSUED",
+        ...(fiscalOperatorSnapshot ? { fiscalOperatorSnapshot } : {}),
         ...(process.env.STAGE === "dev" && (request.fiscalPreparation || treatment) ? { fiscalPreparationIntent: {
           commandId: request.clientRequestId, requestedBy: userId, ...(request.fiscalPreparation ? { preparation: request.fiscalPreparation } : { automatic: true, status: "PENDING" }),
         } } : {}),

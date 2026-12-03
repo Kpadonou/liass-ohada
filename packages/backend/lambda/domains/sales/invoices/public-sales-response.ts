@@ -8,6 +8,7 @@ export function publicSalesResponse<T>(value: T): T {
           ([k]) =>
             ![
               "lineTreatmentSnapshot",
+              "fiscalOperatorSnapshot",
               "lineTreatmentDigest",
               "treatmentReviewReference",
               "calculationBinding",

@@ -37,6 +37,7 @@ const mutableCustomerFields = {
   email: optionalEmail,
   phone: optionalTrimmedString(40),
   taxIdentifier: optionalTrimmedString(100),
+  fiscalIdentity: z.object({ kind: z.literal("NO_IFU"), explicitlyDeclared: z.literal(true) }).strict().nullable().optional(),
   billingAddress: SalesCustomerAddressSchema.optional(),
 };
 
@@ -63,6 +64,7 @@ export const UpdateSalesCustomerRequestSchema = z
     email: mutableCustomerFields.email,
     phone: mutableCustomerFields.phone,
     taxIdentifier: mutableCustomerFields.taxIdentifier,
+    fiscalIdentity: mutableCustomerFields.fiscalIdentity,
     billingAddress: mutableCustomerFields.billingAddress,
   })
   .strict()

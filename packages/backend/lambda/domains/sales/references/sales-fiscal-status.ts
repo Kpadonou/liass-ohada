@@ -17,7 +17,7 @@ export async function salesFiscalStatus(orgId: string, invoice: SalesInvoice) {
     }
     const recovery = await FiscalRepository.salesRecoveryStatus(orgId, invoice.id, intent.commandId);
     const code = recovery?.diagnostic;
-    const diagnostic = code === 'FISCAL_PAYMENT_DECLARATION_INCOMPLETE' ? 'PAYMENT_REQUIRED'
+    const diagnostic = code === 'FISCAL_BUYER_REQUIRED' ? 'BUYER_REQUIRED' : code === 'FISCAL_OPERATOR_REQUIRED' ? 'OPERATOR_REQUIRED' : code === 'FISCAL_PAYMENT_DECLARATION_INCOMPLETE' ? 'PAYMENT_REQUIRED'
       : code === 'FISCAL_TEST_POLICY_REQUIRED' ? 'SETTINGS_REQUIRED'
       : code === 'PREPARATION_TEMPORARILY_UNAVAILABLE' || !code ? 'RETRY_REQUIRED' : 'EVIDENCE_INVALID';
     return SalesFiscalStatusSchema.parse({ status: diagnostic === 'RETRY_REQUIRED' ? 'PENDING' : 'BLOCKED', diagnostics: [diagnostic], environment: 'TEST' });

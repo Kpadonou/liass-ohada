@@ -116,6 +116,7 @@ export class SalesCustomerService {
       "email",
       "phone",
       "taxIdentifier",
+      "fiscalIdentity",
       "billingAddress",
     ] as const) {
       if (!Object.prototype.hasOwnProperty.call(request, field)) continue;

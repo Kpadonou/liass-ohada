@@ -49,6 +49,7 @@ export class SalesCustomerDialogComponent {
     name: [this.data.customer?.name ?? '', [Validators.required, Validators.maxLength(160)]],
     email: [this.data.customer?.email ?? '', [Validators.email, Validators.maxLength(254)]],
     phone: [this.data.customer?.phone ?? '', Validators.maxLength(40)],
+    fiscalWithoutIfu: [this.data.customer?.fiscalIdentity?.kind === 'NO_IFU' ? 'NO_IFU' : ''],
     taxIdentifier: [this.data.customer?.taxIdentifier ?? '', Validators.maxLength(100)],
     line1: [this.data.customer?.billingAddress?.line1 ?? '', Validators.maxLength(200)],
     line2: [this.data.customer?.billingAddress?.line2 ?? '', Validators.maxLength(200)],
@@ -97,6 +98,7 @@ export class SalesCustomerDialogComponent {
     return {
       customerType: raw.customerType as 'BUSINESS' | 'INDIVIDUAL',
       name: raw.name.trim(),
+      ...(raw.fiscalWithoutIfu === 'NO_IFU' ? { fiscalIdentity: { kind: 'NO_IFU' as const, explicitlyDeclared: true as const } } : {}),
       ...optional('email', raw.email),
       ...optional('phone', raw.phone),
       ...optional('taxIdentifier', raw.taxIdentifier),
@@ -105,7 +107,7 @@ export class SalesCustomerDialogComponent {
   }
 
   private updatePayload(): UpdateSalesCustomerRequest {
-    return { ...this.createPayload(), expectedVersion: this.authoritativeCustomer()!.version };
+    return { ...this.createPayload(), ...(this.form.controls.fiscalWithoutIfu.value ? {} : { fiscalIdentity: null }), expectedVersion: this.authoritativeCustomer()!.version };
   }
 
   private async reloadAfterConflict(customerId: string): Promise<void> {
@@ -120,6 +122,7 @@ export class SalesCustomerDialogComponent {
         email: current.email ?? '',
         phone: current.phone ?? '',
         taxIdentifier: current.taxIdentifier ?? '',
+        fiscalWithoutIfu: current.fiscalIdentity?.kind === 'NO_IFU' ? 'NO_IFU' : '',
         line1: current.billingAddress?.line1 ?? '',
         line2: current.billingAddress?.line2 ?? '',
         city: current.billingAddress?.city ?? '',

@@ -3767,7 +3767,11 @@
         "CITY": "Ville",
         "POSTAL_CODE": "Code postal",
         "COUNTRY": "Pays",
-        "NO_COUNTRY": "Non renseigné"
+        "NO_COUNTRY": "Non renseigné",
+        "FISCAL_IDENTITY": "Identité fiscale du client",
+        "FISCAL_UNDECLARED": "Non déclarée",
+        "FISCAL_NO_IFU": "Explicitement déclaré sans IFU",
+        "FISCAL_HINT": "Un identifiant fiscal ne vaut pas preuve d’IFU vérifié. Choisissez sans IFU uniquement si applicable."
       },
       "COUNTRIES": {
         "BJ": "Bénin",

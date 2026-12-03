@@ -3767,7 +3767,11 @@
         "CITY": "City",
         "POSTAL_CODE": "Postal code",
         "COUNTRY": "Country",
-        "NO_COUNTRY": "Not provided"
+        "NO_COUNTRY": "Not provided",
+        "FISCAL_IDENTITY": "Fiscal buyer identity",
+        "FISCAL_UNDECLARED": "Not declared",
+        "FISCAL_NO_IFU": "Explicitly declared without IFU",
+        "FISCAL_HINT": "A tax identifier is not verified IFU evidence. Choose without IFU only when applicable."
       },
       "COUNTRIES": {
         "BJ": "Benin",

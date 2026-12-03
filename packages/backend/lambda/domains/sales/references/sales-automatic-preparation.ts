@@ -1,3 +1,4 @@
+import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import type { SalesIssuedInvoice } from '@liass-ohada/shared/sales';
 import { AppError } from '@/lambda/shared/app-error';
 import { OrganizationFiscalRepository } from '@/lambda/shared/repositories/organization-fiscal-repository';
@@ -38,10 +39,22 @@ export class SalesAutomaticPreparation {
       // No approved policy currently authorizes treating an unpaid balance as CREDIT.
       if (paymentDeclaration.reduce((sum, p) => sum + BigInt(p.amountMinor), 0n) !== BigInt(produced.document.totals.totalMinor))
         throw new AppError(409, 'FISCAL_PAYMENT_DECLARATION_INCOMPLETE');
+      let operator = invoice.fiscalOperatorSnapshot;
+      if (!operator) {
+        const actor = await TenantAccessService.assertUserCanAccessOrg({ orgId, userId: intent.requestedBy });
+        if (actor.displayName?.trim()) operator = { id: intent.requestedBy, name: actor.displayName.trim() };
+      }
+      if (!operator) throw new AppError(409, 'FISCAL_OPERATOR_REQUIRED');
+      if (invoice.customerSnapshot?.fiscalIdentity?.kind !== 'NO_IFU' || invoice.customerSnapshot.taxIdentifier)
+        throw new AppError(409, 'FISCAL_BUYER_REQUIRED');
       const prepared = await SalesV1DurablePreparation.create({ orgId, userId: intent.requestedBy, invoiceId: invoice.id,
         issuanceCommandId: intent.commandId, clientRequestId: intent.commandId, environment: 'TEST', ...(after?.version ? { paymentSnapshotVersion: after.version } : {}), preparation: {
           connectionId: policy.connectionId, documentType: 'FV', tradeClassification: 'DOMESTIC', aib: 'NONE',
           classificationEvidence: invoice.treatmentReviewReference,
+          ...(invoice.customerSnapshot?.fiscalIdentity?.kind === 'NO_IFU' && !invoice.customerSnapshot.taxIdentifier ? {
+            buyerIdentity: { kind: 'NO_IFU', evidence: `SALES:${invoice.id}:${invoice.version}:customerSnapshot.fiscalIdentity` },
+          } : {}),
+          operator,
           lines: produced.evidence.classifications.map(c => ({ sourceLineId: c.sourceLineId, taxGroup: c.declaredGroup,
             classificationEvidence: `${c.ruleReference}:${c.ruleVersion}:${c.ruleDigest}` })), paymentDeclaration,
         } });

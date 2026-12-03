@@ -182,6 +182,7 @@ export async function projectSalesInvoiceV1(input: {
     "lineTreatmentSnapshot",
     "lineTreatmentDigest",
     "customerSnapshot",
+    "fiscalOperatorSnapshot",
     "invoiceNumber",
     "customerId",
   ];

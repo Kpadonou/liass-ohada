@@ -553,6 +553,7 @@ export class SalesTreatmentService {
         "lineTreatmentDigest",
         "treatmentReviewReference",
         "fiscalPreparationIntent",
+        "fiscalOperatorSnapshot",
       ]);
       const economic = (v: object) =>
         Object.fromEntries(

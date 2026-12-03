@@ -89,6 +89,7 @@ export const SalesInvoiceCustomerSnapshotSchema = z
     email: z.string().trim().max(254).email().optional(),
     phone: z.string().trim().min(1).max(40).optional(),
     taxIdentifier: z.string().trim().min(1).max(100).optional(),
+    fiscalIdentity: z.object({ kind: z.literal("NO_IFU"), explicitlyDeclared: z.literal(true) }).strict().nullable().optional(),
     billingAddress: SalesCustomerAddressSchema.optional(),
   })
   .strict();
@@ -115,6 +116,7 @@ export const SalesInvoiceLineSchema = z
 
 export const SalesFiscalStatusSchema = z.object({ status: z.enum(["PENDING", "PREPARED", "BLOCKED", "CONFIRMED"]), diagnostics: z.array(z.enum(["PAYMENT_REQUIRED", "BUYER_REQUIRED", "OPERATOR_REQUIRED", "SETTINGS_REQUIRED", "RETRY_REQUIRED", "PROVIDER_DISABLED", "EVIDENCE_INVALID"])), environment: z.literal("TEST") }).strict();
 const invoiceHeaderFields = {
+  fiscalOperatorSnapshot: z.object({ id: z.string().min(1).max(200), name: z.string().trim().min(1).max(160) }).strict().optional(),
   fiscalStatus: SalesFiscalStatusSchema.optional(),
   fiscalPreparationIntent: z.object({ commandId: z.string().uuid(), requestedBy: z.string().min(1), preparation: BeninPreparationInputSchema.optional(), automatic: z.literal(true).optional(), status: z.literal("PENDING").optional() }).strict().optional(),
   ...salesAuthorityFields,

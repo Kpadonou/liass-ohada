@@ -44,6 +44,7 @@ const toCustomer = (item: SalesCustomerItem): SalesCustomer =>
     email: item.email,
     phone: item.phone,
     taxIdentifier: item.taxIdentifier,
+    fiscalIdentity: item.fiscalIdentity,
     billingAddress: item.billingAddress,
     isActive: item.isActive,
     version: item.version,

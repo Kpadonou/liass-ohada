@@ -11,7 +11,7 @@ import { calculationBinding } from '@/lambda/domains/sales/authority/commercial-
 import type { SalesIssuedInvoice } from '@liass-ohada/shared/sales';
 const db = mockClient(DynamoDBClient);
 const invoice = { id: 'invoice', status: 'ISSUED', currency: 'XOF', calculationBinding: calculationBinding('XOF'),
-  treatmentReviewReference: 'review', fiscalPreparationIntent: { automatic: true, commandId: '11111111-1111-4111-8111-111111111111', requestedBy: 'issuer' } } as unknown as SalesIssuedInvoice;
+  treatmentReviewReference: 'review', customerSnapshot: { name: 'Synthetic buyer', fiscalIdentity: { kind: 'NO_IFU', explicitlyDeclared: true } }, fiscalOperatorSnapshot: { id: 'issuer', name: 'Synthetic issuer' }, fiscalPreparationIntent: { automatic: true, commandId: '11111111-1111-4111-8111-111111111111', requestedBy: 'issuer' } } as unknown as SalesIssuedInvoice;
 beforeEach(() => {
   jest.restoreAllMocks(); db.reset(); process.env.STAGE = 'dev'; db.on(PutItemCommand).resolves({});
   jest.spyOn(FiscalRepository, 'getSalesV1Certification').mockResolvedValue(undefined);
@@ -35,4 +35,13 @@ test('maps real payment amounts and issuer identity and retries interrupted prep
   expect(create.mock.calls[0][0]).toEqual(create.mock.calls[1][0]);
   expect(create.mock.calls[1][0]).toMatchObject({ userId: 'issuer', preparation: { paymentDeclaration: [{ method: 'CARTEBANCAIRE', amountMinor: '1180' }] } });
   expect(unmarshall(db.commandCalls(PutItemCommand)[1].args[0].input.Item!)).toMatchObject({ status: 'PREPARED' });
+});
+
+test('uses only explicit immutable buyer declaration and actual issuer attribution', async () => {
+  jest.spyOn(SalesPaymentRepository, 'list').mockResolvedValue({ items: [{ currency: 'XOF', amount: '1180', method: 'CARD' }] } as never);
+  const create = jest.spyOn(SalesV1DurablePreparation, 'create').mockResolvedValue({} as never);
+  await SalesAutomaticPreparation.resume('org', invoice);
+  expect(create.mock.calls[0][0].preparation).toMatchObject({ buyerIdentity: { kind: 'NO_IFU' }, operator: { id: 'issuer', name: 'Synthetic issuer' } });
+  await SalesAutomaticPreparation.resume('org', { ...invoice, customerSnapshot: { name: 'Synthetic buyer', taxIdentifier: 'DECLARED-ONLY' } });
+  expect(create).toHaveBeenCalledTimes(1);
 });

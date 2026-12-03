@@ -32,6 +32,14 @@
       <mat-label>{{ 'SALES.CUSTOMERS.FORM.TAX_IDENTIFIER' | transloco }}</mat-label>
       <input matInput formControlName="taxIdentifier" />
     </mat-form-field>
+    <mat-form-field appearance="outline" class="sm:col-span-2">
+      <mat-label>{{ 'SALES.CUSTOMERS.FORM.FISCAL_IDENTITY' | transloco }}</mat-label>
+      <mat-select formControlName="fiscalWithoutIfu">
+        <mat-option value="">{{ 'SALES.CUSTOMERS.FORM.FISCAL_UNDECLARED' | transloco }}</mat-option>
+        <mat-option value="NO_IFU">{{ 'SALES.CUSTOMERS.FORM.FISCAL_NO_IFU' | transloco }}</mat-option>
+      </mat-select>
+      <mat-hint>{{ 'SALES.CUSTOMERS.FORM.FISCAL_HINT' | transloco }}</mat-hint>
+    </mat-form-field>
     <h3 class="sm:col-span-2 text-sm font-semibold text-app-text">{{ 'SALES.CUSTOMERS.FORM.BILLING_ADDRESS' | transloco }}</h3>
     <mat-form-field appearance="outline" class="sm:col-span-2">
       <mat-label>{{ 'SALES.CUSTOMERS.FORM.ADDRESS_LINE_1' | transloco }}</mat-label>
