@@ -96,6 +96,15 @@ describe('SalesInvoiceDetailPage', () => {
     }).compileComponents();
   });
 
+  it('renders blocked fiscal preparation with buyer and operator diagnostics', async () => {
+    get.mockResolvedValue({ ...issuedInvoice(), fiscalStatus: { status: 'BLOCKED', environment: 'TEST', diagnostics: ['BUYER_REQUIRED', 'OPERATOR_REQUIRED'] } });
+    const fixture = TestBed.createComponent(SalesInvoiceDetailPage);
+    fixture.detectChanges(); await settle(fixture);
+    expect(fixture.nativeElement.textContent).toContain('SALES.INVOICES.FISCAL.BLOCKED');
+    expect(fixture.nativeElement.textContent).toContain('SALES.INVOICES.FISCAL.BUYER_REQUIRED');
+    expect(fixture.nativeElement.textContent).toContain('SALES.INVOICES.FISCAL.OPERATOR_REQUIRED');
+  });
+
   it('loads the canonical detail and presents the stored customer snapshot and backend totals', async () => {
     const fixture = TestBed.createComponent(SalesInvoiceDetailPage);
     fixture.detectChanges();
@@ -332,6 +341,7 @@ describe('SalesInvoiceDetailPage', () => {
     buttonWithText(fixture.nativeElement, 'Record payment')?.click();
     await settle(fixture);
     expect(component.queryClient.getQueryData(paymentQueries.receivableKey('INV-1'))).toEqual(authoritative);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queries.detailKey('INV-1') });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: paymentQueries.paymentsRootKey('INV-1') });
     expect(success).toHaveBeenCalledWith('Recorded by server');
     expect(component.queryClient.getQueryData(queries.detailKey('INV-1'))).toMatchObject({ status: 'ISSUED', version: 3 });

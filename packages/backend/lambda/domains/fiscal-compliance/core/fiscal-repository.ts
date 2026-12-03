@@ -26,6 +26,15 @@ export function boundedFiscalItem(item: Record<string, unknown>): Record<string,
   return marshalled;
 }
 export class FiscalRepository {
+  static async salesRecoveryStatus(orgId: string, invoiceId: string, commandId: string) {
+    const result = await dynamoClient.send(new GetItemCommand({ TableName: config.TABLE_NAME,
+      Key: marshall({ PK: KeyFactory.orgKey(orgId), SK: KeyFactory.salesPreparationRecoverySK(invoiceId) }), ConsistentRead: true }));
+    if (!result.Item) return undefined;
+    const row = unmarshall(result.Item);
+    if (row.orgId !== orgId || row.invoiceId !== invoiceId || row.commandId !== commandId || row.entityType !== "FISCAL_PREPARATION_RECOVERY")
+      throw new AppError(409, "FISCAL_SOURCE_CHANGED");
+    return row;
+  }
   static async recordSalesRecovery(orgId: string, invoiceId: string, commandId: string, status: string, diagnostic: string) {
       await dynamoClient.send(new PutItemCommand({ TableName: config.TABLE_NAME,
         Item: marshall({ PK: KeyFactory.orgKey(orgId), SK: KeyFactory.salesPreparationRecoverySK(invoiceId),

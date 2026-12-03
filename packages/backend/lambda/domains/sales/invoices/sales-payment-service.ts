@@ -1,3 +1,4 @@
+import { SalesAutomaticPreparation } from "../references/sales-automatic-preparation";
 import { randomUUID } from "crypto";
 import {
   ListSalesPaymentsRequest,
@@ -180,6 +181,7 @@ export class SalesPaymentService {
       resultingStatus: calculated.receivable.status,
       resultingVersion: calculated.receivable.version,
     });
+    await this.resumeFiscal(tenantId, invoice);
     return RecordSalesPaymentResponseSchema.parse({
       payment,
       receivable: calculated.receivable,
@@ -303,7 +305,13 @@ export class SalesPaymentService {
       resultingStatus: receivable.status,
       resultingVersion: receivable.version,
     });
+    await this.resumeFiscal(orgId, invoice);
     return RecordSalesPaymentResponseSchema.parse({ payment, receivable });
+  }
+
+  private static async resumeFiscal(orgId: string, invoice: import("@liass-ohada/shared/sales").SalesIssuedInvoice) {
+    try { await SalesAutomaticPreparation.resume(orgId, invoice); }
+    catch { /* Commercial payment is committed; immutable issuance intent remains recoverable. */ }
   }
 
   private static async loadIdempotency(

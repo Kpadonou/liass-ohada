@@ -1,3 +1,4 @@
+import { SalesAutomaticPreparation } from "@/lambda/domains/sales/references/sales-automatic-preparation";
 import { SalesPaymentService } from "@/lambda/domains/sales/invoices/sales-payment-service";
 import {
   SalesPaymentRepository,
@@ -42,6 +43,7 @@ const request = {
 describe("SalesPaymentService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.spyOn(SalesAutomaticPreparation, "resume").mockRejectedValue(new Error("fiscal temporarily unavailable"));
     jest.spyOn(console, "info").mockImplementation(() => undefined);
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     jest.mocked(SalesInvoiceService.get).mockResolvedValue(issued);
@@ -142,6 +144,7 @@ describe("SalesPaymentService", () => {
       ...request, amount: "100000",
     })).resolves.toEqual({ payment, receivable: paid });
     expect(SalesPaymentRepository.recordAtomically).not.toHaveBeenCalled();
+    expect(SalesAutomaticPreparation.resume).toHaveBeenCalledWith("org-123", issued);
   });
 
   test("same-request concurrency converges on the winning Payment", async () => {

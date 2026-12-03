@@ -4168,6 +4168,20 @@
         "CURRENCY_LOCKED": "La devise ne peut plus être modifiée après l’ajout d’une ligne.",
         "UNSUPPORTED_CURRENCY": "La devise sélectionnée n’est pas prise en charge.",
         "MAX_LINES": "Un brouillon de facture ne peut pas contenir plus de 100 lignes."
+      },
+      "FISCAL": {
+        "TITLE": "Préparation fiscale · TEST",
+        "PENDING": "Préparation en attente",
+        "PREPARED": "Préparée localement — sans certification DGI",
+        "BLOCKED": "Préparation bloquée",
+        "CONFIRMED": "Confirmée par le prestataire",
+        "PAYMENT_REQUIRED": "Enregistrez le paiement restant pour reprendre la préparation. Le solde impayé ne peut pas être déclaré en CREDIT.",
+        "BUYER_REQUIRED": "Les informations fiscales vérifiées du client sont manquantes. Contactez un administrateur autorisé.",
+        "OPERATOR_REQUIRED": "Les informations de l’opérateur fiscal sont manquantes. Contactez un administrateur autorisé.",
+        "SETTINGS_REQUIRED": "Les paramètres fiscaux TEST de l’organisation sont incomplets. Vérifiez les paramètres fiscaux.",
+        "RETRY_REQUIRED": "La préparation n’a pas abouti. Réessayez la demande de paiement initiale ou actualisez pour consulter son état.",
+        "PROVIDER_DISABLED": "L’exécution du prestataire est désactivée. La préparation locale ne certifie pas cette facture.",
+        "EVIDENCE_INVALID": "Les preuves fiscales doivent être examinées par un administrateur autorisé."
       }
     },
     "CREDIT_NOTES": {

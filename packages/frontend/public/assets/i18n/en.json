@@ -4168,6 +4168,20 @@
         "CURRENCY_LOCKED": "The currency cannot be changed after a line has been added.",
         "UNSUPPORTED_CURRENCY": "The selected currency is not supported.",
         "MAX_LINES": "A draft invoice cannot contain more than 100 lines."
+      },
+      "FISCAL": {
+        "TITLE": "Fiscal preparation · TEST",
+        "PENDING": "Preparation pending",
+        "PREPARED": "Prepared locally — no DGI certification",
+        "BLOCKED": "Preparation blocked",
+        "CONFIRMED": "Confirmed by provider",
+        "PAYMENT_REQUIRED": "Record the remaining payment to resume preparation. Unpaid balances cannot be declared as CREDIT.",
+        "BUYER_REQUIRED": "Verified buyer fiscal information is missing. Ask an authorized administrator to complete it.",
+        "OPERATOR_REQUIRED": "Fiscal operator information is missing. Ask an authorized administrator to complete it.",
+        "SETTINGS_REQUIRED": "Organization TEST fiscal settings are incomplete. Review Fiscal Settings.",
+        "RETRY_REQUIRED": "Preparation could not finish. Retry the original payment request or refresh to check its status.",
+        "PROVIDER_DISABLED": "Provider execution is disabled. Local preparation does not certify this invoice.",
+        "EVIDENCE_INVALID": "Fiscal evidence needs review by an authorized administrator."
       }
     },
     "CREDIT_NOTES": {

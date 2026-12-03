@@ -11,6 +11,14 @@
     "
     (actionTriggered)="openAddLine()"
   />
+  @if (invoice()?.fiscalStatus; as fiscal) {
+    <liass-card [title]="'SALES.INVOICES.FISCAL.TITLE' | transloco">
+      <p class="font-semibold">{{ 'SALES.INVOICES.FISCAL.' + fiscal.status | transloco }}</p>
+      @for (diagnostic of fiscal.diagnostics; track diagnostic) {
+        <p class="mt-2 text-sm text-app-text-secondary">{{ 'SALES.INVOICES.FISCAL.' + diagnostic | transloco }}</p>
+      }
+    </liass-card>
+  }
   <div class="flex flex-wrap items-center justify-between gap-3">
     <liass-button icon="arrow_back" variant="ghost" (pressed)="back()">{{
       'SALES.INVOICES.ACTIONS.BACK_TO_LIST' | transloco

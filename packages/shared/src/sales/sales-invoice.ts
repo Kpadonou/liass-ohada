@@ -113,7 +113,9 @@ export const SalesInvoiceLineSchema = z
   })
   .strict();
 
+export const SalesFiscalStatusSchema = z.object({ status: z.enum(["PENDING", "PREPARED", "BLOCKED", "CONFIRMED"]), diagnostics: z.array(z.enum(["PAYMENT_REQUIRED", "BUYER_REQUIRED", "OPERATOR_REQUIRED", "SETTINGS_REQUIRED", "RETRY_REQUIRED", "PROVIDER_DISABLED", "EVIDENCE_INVALID"])), environment: z.literal("TEST") }).strict();
 const invoiceHeaderFields = {
+  fiscalStatus: SalesFiscalStatusSchema.optional(),
   fiscalPreparationIntent: z.object({ commandId: z.string().uuid(), requestedBy: z.string().min(1), preparation: BeninPreparationInputSchema.optional(), automatic: z.literal(true).optional(), status: z.literal("PENDING").optional() }).strict().optional(),
   ...salesAuthorityFields,
   ...salesTreatmentFields,

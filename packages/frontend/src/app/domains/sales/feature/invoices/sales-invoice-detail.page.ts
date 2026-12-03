@@ -433,6 +433,7 @@ export class SalesInvoiceDetailPage {
   }
 
   private async acceptPayment(result: SalesPaymentDialogResult): Promise<void> {
+    await this.queryClient.invalidateQueries({ queryKey: this.queries.detailKey(this.invoiceId) });
     this.queryClient.setQueryData(
       this.paymentQueries.receivableKey(this.invoiceId),
       result.data.receivable
