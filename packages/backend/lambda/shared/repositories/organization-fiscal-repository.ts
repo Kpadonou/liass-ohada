@@ -83,9 +83,9 @@ const conflict = () => new AppError(409, "PLATFORM_FISCAL_CONFLICT");
 
 /** Platform-owned enrollment metadata. Never consumed as fiscal issuance authority. */
 export class OrganizationFiscalRepository {
-  static approveRules = OrganizationFiscalRules.approve;
-  static revokeRules = OrganizationFiscalRules.revoke;
-  static currentRules = OrganizationFiscalRules.current;
+  static approveRules(...args: Parameters<typeof OrganizationFiscalRules.approve>) { return OrganizationFiscalRules.approve(...args); }
+  static revokeRules(...args: Parameters<typeof OrganizationFiscalRules.revoke>) { return OrganizationFiscalRules.revoke(...args); }
+  static currentRules(...args: Parameters<typeof OrganizationFiscalRules.current>) { return OrganizationFiscalRules.current(...args); }
 
   private static async get(PK: string, SK: string) {
     const result = await dynamoClient.send(

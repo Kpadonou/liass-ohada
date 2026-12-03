@@ -202,6 +202,27 @@
       "ORGANIZATION": "Whole organization",
       "MORE_POINTS": "More establishments",
       "POINTS_ERROR": "Establishments are unavailable. Organization policy remains available."
+    },
+    "RULES": {
+      "TITLE": "Organization fiscal rules",
+      "DESCRIPTION": "Organization approval is not DGI certification. Select the applicable group explicitly and provide its legal basis. Approval replaces the organization rule set; revocation blocks new fiscal capture.",
+      "GROUP": "Classification",
+      "TREATMENT": "Tax treatment",
+      "VAT": "VAT",
+      "OTHER": "Other tax",
+      "LABEL": "Treatment label",
+      "RATE": "Rate (%)",
+      "REFERENCE": "Legal reference",
+      "JUSTIFICATION": "Justification",
+      "CONSENT": "I explicitly approve the entire displayed rule set and its legal applicability for this organization.",
+      "APPROVE": "Approve rules",
+      "REVOKE": "Revoke rules",
+      "MISSING": "No approved rules",
+      "APPROVED": "Approved",
+      "REVOKED": "Revoked",
+      "VERSION": "Version",
+      "ERROR": "Unable to complete this action. Refresh and review the current version and your permissions.",
+      "RELOAD": "Refresh"
     }
   },
   "RESTO_SERVICE": {
@@ -3793,7 +3814,11 @@
       }
     },
     "ITEMS": {
-      "FISCAL": { "LABEL": "Declared fiscal group", "NONE": "Unclassified", "HINT": "User declaration only. Fiscal approval is required before fiscalization." },
+      "FISCAL": {
+        "LABEL": "Declared fiscal group",
+        "NONE": "Unclassified",
+        "HINT": "User declaration only. Fiscal approval is required before fiscalization."
+      },
       "PAGE": {
         "EYEBROW": "Sales",
         "TITLE": "Items & services",

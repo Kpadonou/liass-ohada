@@ -1,3 +1,4 @@
+import { ApproveOrganizationRulesSchema } from "@liass-ohada/shared/shared";
 import { OrganizationFiscalRules } from "@/lambda/shared/services/organization-fiscal-rules";
 import {
   DynamoDBClient,
@@ -474,4 +475,13 @@ test("Platform authority fence denies cabinet/non-owner access and checks canoni
     "#status = :active",
   );
   expect(check.ConditionCheck?.ConditionExpression).toContain("#role = :owner");
+});
+
+test("business rule declarations require explicit consent and reject unsupported treatments", () => {
+  const declaration = { expectedVersion: 0, explicitlyApproved: true, legalReference: "Synthetic reference", justification: "Synthetic test only",
+    rules: [{ group: "A", treatment: "VAT", label: "Synthetic tax", ratePercent: "0" }] };
+  expect(ApproveOrganizationRulesSchema.safeParse(declaration).success).toBe(true);
+  expect(ApproveOrganizationRulesSchema.safeParse({ ...declaration, explicitlyApproved: false }).success).toBe(false);
+  expect(ApproveOrganizationRulesSchema.safeParse({ ...declaration, rules: [{ ...declaration.rules[0], group: "B" }] }).success).toBe(false);
+  expect(ApproveOrganizationRulesSchema.safeParse({ ...declaration, rules: [declaration.rules[0], declaration.rules[0]] }).success).toBe(false);
 });

@@ -1,3 +1,4 @@
+import { OrganizationFiscalRules } from "../../shared/services/organization-fiscal-rules";
 import { requireLegalReviewer } from "../../shared/authorization/legal-review";
 import { LegalIdentityProposalService as Legal } from "../../shared/services/legal-identity-proposal-service";
 import { OrganizationProfileService } from "../../shared/services/organization-profile-service";
@@ -65,6 +66,22 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer) {
       let input: unknown;
       try { input = JSON.parse(event.body ?? "{}"); } catch { throw new AppError(400, "ERROR_INVALID_INPUT"); }
       return { statusCode: 200, body: JSON.stringify({ data: await OrganizationProfileService.update(orgId, principal.sub, input) }) };
+    }
+    if (event.routeKey.endsWith("/fiscality/rules")) {
+      let data: unknown;
+      if (event.routeKey.startsWith("GET ")) data = await OrganizationFiscalRules.view(orgId, principal.sub);
+      else {
+        let raw: unknown;
+        try { raw = JSON.parse(event.body ?? "{}"); } catch { throw new AppError(400, "ERROR_INVALID_INPUT"); }
+        if (event.routeKey.startsWith("PUT ")) data = await OrganizationFiscalRules.approveDeclaration(orgId, principal.sub, raw);
+        else if (event.routeKey.startsWith("DELETE ")) {
+          const request = z.object({ expectedVersion: z.number().int().positive().safe() }).strict().parse(raw);
+          await OrganizationFiscalRepository.authorize(orgId, principal.sub, true);
+          await OrganizationFiscalRules.revoke(orgId, principal.sub, request.expectedVersion);
+          data = await OrganizationFiscalRules.view(orgId, principal.sub);
+        } else throw new AppError(404, "ERROR_NOT_FOUND");
+      }
+      return { statusCode: 200, body: JSON.stringify({ data }) };
     }
     if (event.routeKey === "GET /me/organization/fiscality/profile") {
       const access = await OrganizationFiscalRepository.authorize(orgId, principal.sub, false, false);

@@ -202,6 +202,27 @@
       "ORGANIZATION": "Toute l’organisation",
       "MORE_POINTS": "Autres établissements",
       "POINTS_ERROR": "Les établissements ne sont pas disponibles. La politique de l’organisation reste accessible."
+    },
+    "RULES": {
+      "TITLE": "Règles fiscales de l’organisation",
+      "DESCRIPTION": "L’approbation interne ne vaut pas certification DGI. Choisissez explicitement le groupe applicable et sa base légale. L’approbation remplace les règles de l’organisation ; la révocation bloque toute nouvelle capture fiscale.",
+      "GROUP": "Classification",
+      "TREATMENT": "Traitement fiscal",
+      "VAT": "TVA",
+      "OTHER": "Autre taxe",
+      "LABEL": "Libellé du traitement",
+      "RATE": "Taux (%)",
+      "REFERENCE": "Référence légale",
+      "JUSTIFICATION": "Justification",
+      "CONSENT": "J’approuve explicitement toutes les règles affichées et leur applicabilité légale pour cette organisation.",
+      "APPROVE": "Approuver les règles",
+      "REVOKE": "Révoquer les règles",
+      "MISSING": "Aucune règle approuvée",
+      "APPROVED": "Approuvées",
+      "REVOKED": "Révoquées",
+      "VERSION": "Version",
+      "ERROR": "Action impossible. Actualisez et vérifiez la version actuelle et vos droits.",
+      "RELOAD": "Actualiser"
     }
   },
   "RESTO_SERVICE": {
@@ -3793,7 +3814,11 @@
       }
     },
     "ITEMS": {
-      "FISCAL": { "LABEL": "Groupe fiscal déclaré", "NONE": "Non classé", "HINT": "Déclaration utilisateur uniquement. Une validation fiscale est requise avant fiscalisation." },
+      "FISCAL": {
+        "LABEL": "Groupe fiscal déclaré",
+        "NONE": "Non classé",
+        "HINT": "Déclaration utilisateur uniquement. Une validation fiscale est requise avant fiscalisation."
+      },
       "PAGE": {
         "EYEBROW": "Ventes",
         "TITLE": "Articles & services",

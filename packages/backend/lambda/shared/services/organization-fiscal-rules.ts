@@ -1,3 +1,5 @@
+import { ApproveOrganizationRulesSchema } from "@liass-ohada/shared/shared";
+import { OrganizationFiscalRepository } from "../repositories/organization-fiscal-repository";
 import { randomUUID } from "node:crypto";
 import { GetItemCommand, TransactWriteItemsCommand } from "@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
@@ -24,6 +26,29 @@ async function read(orgId: string, SK: string) {
 }
 /** Platform-owned organization rule authority; no environment fallback. */
 export class OrganizationFiscalRules {
+  static async view(orgId: string, actor: string) {
+    const access = await OrganizationFiscalRepository.authorize(orgId, actor);
+    const row = await read(orgId, K.organizationFiscalRulesCurrentSK());
+    if (!row) return { version: 0, status: "MISSING" as const, canManage: access.canManage, rules: [] };
+    const approval = OrganizationRuleApprovalSchema.parse(row.approval);
+    if (row.status === "APPROVED") await OrganizationFiscalRules.current(orgId);
+    if (row.entityType !== "PLATFORM_FISCAL_RULES_CURRENT" || !["APPROVED", "REVOKED"].includes(row.status) || row.digest !== hash(canonical(approval))) throw new AppError(409, "PLATFORM_FISCAL_CONFLICT");
+    return { version: row.version, status: row.status, canManage: access.canManage, date: row.timestamp,
+      legalReference: approval.legalReference, justification: approval.justification,
+      rules: approval.rules.map(rule => { const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(rule.bytes));
+        return { group: scope.taxGroup, treatment: scope.commercialTreatment.kind, label: scope.commercialTreatment.label, ratePercent: scope.commercialTreatment.ratePercent }; }) };
+  }
+  static async approveDeclaration(orgId: string, actor: string, input: unknown) {
+    const request = ApproveOrganizationRulesSchema.parse(input);
+    await OrganizationFiscalRepository.authorize(orgId, actor, true);
+    await OrganizationFiscalRules.approve(orgId, actor, { expectedVersion: request.expectedVersion,
+      legalReference: request.legalReference, justification: request.justification,
+      rules: request.rules.map(rule => { const bytes = canonical({ protocol: "LIASS-SALES-BJ-PROJECTION-SCOPE-1", version: 1, country: "BJ", currency: "XOF", documentType: "FV", aib: "NONE", taxGroup: rule.group,
+        commercialTreatment: { kind: rule.treatment, label: rule.label, ratePercent: rule.ratePercent, effect: "ADDED_TO_NET" } });
+        return { reference: randomUUID(), version: "1", bytes, digest: hash(bytes) }; }) });
+    return OrganizationFiscalRules.view(orgId, actor);
+  }
+
   static async current(orgId: string) {
     const row = await read(orgId, K.organizationFiscalRulesCurrentSK());
     if (!row || row.entityType !== "PLATFORM_FISCAL_RULES_CURRENT" || row.status !== "APPROVED") throw new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE");
@@ -54,10 +79,13 @@ export class OrganizationFiscalRules {
     const version = expectedVersion + 1;
     const row = { orgId, version, status, approval, digest: hash(canonical(approval)), actor, timestamp: new Date().toISOString() };
     admission(row, 131072);
-    await dynamoClient.send(new TransactWriteItemsCommand({ TransactItems: [owner,
+    try { await dynamoClient.send(new TransactWriteItemsCommand({ TransactItems: [owner,
       { Put: { TableName: table(), Item: marshall({ ...key(orgId, K.organizationFiscalRulesCurrentSK()), ...row, entityType: "PLATFORM_FISCAL_RULES_CURRENT" }),
         ConditionExpression: expectedVersion === 0 ? "attribute_not_exists(PK)" : "#version = :version",
         ...(expectedVersion ? { ExpressionAttributeNames: { "#version": "version" }, ExpressionAttributeValues: marshall({ ":version": expectedVersion }) } : {}) } },
-      { Put: { TableName: table(), Item: marshall({ ...key(orgId, K.organizationFiscalRulesRevisionSK(status === "APPROVED" ? approval.approvalReference : randomUUID())), ...row, entityType: "PLATFORM_FISCAL_RULES_REVISION" }), ConditionExpression: "attribute_not_exists(PK)" } } ] }));
+      { Put: { TableName: table(), Item: marshall({ ...key(orgId, K.organizationFiscalRulesRevisionSK(status === "APPROVED" ? approval.approvalReference : randomUUID())), ...row, entityType: "PLATFORM_FISCAL_RULES_REVISION" }), ConditionExpression: "attribute_not_exists(PK)" } } ] })); } catch (error) {
+      if ((error as Error).name === "TransactionCanceledException") throw new AppError(409, "PLATFORM_FISCAL_CONFLICT");
+      throw error;
+    }
   }
 }

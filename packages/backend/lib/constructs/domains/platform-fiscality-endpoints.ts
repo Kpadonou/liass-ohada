@@ -245,6 +245,9 @@ export class PlatformFiscalityEndpoints extends DomainConstructFactory {
       [HttpMethod.POST, "/platform/organizations/{orgId}/legal-identity/proposals/{proposalId}/activation", "activate-legal-proposal"],
       [HttpMethod.GET, "/me/organization/profile", "read-organization-profile"],
       [HttpMethod.PUT, "/me/organization/profile", "update-organization-profile"],
+      [HttpMethod.GET, "/me/organization/fiscality/rules", "read-fiscal-rules"],
+      [HttpMethod.PUT, "/me/organization/fiscality/rules", "approve-fiscal-rules"],
+      [HttpMethod.DELETE, "/me/organization/fiscality/rules", "revoke-fiscal-rules"],
       [HttpMethod.GET, "/me/organization/fiscality/profile", "read-fiscal-profile"],
       [HttpMethod.PUT, "/me/organization/fiscality/profile", "select-fiscal-profile"],
       [

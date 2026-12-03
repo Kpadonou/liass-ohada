@@ -1,3 +1,4 @@
+import { ApproveOrganizationRulesSchema, OrganizationRulesViewSchema } from '@liass-ohada/shared/shared';
 import { fiscalWorkspaceEligible } from '../../../core/routing/auth.guards';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
@@ -53,6 +54,19 @@ export class FiscalityApi {
       context.user === now.user &&
       context.revision === now.revision
     );
+  }
+  async rules(context: FiscalityContext) {
+    this.assert(context);
+    const result = await firstValueFrom(this.http.get<unknown>(this.base + '/rules').pipe(timeout(35000)));
+    this.assert(context);
+    return z.object({ data: OrganizationRulesViewSchema }).strict().parse(result).data;
+  }
+  async changeRules(context: FiscalityContext, input: unknown, revoke = false) {
+    this.assert(context);
+    const body = revoke ? z.object({ expectedVersion: z.number().int().positive() }).strict().parse(input) : ApproveOrganizationRulesSchema.parse(input);
+    const result = await firstValueFrom((revoke ? this.http.delete<unknown>(this.base + '/rules', { body }) : this.http.put<unknown>(this.base + '/rules', body)).pipe(timeout(35000)));
+    this.assert(context);
+    return z.object({ data: OrganizationRulesViewSchema }).strict().parse(result).data;
   }
   async profile(context: FiscalityContext) {
     this.assert(context);

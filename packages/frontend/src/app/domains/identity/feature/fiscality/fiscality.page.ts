@@ -1,3 +1,4 @@
+import { FiscalRulesComponent } from './fiscal-rules.component';
 import { FiscalIssuancePoints } from '../../../../core/fiscality/fiscal-issuance-points';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -43,6 +44,7 @@ import { environment as deploymentEnvironment } from '../../../../../environment
 
 @Component({
   imports: [
+    FiscalRulesComponent,
     NgTemplateOutlet,
     TranslocoModule,
     MatExpansionModule,

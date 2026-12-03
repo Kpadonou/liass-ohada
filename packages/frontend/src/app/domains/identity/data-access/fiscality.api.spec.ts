@@ -199,3 +199,22 @@ it('loads organization policy without a point and preserves expected version on 
   put.flush({ data: { ...policy, version: 3 } });
   await expect(save).resolves.toMatchObject({ version: 3 });
 });
+it('loads organization rule status and submits business declarations without artifacts', async () => {
+  const view = { version: 0, status: 'MISSING', canManage: true, rules: [] };
+  const read = api.rules(api.context());
+  http.expectOne(r => r.method === 'GET' && r.url.endsWith('/rules')).flush({ data: view });
+  await expect(read).resolves.toEqual(view);
+  const input = { expectedVersion: 0, explicitlyApproved: true, legalReference: 'Synthetic reference', justification: 'Isolated test', rules: [{ group: 'A', treatment: 'VAT', label: 'Tax', ratePercent: '0' }] };
+  const save = api.changeRules(api.context(), input);
+  const request = http.expectOne(r => r.method === 'PUT' && r.url.endsWith('/rules'));
+  expect(request.request.body).toEqual(input);
+  request.flush({ data: { ...view, version: 1, status: 'APPROVED', rules: input.rules } });
+  await expect(save).resolves.toMatchObject({ version: 1 });
+});
+it('rejects organization rule responses after a workspace change', async () => {
+  const read = api.rules(api.context());
+  const request = http.expectOne(r => r.url.endsWith('/rules'));
+  org.set('org-b');
+  request.flush({ data: { version: 0, status: 'MISSING', canManage: true, rules: [] } });
+  await expect(read).rejects.toMatchObject({ status: 409 });
+});
