@@ -1,3 +1,4 @@
+import { OrganizationFiscalRules, OrganizationRuleApprovalSchema } from "@/lambda/shared/services/organization-fiscal-rules";
 import { verifyTreatmentBinding } from "./sales-treatment-integrity";
 export { verifyTreatmentBinding } from "./sales-treatment-integrity";
 import { randomUUID } from "node:crypto";
@@ -47,30 +48,9 @@ const grantSchema = z
       .max(100),
   })
   .strict();
-const organizationApprovalSchema = z.object({
-  orgId: ref,
-  ownerUserId: ref,
-  approvalReference: ref,
-  approvalVersion: ref,
-  approvedAt: z.string().datetime(),
-  rules: z.array(artifact).min(1).max(100),
-}).strict();
-/** Deployment-controlled, explicitly attributable organization rule evidence.
- * Missing configuration never converts a Sales declaration into approval. */
-function organizationApproval(orgId: string, ownerUserId: string) {
-  const approvals = z.array(organizationApprovalSchema).max(100).parse(
-    JSON.parse(process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS ?? "[]"),
-  );
-  const matches = approvals.filter((a) => a.orgId === orgId && a.ownerUserId === ownerUserId);
-  if (matches.length !== 1) throw new AppError(403, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE");
-  const approval = matches[0];
-  for (const rule of approval.rules) {
-    assertArtifact(rule);
-    BeninSalesProjectionScopeSchema.parse(JSON.parse(rule.bytes));
-  }
-  if (new Set(approval.rules.map((r) => canonical([r.reference, r.version]))).size !== approval.rules.length)
-    throw new AppError(409, "SALES_TREATMENT_ARTIFACT_DUPLICATE");
-  return approval;
+const organizationApprovalSchema = OrganizationRuleApprovalSchema;
+async function organizationApproval(orgId: string, _actor: string) {
+  return (await OrganizationFiscalRules.current(orgId)).approval;
 }
 const declaration = SalesTreatmentEntrySchema.omit({
   evidenceReference: true,
@@ -245,7 +225,7 @@ export class SalesTreatmentService {
       current = await store(draft.id).current(orgId);
     } catch (error) {
       if (!(error instanceof AppError) || error.messageCode !== "AUTHORITY_UNAVAILABLE") throw error;
-      const approval = organizationApproval(orgId, issuer);
+      const approval = await organizationApproval(orgId, issuer);
       const entries = draft.lines.map((line) => {
         const declared = line.fiscalClassification;
         if (declared?.status !== "DECLARED") throw new AppError(409, "SALES_TREATMENT_DECLARATION_INCOMPLETE");
@@ -259,7 +239,7 @@ export class SalesTreatmentService {
           ...scope.commercialTreatment, ruleId: candidates[0].reference, ruleVersion: candidates[0].version,
           justification: `Organization rule approval ${approval.approvalReference}:${approval.approvalVersion}` };
       });
-      await this.review(orgId, issuer, draft.id, { expectedVersion: draft.version,
+      await this.review(orgId, approval.ownerUserId, draft.id, { expectedVersion: draft.version,
         selectionBaseVersion: 0, entries, rules: approval.rules }, approval);
       current = await store(draft.id).current(orgId);
     }
@@ -296,7 +276,7 @@ export class SalesTreatmentService {
       })
       .strict()
       .parse(input);
-    const approved = approvedOrganizationRules && organizationApproval(orgId, actor);
+    const approved = approvedOrganizationRules && await organizationApproval(orgId, actor);
     if (approvedOrganizationRules && canonical(approved) !== canonical(approvedOrganizationRules))
       throw new AppError(403, "SALES_ORGANIZATION_RULE_APPROVAL_CHANGED");
     const g = approved ? {
@@ -465,16 +445,15 @@ export class SalesTreatmentService {
       throw new AppError(409, "SALES_TREATMENT_SOURCE_CONFLICT");
     if (issuer === r.reviewer && !r.organizationRuleApproval)
       throw new AppError(403, "SALES_TREATMENT_SELF_ISSUANCE_DENIED");
-    const currentGrant = r.organizationRuleApproval
-      ? (() => { const approval = organizationApproval(orgId, r.reviewer);
-        if (canonical(approval) !== canonical(r.organizationRuleApproval))
-          throw new AppError(403, "SALES_ORGANIZATION_RULE_APPROVAL_CHANGED");
-        return { orgId, userId: r.reviewer, authorityReference: approval.approvalReference,
-          authorityVersion: approval.approvalVersion,
-          rules: approval.rules.map((rule) => ({ id: rule.reference, version: rule.version, digest: rule.digest })) }; })()
-      : grant(orgId, r.reviewer);
-    if (canonical(currentGrant) !== canonical(r.grant))
-      throw new AppError(403, "SALES_TREATMENT_AUTHORITY_CHANGED");
+    const organizationAuthority = r.organizationRuleApproval ? await OrganizationFiscalRules.current(orgId) : undefined;
+    if (organizationAuthority && canonical(organizationAuthority.approval) !== canonical(r.organizationRuleApproval))
+      throw new AppError(403, "SALES_ORGANIZATION_RULE_APPROVAL_CHANGED");
+    const currentGrant = organizationAuthority ? {
+      orgId, userId: r.reviewer, authorityReference: organizationAuthority.approval.approvalReference,
+      authorityVersion: organizationAuthority.approval.approvalVersion,
+      rules: organizationAuthority.approval.rules.map(rule => ({ id: rule.reference, version: rule.version, digest: rule.digest })),
+    } : grant(orgId, r.reviewer);
+    if (canonical(currentGrant) !== canonical(r.grant)) throw new AppError(403, "SALES_TREATMENT_AUTHORITY_CHANGED");
     const ownerCheck = await TenantAccessService.directOwnerAuthority(
       orgId,
       r.reviewer,
@@ -496,7 +475,7 @@ export class SalesTreatmentService {
       lineTreatmentSnapshot: snapshot,
       lineTreatmentDigest: hash(canonical(snapshot)),
       treatmentReviewReference: reviewReference,
-      checks: [current.check, ownerCheck],
+      checks: [current.check, ownerCheck, ...(organizationAuthority ? [organizationAuthority.check] : [])],
     };
   }
   /** Additive trusted issued-evidence read; callers supply verified org/source permission. */

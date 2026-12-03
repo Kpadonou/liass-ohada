@@ -1,3 +1,4 @@
+import { OrganizationFiscalRules } from "../services/organization-fiscal-rules";
 import { assertFiscalOrganization, fiscalOrganizationCheck } from "../authorization/fiscal-organization";
 import { createHash } from "node:crypto";
 import {
@@ -82,6 +83,10 @@ const conflict = () => new AppError(409, "PLATFORM_FISCAL_CONFLICT");
 
 /** Platform-owned enrollment metadata. Never consumed as fiscal issuance authority. */
 export class OrganizationFiscalRepository {
+  static approveRules = OrganizationFiscalRules.approve;
+  static revokeRules = OrganizationFiscalRules.revoke;
+  static currentRules = OrganizationFiscalRules.current;
+
   private static async get(PK: string, SK: string) {
     const result = await dynamoClient.send(
       new GetItemCommand({

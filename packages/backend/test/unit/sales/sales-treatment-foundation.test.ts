@@ -1,3 +1,4 @@
+import { OrganizationFiscalRules } from "@/lambda/shared/services/organization-fiscal-rules";
 import {
   DynamoDBClient,
   GetItemCommand,
@@ -149,17 +150,17 @@ test("single owner issues from a pinned organization rule without a fictional re
   const approvedRule = { reference: "owner-rule-b", version: "1", bytes, digest: hash(bytes) };
   const approval = { orgId: org, ownerUserId: actor, approvalReference: "owner-approved-rules",
     approvalVersion: "1", approvedAt: timestamp, rules: [approvedRule] };
-  process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS = JSON.stringify([approval]);
+  const saved = await OrganizationFiscalRules.approve(org, actor, { expectedVersion: 0, legalReference: "Synthetic legal reference", justification: "Isolated test", rules: [approvedRule] });
   const classified = clean({ ...draft, lines: [{ ...draft.lines[0],
     fiscalClassification: { group: "B", status: "DECLARED" } }] });
   draftSpy.mockResolvedValue(classified);
   const selected = await SalesTreatmentService.captureSelected(org, classified, actor, new Date().toISOString());
   expect(selected.lineTreatmentSnapshot.entries).toHaveLength(1);
   const persisted = await SalesTreatmentService.resolve(org, draft.id, selected.treatmentReviewReference);
-  expect(persisted.organizationRuleApproval).toEqual(approval);
+  expect(persisted.organizationRuleApproval).toEqual(saved);
   expect(persisted.reviewer).toBe(actor);
-  expect(capturedTransactions.map((t) => t.length)).toEqual([3, 5]);
-  delete process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS;
+  expect(selected.checks).toHaveLength(3);
+  await OrganizationFiscalRules.revoke(org, actor, 1);
   await expect(SalesTreatmentService.capture(org, classified, selected.treatmentReviewReference,
     actor, new Date().toISOString())).rejects.toThrow("SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE");
 });

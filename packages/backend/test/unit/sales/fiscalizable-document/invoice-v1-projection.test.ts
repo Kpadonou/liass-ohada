@@ -1,3 +1,4 @@
+import { OrganizationFiscalRules } from "@/lambda/shared/services/organization-fiscal-rules";
 import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import { projectSalesInvoiceV1 } from "@/lambda/domains/sales/references/sales-invoice-v1-projection";
 import { SalesV1LocalPreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-local-preparation";
@@ -311,17 +312,15 @@ test("single-owner organization approval produces an immutable Sales source", as
     description: "Synthetic owner case", quantity: "2", unitPrice: "1000", taxRate: "0",
     fiscalClassification: { group: "A", status: "DECLARED" } });
   if (draft.status !== "DRAFT") throw Error("Expected draft");
-  process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS = JSON.stringify([{
-    orgId, ownerUserId: "reviewer", approvalReference: "synthetic-org-rule-approval",
-    approvalVersion: "1", approvedAt: "2026-01-01T00:00:00.000Z", rules: [rules[0]],
-  }]);
+  await OrganizationFiscalRules.approve(orgId, "reviewer", { expectedVersion: 0,
+    legalReference: "Synthetic reference", justification: "Isolated test", rules: [rules[0]] });
   const commandId = uuid();
   const invoice = await Invoices.issue(orgId, "reviewer", draft.id, { expectedVersion: draft.version,
     clientRequestId: commandId, issueDate: "2026-10-01" });
   const result = await project({ invoice, commandId });
   expect(result.evidence.classifications[0].declaredGroup).toBe("A");
   expect(invoice.treatmentReviewReference).toBeDefined();
-  delete process.env.SALES_FISCAL_ORGANIZATION_RULE_APPROVALS;
+  await OrganizationFiscalRules.revoke(orgId, "reviewer", 1);
   await expect(Invoices.issue(orgId, "reviewer", draft.id, { expectedVersion: draft.version,
     clientRequestId: commandId, issueDate: "2026-10-01" })).resolves.toEqual(invoice);
 });

@@ -545,8 +545,7 @@ export class SalesInvoiceRepository {
       verifyIssuedAuthority(input.invoice, input.orgId);
       verifyTreatmentBinding(input.invoice, input.orgId);
       if (
-        (input.invoice.lineTreatmentSnapshot ? 2 : 0) !==
-        (input.treatmentChecks?.length ?? 0)
+        !(input.invoice.lineTreatmentSnapshot ? [2, 3] : [0]).includes(input.treatmentChecks?.length ?? 0)
       )
         throw new AppError(409, "SALES_TREATMENT_CHECKS_REQUIRED");
       if (input.authorityChecks?.length !== 2)
