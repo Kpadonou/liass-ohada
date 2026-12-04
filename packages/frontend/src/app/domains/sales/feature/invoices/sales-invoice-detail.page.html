@@ -159,7 +159,7 @@
               }
               @if (document.customerSnapshot.taxIdentifier) {
                 <p class="text-app-text-secondary">
-                  {{ 'SALES.INVOICES.FIELDS.TAX_IDENTIFIER' | transloco }}:
+                  {{ (isBenin ? 'SALES.CUSTOMERS.FORM.BJ_IFU' : 'SALES.INVOICES.FIELDS.TAX_IDENTIFIER') | transloco }}:
                   {{ document.customerSnapshot.taxIdentifier }}
                 </p>
               }

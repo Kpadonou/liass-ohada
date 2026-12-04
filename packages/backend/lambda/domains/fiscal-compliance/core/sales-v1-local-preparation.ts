@@ -1,3 +1,4 @@
+import { salesBuyerIdentityMatches } from "./sales-buyer-identity";
 import { z } from "zod";
 import { BeninPreparationInputSchema, FiscalLocalReadinessSchema, FiscalizableDocumentV1Schema } from "@liass-ohada/shared/fiscal-compliance";
 import { SalesV1FiscalSourceAdapter } from "../../sales/references/sales-v1-fiscal-source-adapter";
@@ -39,9 +40,7 @@ export class SalesV1LocalPreparation {
         assertion.classificationEvidence !== `${proof.ruleReference}:${proof.ruleVersion}:${proof.ruleDigest}` ||
         assertion.taxGroup !== proof.declaredGroup;
     })) fail();
-    // An ordinary Sales tax identifier is not a verified Benin IFU.
-    if (fiscal.buyerIdentity?.kind === "BJ_IFU" ||
-      (document.buyer.kind === "IDENTIFIED" && (document.buyer.party?.identifiers.length ?? 0) > 0 && fiscal.buyerIdentity?.kind === "NO_IFU")) fail();
+    if (!salesBuyerIdentityMatches(document, fiscal.buyerIdentity)) fail();
     if (fiscal.paymentDeclaration && fiscal.paymentDeclaration.reduce((sum, row) => sum + BigInt(row.amountMinor), 0n) !== BigInt(document.totals.totalMinor)) fail();
     const profile = await FiscalRepository.getProfile(request.orgId);
     const connection = fiscal.connectionId ? await FiscalRepository.getConnection(request.orgId, request.environment, fiscal.connectionId) : undefined;

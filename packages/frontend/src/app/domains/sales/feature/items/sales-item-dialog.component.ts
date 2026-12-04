@@ -1,3 +1,4 @@
+import { AuthStore } from '../../../identity/data-access/auth.store';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -31,6 +32,7 @@ export interface SalesItemDialogData {
   templateUrl: './sales-item-dialog.component.html'
 })
 export class SalesItemDialogComponent {
+  protected readonly isBenin = inject(AuthStore).activeWorkspace()?.country === 'BJ';
   private readonly api = inject(SalesItemsApi);
   protected readonly data = inject<SalesItemDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject<MatDialogRef<SalesItemDialogComponent, SalesCatalogItem | null>>(MatDialogRef);

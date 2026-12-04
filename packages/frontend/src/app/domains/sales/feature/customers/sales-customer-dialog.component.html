@@ -29,16 +29,10 @@
       <input matInput formControlName="phone" type="tel" autocomplete="tel" />
     </mat-form-field>
     <mat-form-field appearance="outline" class="sm:col-span-2">
-      <mat-label>{{ 'SALES.CUSTOMERS.FORM.TAX_IDENTIFIER' | transloco }}</mat-label>
-      <input matInput formControlName="taxIdentifier" />
-    </mat-form-field>
-    <mat-form-field appearance="outline" class="sm:col-span-2">
-      <mat-label>{{ 'SALES.CUSTOMERS.FORM.FISCAL_IDENTITY' | transloco }}</mat-label>
-      <mat-select formControlName="fiscalWithoutIfu">
-        <mat-option value="">{{ 'SALES.CUSTOMERS.FORM.FISCAL_UNDECLARED' | transloco }}</mat-option>
-        <mat-option value="NO_IFU">{{ 'SALES.CUSTOMERS.FORM.FISCAL_NO_IFU' | transloco }}</mat-option>
-      </mat-select>
-      <mat-hint>{{ 'SALES.CUSTOMERS.FORM.FISCAL_HINT' | transloco }}</mat-hint>
+      <mat-label>{{ (isBenin ? 'SALES.CUSTOMERS.FORM.BJ_IFU' : 'SALES.CUSTOMERS.FORM.TAX_IDENTIFIER') | transloco }}</mat-label>
+      <input matInput formControlName="taxIdentifier" [attr.inputmode]="isBenin ? 'numeric' : null" />
+      @if (isBenin) { <mat-hint>{{ 'SALES.CUSTOMERS.FORM.BJ_IFU_HINT' | transloco }}</mat-hint> }
+      @if (form.controls.taxIdentifier.hasError('pattern')) { <mat-error>{{ 'SALES.CUSTOMERS.FORM.BJ_IFU_ERROR' | transloco }}</mat-error> }
     </mat-form-field>
     <h3 class="sm:col-span-2 text-sm font-semibold text-app-text">{{ 'SALES.CUSTOMERS.FORM.BILLING_ADDRESS' | transloco }}</h3>
     <mat-form-field appearance="outline" class="sm:col-span-2">

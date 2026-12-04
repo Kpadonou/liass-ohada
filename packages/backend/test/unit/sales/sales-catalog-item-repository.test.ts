@@ -19,6 +19,7 @@ const catalogItem = {
   id: "SI-1",
   itemType: "PRODUCT" as const,
   name: "Ordinateur portable",
+  fiscalClassification: { group: "B" as const, status: "DECLARED" as const },
   isActive: true,
   version: 1,
   createdAt: timestamp,

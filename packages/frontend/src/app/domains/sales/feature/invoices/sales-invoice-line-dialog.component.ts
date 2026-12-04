@@ -1,3 +1,4 @@
+import { AuthStore } from '../../../identity/data-access/auth.store';
 import { Component, computed, inject, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, type ValidationErrors, type ValidatorFn, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -52,6 +53,7 @@ export function invoiceLineUnitPatch(
 })
 export class SalesInvoiceLineDialogComponent {
   protected readonly data = inject<SalesInvoiceLineDialogData>(MAT_DIALOG_DATA);
+  protected readonly isBenin = inject(AuthStore).activeWorkspace()?.country === 'BJ';
   private readonly api = inject(SalesInvoicesApi);
   private readonly dialogRef = inject<MatDialogRef<SalesInvoiceLineDialogComponent, SalesInvoice | null>>(MatDialogRef);
   private readonly invoiceQueries = inject(SalesInvoicesQueries);

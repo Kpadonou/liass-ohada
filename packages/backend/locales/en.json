@@ -523,9 +523,12 @@
   "SALES_TREATMENT_REVIEW_BINDING_INVALID": "The approved treatment evidence is unavailable or no longer matches this invoice. Review the invoice before trying again.",
   "SALES_TREATMENT_REVIEW_NOT_AUTHORIZED": "You are not authorized to perform this treatment review or issuance.",
   "SALES_TREATMENT_REVIEW_TAMPERED": "The approved treatment evidence is unavailable or no longer matches this invoice. Review the invoice before trying again.",
-  "SALES_TREATMENT_RULE_UNAPPROVED": "The approved treatment evidence is unavailable or no longer matches this invoice. Review the invoice before trying again.",
+  "SALES_TREATMENT_RULE_UNAPPROVED": "An organization owner must approve the applicable fiscal rule in Fiscal Settings before issuance.",
   "SALES_TREATMENT_SELECTION_CONFLICT": "The approved treatment evidence is unavailable or no longer matches this invoice. Review the invoice before trying again.",
   "SALES_TREATMENT_SELF_ISSUANCE_DENIED": "You are not authorized to perform this treatment review or issuance.",
   "SALES_TREATMENT_SOURCE_CONFLICT": "The approved treatment evidence is unavailable or no longer matches this invoice. Review the invoice before trying again.",
-  "SALES_V1_PROJECTION_INELIGIBLE": "This invoice does not have consistent approved source evidence for fiscal projection."
+  "SALES_V1_PROJECTION_INELIGIBLE": "This invoice does not have consistent approved source evidence for fiscal projection.",
+  "SALES_CUSTOMER_IFU_FORMAT_INVALID": "Enter exactly 13 digits for the customer IFU.",
+  "SALES_ORGANIZATION_REQUIRED": "Reload your organization before saving.",
+  "SALES_TREATMENT_DECLARATION_INCOMPLETE": "Classify every invoice line as A or B and use XOF before fiscal issuance."
 }

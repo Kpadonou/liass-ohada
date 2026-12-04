@@ -1,3 +1,4 @@
+import { OrganizationRepository } from "@/lambda/shared/repositories/organization-repository";
 import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import { SalesAutomaticPreparation } from "../references/sales-automatic-preparation";
 import {
@@ -477,7 +478,8 @@ export class SalesInvoiceService {
         currency: current.currency,
         calculationBinding: current.calculationBinding,
       });
-      const hasFiscalDeclaration = current.lines.some((line) => line.fiscalClassification?.status === "DECLARED");
+      const beninJurisdiction = (await OrganizationRepository.getOrganization(tenantId))?.country === "BJ";
+      const hasFiscalDeclaration = beninJurisdiction && current.lines.some((line) => line.fiscalClassification?.status === "DECLARED");
       if (request.fiscalPreparation && !hasFiscalDeclaration)
         throw new AppError(409, "SALES_TREATMENT_DECLARATION_REQUIRED");
       if (hasFiscalDeclaration && (current.currency !== "XOF" || current.lines.some((line) => !line.fiscalClassification || line.fiscalClassification.status !== "DECLARED")))

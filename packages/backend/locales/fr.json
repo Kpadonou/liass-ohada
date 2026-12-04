@@ -524,9 +524,12 @@
   "SALES_TREATMENT_REVIEW_BINDING_INVALID": "Les justificatifs de traitement approuvés sont indisponibles ou ne correspondent plus à cette facture. Vérifiez la facture avant de réessayer.",
   "SALES_TREATMENT_REVIEW_NOT_AUTHORIZED": "Vous n’êtes pas autorisé à effectuer cette validation de traitement ou cette émission.",
   "SALES_TREATMENT_REVIEW_TAMPERED": "Les justificatifs de traitement approuvés sont indisponibles ou ne correspondent plus à cette facture. Vérifiez la facture avant de réessayer.",
-  "SALES_TREATMENT_RULE_UNAPPROVED": "Les justificatifs de traitement approuvés sont indisponibles ou ne correspondent plus à cette facture. Vérifiez la facture avant de réessayer.",
+  "SALES_TREATMENT_RULE_UNAPPROVED": "Le propriétaire doit approuver la règle applicable dans les paramètres fiscaux avant l’émission.",
   "SALES_TREATMENT_SELECTION_CONFLICT": "Les justificatifs de traitement approuvés sont indisponibles ou ne correspondent plus à cette facture. Vérifiez la facture avant de réessayer.",
   "SALES_TREATMENT_SELF_ISSUANCE_DENIED": "Vous n’êtes pas autorisé à effectuer cette validation de traitement ou cette émission.",
   "SALES_TREATMENT_SOURCE_CONFLICT": "Les justificatifs de traitement approuvés sont indisponibles ou ne correspondent plus à cette facture. Vérifiez la facture avant de réessayer.",
-  "SALES_V1_PROJECTION_INELIGIBLE": "Cette facture ne dispose pas de justificatifs source approuvés et cohérents pour la projection fiscale."
+  "SALES_V1_PROJECTION_INELIGIBLE": "Cette facture ne dispose pas de justificatifs source approuvés et cohérents pour la projection fiscale.",
+  "SALES_CUSTOMER_IFU_FORMAT_INVALID": "Saisissez exactement 13 chiffres pour l’IFU du client.",
+  "SALES_ORGANIZATION_REQUIRED": "Rechargez votre organisation avant d’enregistrer.",
+  "SALES_TREATMENT_DECLARATION_INCOMPLETE": "Classez chaque ligne en A ou B et utilisez XOF avant l’émission fiscale."
 }

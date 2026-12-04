@@ -1,3 +1,4 @@
+import { OrganizationRepository } from "@/lambda/shared/repositories/organization-repository";
 import { randomUUID } from "crypto";
 import {
   CreateSalesCustomerRequest,
@@ -38,6 +39,14 @@ const audit = (input: {
 }) => console.info("[SALES_CUSTOMER_AUDIT]", input);
 
 export class SalesCustomerService {
+  private static async validateTaxIdentifier(orgId: string, value: string | null | undefined) {
+    if (!value) return;
+    const organization = await OrganizationRepository.getOrganization(orgId);
+    if (!organization) throw new AppError(409, "SALES_ORGANIZATION_REQUIRED");
+    if (organization.country === "BJ" && !/^[0-9]{13}$/.test(value))
+      throw new AppError(400, "SALES_CUSTOMER_IFU_FORMAT_INVALID");
+  }
+
   static async create(
     orgId: string,
     actorUserId: string,
@@ -45,6 +54,7 @@ export class SalesCustomerService {
   ): Promise<SalesCustomer> {
     const tenantId = OrganizationIdSchema.parse(orgId);
     const request = CreateSalesCustomerRequestSchema.parse(input);
+    await this.validateTaxIdentifier(tenantId, request.taxIdentifier);
     const now = new Date().toISOString();
     const customer = SalesCustomerSchema.parse({
       ...request,
@@ -106,6 +116,7 @@ export class SalesCustomerService {
     const tenantId = OrganizationIdSchema.parse(orgId);
     const id = CustomerIdSchema.parse(customerId);
     const request = UpdateSalesCustomerRequestSchema.parse(input);
+    if (Object.hasOwn(request, "taxIdentifier")) await this.validateTaxIdentifier(tenantId, request.taxIdentifier);
     const current = await this.get(tenantId, id);
     this.assertVersion(current, request.expectedVersion);
 

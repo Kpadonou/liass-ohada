@@ -7,6 +7,7 @@
 
 <mat-dialog-content class="px-5 py-4 sm:px-6">
   <form class="grid gap-3 sm:grid-cols-2" [formGroup]="form" (ngSubmit)="submit()" id="sales-item-form">
+@if (isBenin) {
     <mat-form-field appearance="outline" class="sm:col-span-2">
       <mat-label>{{ 'SALES.ITEMS.FISCAL.LABEL' | transloco }}</mat-label>
       <mat-select formControlName="fiscalGroup">
@@ -16,6 +17,7 @@
       </mat-select>
       <mat-hint>{{ 'SALES.ITEMS.FISCAL.HINT' | transloco }}</mat-hint>
     </mat-form-field>
+}
     <mat-form-field appearance="outline">
       <mat-label>{{ 'SALES.ITEMS.FORM.TYPE' | transloco }}</mat-label>
       <mat-select formControlName="itemType">

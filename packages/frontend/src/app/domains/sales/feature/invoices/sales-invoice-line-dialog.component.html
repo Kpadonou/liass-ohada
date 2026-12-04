@@ -3,6 +3,7 @@
   <p class="mt-1 text-sm text-app-text-secondary">{{ 'SALES.INVOICES.LINE_DIALOG.SUBTITLE' | transloco }}</p>
 </header>
 <mat-dialog-content class="px-5 py-4 sm:px-6">
+@if (isBenin) {
   <mat-form-field appearance="outline" class="w-full">
     <mat-label>{{ 'SALES.ITEMS.FISCAL.LABEL' | transloco }}</mat-label>
     <mat-select [formControl]="form.controls.fiscalGroup">
@@ -12,6 +13,7 @@
     </mat-select>
     <mat-hint>{{ 'SALES.ITEMS.FISCAL.HINT' | transloco }}</mat-hint>
   </mat-form-field>
+}
   @if (!isEdit) {
     <mat-button-toggle-group class="mb-4" [value]="sourceMode()" (change)="setMode($event.value)" [attr.aria-label]="'SALES.INVOICES.LINE_DIALOG.SOURCE' | transloco">
       <mat-button-toggle value="catalog">{{ 'SALES.INVOICES.LINE_DIALOG.FROM_CATALOG' | transloco }}</mat-button-toggle>

@@ -1,3 +1,4 @@
+import { OrganizationRepository } from "@/lambda/shared/repositories/organization-repository";
 import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import type { SalesIssuedInvoice } from '@liass-ohada/shared/sales';
 import { AppError } from '@/lambda/shared/app-error';
@@ -19,6 +20,7 @@ export class SalesAutomaticPreparation {
       if (existing && existing.sourceDigest !== produced.document.snapshotDigest) throw new AppError(409, 'FISCAL_SOURCE_CHANGED');
       if (existing) { status = 'PREPARED'; diagnostic = 'PROVIDER_EXECUTION_DISABLED'; }
       else {
+      if ((await OrganizationRepository.getOrganization(orgId))?.country !== "BJ") throw new AppError(409, "FISCAL_JURISDICTION_UNSUPPORTED");
       const policy = await OrganizationFiscalRepository.readIssuancePolicy(orgId, intent.requestedBy, {});
       if (!policy || policy.environment !== 'TEST') throw new AppError(409, 'FISCAL_TEST_POLICY_REQUIRED');
       const before = await SalesPaymentRepository.getReceivable(orgId, invoice.id, invoice.calculationBinding);
@@ -45,15 +47,13 @@ export class SalesAutomaticPreparation {
         if (actor.displayName?.trim()) operator = { id: intent.requestedBy, name: actor.displayName.trim() };
       }
       if (!operator) throw new AppError(409, 'FISCAL_OPERATOR_REQUIRED');
-      if (invoice.customerSnapshot?.fiscalIdentity?.kind !== 'NO_IFU' || invoice.customerSnapshot.taxIdentifier)
-        throw new AppError(409, 'FISCAL_BUYER_REQUIRED');
+      const ifu = invoice.customerSnapshot?.taxIdentifier;
+      if (ifu && !/^[0-9]{13}$/.test(ifu)) throw new AppError(409, 'FISCAL_BUYER_IFU_FORMAT_INVALID');
       const prepared = await SalesV1DurablePreparation.create({ orgId, userId: intent.requestedBy, invoiceId: invoice.id,
         issuanceCommandId: intent.commandId, clientRequestId: intent.commandId, environment: 'TEST', ...(after?.version ? { paymentSnapshotVersion: after.version } : {}), preparation: {
           connectionId: policy.connectionId, documentType: 'FV', tradeClassification: 'DOMESTIC', aib: 'NONE',
           classificationEvidence: invoice.treatmentReviewReference,
-          ...(invoice.customerSnapshot?.fiscalIdentity?.kind === 'NO_IFU' && !invoice.customerSnapshot.taxIdentifier ? {
-            buyerIdentity: { kind: 'NO_IFU', evidence: `SALES:${invoice.id}:${invoice.version}:customerSnapshot.fiscalIdentity` },
-          } : {}),
+          buyerIdentity: ifu ? { kind: 'BJ_IFU', ifu } : { kind: 'NO_IFU' },
           operator,
           lines: produced.evidence.classifications.map(c => ({ sourceLineId: c.sourceLineId, taxGroup: c.declaredGroup,
             classificationEvidence: `${c.ruleReference}:${c.ruleVersion}:${c.ruleDigest}` })), paymentDeclaration,

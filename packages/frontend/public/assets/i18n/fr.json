@@ -3771,7 +3771,10 @@
         "FISCAL_IDENTITY": "Identité fiscale du client",
         "FISCAL_UNDECLARED": "Non déclarée",
         "FISCAL_NO_IFU": "Explicitement déclaré sans IFU",
-        "FISCAL_HINT": "Un identifiant fiscal ne vaut pas preuve d’IFU vérifié. Choisissez sans IFU uniquement si applicable."
+        "FISCAL_HINT": "Un identifiant fiscal ne vaut pas preuve d’IFU vérifié. Choisissez sans IFU uniquement si applicable.",
+        "BJ_IFU": "IFU — Identifiant fiscal unique",
+        "BJ_IFU_HINT": "Facultatif : exactement 13 chiffres, zéros initiaux conservés.",
+        "BJ_IFU_ERROR": "Saisissez exactement 13 chiffres."
       },
       "COUNTRIES": {
         "BJ": "Bénin",
@@ -4180,7 +4183,7 @@
         "BLOCKED": "Préparation bloquée",
         "CONFIRMED": "Confirmée par le prestataire",
         "PAYMENT_REQUIRED": "Enregistrez le paiement restant pour reprendre la préparation. Le solde impayé ne peut pas être déclaré en CREDIT.",
-        "BUYER_REQUIRED": "Les informations fiscales vérifiées du client sont manquantes. Contactez un administrateur autorisé.",
+        "BUYER_REQUIRED": "L’identifiant client émis est incomplet ou invalide. Vérifiez le format IFU ; les données client émises ne peuvent pas être remplacées.",
         "OPERATOR_REQUIRED": "Les informations de l’opérateur fiscal sont manquantes. Contactez un administrateur autorisé.",
         "SETTINGS_REQUIRED": "Les paramètres fiscaux TEST de l’organisation sont incomplets. Vérifiez les paramètres fiscaux.",
         "RETRY_REQUIRED": "La préparation n’a pas abouti. Réessayez la demande de paiement initiale ou actualisez pour consulter son état.",

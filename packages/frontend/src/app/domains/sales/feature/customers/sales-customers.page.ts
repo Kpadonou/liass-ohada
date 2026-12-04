@@ -1,3 +1,4 @@
+import { AuthStore } from '../../../identity/data-access/auth.store';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
@@ -45,6 +46,7 @@ const COLUMNS: LiassTableColumnPreference[] = [
   templateUrl: './sales-customers.page.html'
 })
 export class SalesCustomersPage {
+  protected readonly isBenin = inject(AuthStore).activeWorkspace()?.country === 'BJ';
   private readonly api = inject(SalesCustomersApi);
   protected readonly capabilities = inject(SalesCapabilities);
   private readonly dialog = inject(MatDialog);

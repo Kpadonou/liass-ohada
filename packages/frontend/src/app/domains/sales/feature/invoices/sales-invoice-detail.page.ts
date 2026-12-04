@@ -1,3 +1,4 @@
+import { AuthStore } from '../../../identity/data-access/auth.store';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal, type Type } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -58,6 +59,7 @@ const CREDIT_NOTE_PAGE_SIZE = 25;
   templateUrl: './sales-invoice-detail.page.html'
 })
 export class SalesInvoiceDetailPage {
+  protected readonly isBenin = inject(AuthStore).activeWorkspace()?.country === 'BJ';
   private readonly api = inject(SalesInvoicesApi);
   private readonly creditNotesApi = inject(SalesCreditNotesApi);
   private readonly creditNoteQueries = inject(SalesCreditNotesQueries);

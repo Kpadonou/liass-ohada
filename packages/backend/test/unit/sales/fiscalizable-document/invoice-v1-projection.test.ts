@@ -1,3 +1,4 @@
+import { OrganizationRepository } from "@/lambda/shared/repositories/organization-repository";
 import { OrganizationFiscalRules } from "@/lambda/shared/services/organization-fiscal-rules";
 import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import { projectSalesInvoiceV1 } from "@/lambda/domains/sales/references/sales-invoice-v1-projection";
@@ -82,6 +83,7 @@ async function setup() {
   beforeTransaction = afterTransaction = undefined;
   transactions.length = 0;
   installStore();
+  jest.spyOn(OrganizationRepository, "getOrganization").mockResolvedValue({ country: "BJ" } as never);
   // SDK transport only; evaluate all observed conditions before applying any put.
   sdk
     .on(TransactWriteItemsCommand)
@@ -232,7 +234,7 @@ async function issue(
     ? await Customers.create(orgId, "issuer", {
         customerType: "BUSINESS",
         name: "Synthetic buyer",
-        taxIdentifier: "DECLARED-NOT-VERIFIED",
+        taxIdentifier: "0012345678901",
         email: "synthetic@example.invalid",
         billingAddress: {
           line1: "Synthetic street",
@@ -856,7 +858,7 @@ test("frozen customer identifier remains UNCLASSIFIED without IFU verification c
   const s = await issue(["A", "B"], false, true);
   const result = await project(s);
   expect(result.document.buyer.party?.identifiers).toEqual([
-    { scheme: "UNCLASSIFIED", value: "DECLARED-NOT-VERIFIED" },
+    { scheme: "UNCLASSIFIED", value: "0012345678901" },
   ]);
   expect(result.document.buyer.party).not.toHaveProperty("email");
   expect(result.document.buyer.party?.address?.lines).toEqual([

@@ -25,7 +25,6 @@ export function salesBeninPreparation(configuration: z.input<typeof configuratio
     const { source, fiscal, evidence, expected } = stored.preparationSnapshot;
     if (source.currency.code !== "XOF" || source.currency.minorUnitScale !== 0 ||
       fiscal.documentType !== "FV" || fiscal.tradeClassification !== "DOMESTIC" || fiscal.aib !== "NONE" ||
-      fiscal.buyerIdentity?.kind === "BJ_IFU" ||
       !fiscal.paymentDeclaration || !fiscal.operator || expected.totalMinor === "0")
       throw new Error("FISCAL_MAPPING_EVIDENCE_MISSING");
     const safe = (value: string): number => {
@@ -80,6 +79,7 @@ export function salesBeninPreparation(configuration: z.input<typeof configuratio
       source.lines.reduce((sum, line) => sum + BigInt(line.totalMinor), 0n) !== BigInt(total))
       throw new Error("FISCAL_MAPPING_AMOUNT_MISMATCH");
     const invoice = InvoiceRequestDataDtoSchema.parse({ ifu: config.sellerIfu, type: "FV", items,
+      client: fiscal.buyerIdentity?.kind === "BJ_IFU" ? { ifu: fiscal.buyerIdentity.ifu } : undefined,
       operator: { name: fiscal.operator.name }, payment });
     const payload = { invoice, expected: { itemTotals: expected.itemTotalsMinor.map(safe), total } };
     return { identity, sourceDigest: source.snapshotDigest,

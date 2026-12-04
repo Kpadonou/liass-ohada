@@ -1,3 +1,4 @@
+import { OrganizationRepository } from "@/lambda/shared/repositories/organization-repository";
 import { SalesCustomerService } from "@/lambda/domains/sales/customers/sales-customer-service";
 import {
   SalesCustomerRepository,
@@ -139,4 +140,13 @@ describe("SalesCustomerService", () => {
       }),
     ).rejects.toMatchObject({ messageCode: "SALES_CUSTOMER_VERSION_CONFLICT" });
   });
+});
+
+test("Benin customer identifier format is checked without verification and preserves zeros", async () => {
+ jest.spyOn(OrganizationRepository, "getOrganization").mockResolvedValue({ country: "BJ" } as never);
+ jest.spyOn(SalesCustomerRepository, "create").mockResolvedValue();
+ await expect(SalesCustomerService.create("org", "actor", { customerType: "BUSINESS", name: "Synthetic", taxIdentifier: "0012345678901" })).resolves.toHaveProperty("taxIdentifier", "0012345678901");
+ await expect(SalesCustomerService.create("org", "actor", { customerType: "BUSINESS", name: "Synthetic", taxIdentifier: "123" })).rejects.toMatchObject({ messageCode: "SALES_CUSTOMER_IFU_FORMAT_INVALID" });
+ jest.spyOn(OrganizationRepository, "getOrganization").mockResolvedValue({ country: "TG" } as never);
+ await expect(SalesCustomerService.create("org", "actor", { customerType: "BUSINESS", name: "Synthetic", taxIdentifier: "LOCAL-ID" })).resolves.toHaveProperty("taxIdentifier", "LOCAL-ID");
 });

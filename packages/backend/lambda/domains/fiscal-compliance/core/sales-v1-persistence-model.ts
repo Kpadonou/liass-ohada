@@ -1,3 +1,4 @@
+import { salesBuyerIdentityMatches } from "./sales-buyer-identity";
 import { z } from "zod";
 import { BeninPreparationInputSchema, FiscalLocalReadinessSchema, FiscalizableDocumentV1Schema } from "@liass-ohada/shared/fiscal-compliance";
 import { canonical, hash } from "@/lambda/shared/authority/integrity";
@@ -35,9 +36,7 @@ export const SalesV1PreparationSnapshotSchema = z.object({
         declared.taxSpecificMinor !== undefined || declared.stayTax !== undefined;
     }) ||
     v.fiscal.documentType !== "FV" || v.fiscal.tradeClassification !== "DOMESTIC" ||
-    v.fiscal.buyerIdentity?.kind === "BJ_IFU" ||
-    (d.buyer.kind === "IDENTIFIED" && (d.buyer.party?.identifiers.length ?? 0) > 0 &&
-      v.fiscal.buyerIdentity?.kind === "NO_IFU") ||
+    !salesBuyerIdentityMatches(d, v.fiscal.buyerIdentity) ||
     (v.fiscal.paymentDeclaration !== undefined &&
       v.fiscal.paymentDeclaration.reduce((sum, p) => sum + BigInt(p.amountMinor), 0n) !== BigInt(d.totals.totalMinor)) ||
     d.lines.some((line, i) => line.totalMinor !== v.expected.itemTotalsMinor[i]) ||

@@ -3771,7 +3771,10 @@
         "FISCAL_IDENTITY": "Fiscal buyer identity",
         "FISCAL_UNDECLARED": "Not declared",
         "FISCAL_NO_IFU": "Explicitly declared without IFU",
-        "FISCAL_HINT": "A tax identifier is not verified IFU evidence. Choose without IFU only when applicable."
+        "FISCAL_HINT": "A tax identifier is not verified IFU evidence. Choose without IFU only when applicable.",
+        "BJ_IFU": "IFU — Unique tax identifier",
+        "BJ_IFU_HINT": "Optional: exactly 13 digits, including leading zeros.",
+        "BJ_IFU_ERROR": "Enter exactly 13 digits."
       },
       "COUNTRIES": {
         "BJ": "Benin",
@@ -4180,7 +4183,7 @@
         "BLOCKED": "Preparation blocked",
         "CONFIRMED": "Confirmed by provider",
         "PAYMENT_REQUIRED": "Record the remaining payment to resume preparation. Unpaid balances cannot be declared as CREDIT.",
-        "BUYER_REQUIRED": "Verified buyer fiscal information is missing. Ask an authorized administrator to complete it.",
+        "BUYER_REQUIRED": "The issued customer identifier is incomplete or invalid. Check the customer IFU format; issued customer facts cannot be overwritten.",
         "OPERATOR_REQUIRED": "Fiscal operator information is missing. Ask an authorized administrator to complete it.",
         "SETTINGS_REQUIRED": "Organization TEST fiscal settings are incomplete. Review Fiscal Settings.",
         "RETRY_REQUIRED": "Preparation could not finish. Retry the original payment request or refresh to check its status.",
