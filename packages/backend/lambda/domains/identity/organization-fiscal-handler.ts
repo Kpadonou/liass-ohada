@@ -1,4 +1,5 @@
 import { OrganizationFiscalRules } from "../../shared/services/organization-fiscal-rules";
+import { SalesTimezoneService } from "../sales/authority/sales-timezone-service";
 import { requireLegalReviewer } from "../../shared/authorization/legal-review";
 import { LegalIdentityProposalService as Legal } from "../../shared/services/legal-identity-proposal-service";
 import { OrganizationProfileService } from "../../shared/services/organization-profile-service";
@@ -66,6 +67,13 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer) {
       let input: unknown;
       try { input = JSON.parse(event.body ?? "{}"); } catch { throw new AppError(400, "ERROR_INVALID_INPUT"); }
       return { statusCode: 200, body: JSON.stringify({ data: await OrganizationProfileService.update(orgId, principal.sub, input) }) };
+    }
+    if (event.routeKey === "GET /me/organization/issuance-timezone")
+      return { statusCode: 200, body: JSON.stringify({ data: await SalesTimezoneService.status(orgId, principal.sub) }) };
+    if (event.routeKey === "PUT /me/organization/issuance-timezone") {
+      let input: unknown;
+      try { input = JSON.parse(event.body ?? "{}"); } catch { throw new AppError(400, "ERROR_INVALID_INPUT"); }
+      return { statusCode: 200, body: JSON.stringify({ data: await SalesTimezoneService.confirm(orgId, principal.sub, input) }) };
     }
     if (event.routeKey.endsWith("/fiscality/rules")) {
       let data: unknown;

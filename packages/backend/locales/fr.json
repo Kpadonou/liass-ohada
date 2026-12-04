@@ -531,5 +531,6 @@
   "SALES_V1_PROJECTION_INELIGIBLE": "Cette facture ne dispose pas de justificatifs source approuvés et cohérents pour la projection fiscale.",
   "SALES_CUSTOMER_IFU_FORMAT_INVALID": "Saisissez exactement 13 chiffres pour l’IFU du client.",
   "SALES_ORGANIZATION_REQUIRED": "Rechargez votre organisation avant d’enregistrer.",
-  "SALES_TREATMENT_DECLARATION_INCOMPLETE": "Classez chaque ligne en A ou B et utilisez XOF avant l’émission fiscale."
+  "SALES_TREATMENT_DECLARATION_INCOMPLETE": "Classez chaque ligne en A ou B et utilisez XOF avant l’émission fiscale.",
+  "SALES_TIMEZONE_SETUP_REQUIRED": "Le propriétaire doit confirmer le fuseau horaire de facturation dans Paramètres → Organisation."
 }

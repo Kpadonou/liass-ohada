@@ -4003,7 +4003,9 @@
           "VERSION_CONFLICT": "Ce brouillon a été modifié entre-temps. Les informations ont été actualisées. Vérifiez la facture avant de l’émettre.",
           "ALREADY_ISSUED": "Cette facture a déjà été émise.",
           "IDEMPOTENCY_REUSED": "Cette demande d’émission ne peut pas être poursuivie. La facture a été actualisée ; vérifiez-la avant de recommencer.",
-          "NO_LINES": "Ajoutez au moins une ligne avant d’émettre la facture."
+          "NO_LINES": "Ajoutez au moins une ligne avant d’émettre la facture.",
+          "TIMEZONE_SETUP": "Le fuseau horaire de facturation doit être confirmé dans Paramètres → Organisation par le propriétaire.",
+          "TIMEZONE_SETTINGS": "Ouvrir les paramètres de l’organisation"
         }
       },
       "LINES": {
@@ -5923,7 +5925,20 @@
     "NO_IDENTITY": "Aucune identité légale sélectionnée.",
     "MISSING_name": "Le nom légal nécessite une preuve vérifiée.",
     "MISSING_ifu": "L’IFU nécessite une preuve vérifiée.",
-    "MISSING_address": "L’adresse légale n’est pas renseignée."
+    "MISSING_address": "L’adresse légale n’est pas renseignée.",
+    "TIMEZONE_TITLE": "Fuseau horaire de facturation",
+    "TIMEZONE_LOADING": "Chargement du fuseau horaire…",
+    "TIMEZONE_ERROR": "Impossible de lire le fuseau horaire. Réessayez.",
+    "TIMEZONE_ACTIVE": "Fuseau horaire confirmé :",
+    "TIMEZONE_MISSING": "Aucun fuseau horaire confirmé.",
+    "TIMEZONE_HINT": "Choisissez le fuseau horaire utilisé pour dater les factures. La suggestion peut être modifiée.",
+    "TIMEZONE_SEARCH": "Rechercher un fuseau horaire",
+    "TIMEZONE_CHOICE": "Fuseau horaire",
+    "TIMEZONE_ACCEPT": "Je confirme ce fuseau horaire pour les factures de cette organisation.",
+    "TIMEZONE_CONFLICT": "Le fuseau horaire a changé ou la confirmation a échoué. Actualisez puis réessayez.",
+    "TIMEZONE_CONFIRM": "Confirmer le fuseau horaire",
+    "TIMEZONE_OWNER": "Demandez au propriétaire de l’organisation de confirmer le fuseau horaire.",
+    "TIMEZONE_INVALID": "Choisissez un fuseau horaire valide dans la liste."
   },
   "LEGAL_UI": {
     "PROPOSALS": "Propositions légales",

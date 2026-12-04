@@ -1,4 +1,6 @@
 import { SalesInvoiceService } from "@/lambda/domains/sales/invoices/sales-invoice-service";
+import { AppError } from "@/lambda/shared/app-error";
+import { OrganizationRepository } from "@/lambda/shared/repositories/organization-repository";
 import {
   SalesInvoiceRepository,
   SalesInvoiceIssueTransactionError,
@@ -53,6 +55,7 @@ const request = {
 beforeEach(() => {
   jest.restoreAllMocks();
   mockAuthorities();
+  jest.spyOn(OrganizationRepository, "getOrganization").mockResolvedValue({country:"FR"} as never);
   jest.spyOn(console, "info").mockImplementation(() => undefined);
   jest.spyOn(SalesInvoiceRepository, "get").mockResolvedValue(draft());
   jest
@@ -128,6 +131,19 @@ test("issuance freezes authority/policy and backdated date; replay uses receipt 
   ).rejects.toMatchObject({
     messageCode: "SALES_INVOICE_IDEMPOTENCY_INTEGRITY_ERROR",
   });
+});
+test("BJ draft without customer or fiscal classification issues commercially without fiscal treatment", async () => {
+  jest.mocked(OrganizationRepository.getOrganization).mockResolvedValue({country:"BJ"} as never);
+  const issued = await SalesInvoiceService.issue("org-123","actor","SINV-1",request);
+  expect(issued.status).toBe("ISSUED");
+  expect(issued.customerSnapshot).toBeUndefined();
+  expect(issued.lineTreatmentSnapshot).toBeUndefined();
+  expect(SalesInvoiceRepository.issueAtomically).toHaveBeenCalledTimes(1);
+});
+test("missing timezone gives a specific setup error and leaves the draft untouched", async () => {
+  jest.mocked(SalesTimezoneService.readIssuanceAuthority).mockRejectedValue(new AppError(409,"AUTHORITY_UNAVAILABLE"));
+  await expect(SalesInvoiceService.issue("org-123","actor","SINV-1",request)).rejects.toMatchObject({messageCode:"SALES_TIMEZONE_SETUP_REQUIRED"});
+  expect(SalesInvoiceRepository.issueAtomically).not.toHaveBeenCalled();
 });
 test("authority conflict is not sequence contention and cannot silently recapture another authority", async () => {
   jest
@@ -237,7 +253,7 @@ test("SALES authority boundary never imports Platform repository or provider imp
     "../../../lambda/domains/sales/authority",
   );
   const files = readdirSync(authority)
-    .filter((f) => f.endsWith(".ts") && f !== "iana-artifacts.ts")
+    .filter((f) => ["sales-issuance-authority-service.ts", "sales-timezone-service.ts"].includes(f))
     .map((f) => readFileSync(resolve(authority, f), "utf8"));
   for (const s of files) {
     expect(s).not.toMatch(

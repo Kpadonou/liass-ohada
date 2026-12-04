@@ -7,8 +7,8 @@ import { vi } from 'vitest';
 import { OrganizationProfileApi } from '../../data-access/organization-profile.api';
 import { OrganizationProfilePage } from './organization-profile.page';
 const profile={organization:{orgId:'org',name:'Company',country:'BJ',workspaceType:'COMPANY',status:'ACTIVE',createdAt:'2026-01-01T00:00:00.000Z',updatedAt:'2026-01-01T00:00:00.000Z'},contact:{email:'',phone:'',address:'',city:'',postalCode:''},version:0,canManage:true,legalIdentity:null};
-const api={context:()=>['org','owner',1],read:vi.fn(),update:vi.fn()};
-beforeEach(()=>{ api.read.mockReset().mockResolvedValue(profile);api.update.mockReset().mockImplementation(async(_c,body)=>({...profile,contact:body.contact,version:1}));TestBed.configureTestingModule({imports:[OrganizationProfilePage,TranslocoTestingModule.forRoot({langs:{en:{}},translocoConfig:{defaultLang:'en',availableLangs:['en']}})],providers:[{provide:LegalIdentityApi,useValue:{context:()=>['owner','org',1],list:async()=>({items:[],nextCursor:null}),auth:{currentUserId:()=> 'owner'}}},provideTanStackQuery(new QueryClient({defaultOptions:{queries:{retry:false}}})),{provide:OrganizationProfileApi,useValue:api}]}); });
+const api={context:()=>['org','owner',1],read:vi.fn(),update:vi.fn(),timezone:vi.fn(),confirmTimezone:vi.fn()};
+beforeEach(()=>{ api.read.mockReset().mockResolvedValue(profile);api.timezone.mockReset().mockResolvedValue({status:'UNCONFIGURED',timezone:null,version:0,canManage:true,supportedTimezones:['Africa/Porto-Novo','Europe/Paris']});api.confirmTimezone.mockReset().mockResolvedValue({status:'ACTIVE',timezone:'Africa/Porto-Novo',version:1,canManage:true,supportedTimezones:['Africa/Porto-Novo','Europe/Paris']});api.update.mockReset().mockImplementation(async(_c,body)=>({...profile,contact:body.contact,version:1}));TestBed.configureTestingModule({imports:[OrganizationProfilePage,TranslocoTestingModule.forRoot({langs:{en:{}},translocoConfig:{defaultLang:'en',availableLangs:['en']}})],providers:[{provide:LegalIdentityApi,useValue:{context:()=>['owner','org',1],list:async()=>({items:[],nextCursor:null}),auth:{currentUserId:()=> 'owner'}}},provideTanStackQuery(new QueryClient({defaultOptions:{queries:{retry:false}}})),{provide:OrganizationProfileApi,useValue:api}]}); });
 it('loads actual contact values and saves only editable contact with expected version',async()=>{
  const f=TestBed.createComponent(OrganizationProfilePage);f.detectChanges();await vi.waitFor(()=>expect(f.componentInstance.query.isSuccess()).toBe(true));f.detectChanges();
  f.componentInstance.form.controls.phone.setValue('123');f.componentInstance.save();await vi.waitFor(()=>expect(api.update).toHaveBeenCalled());
@@ -63,4 +63,11 @@ it.each([{status:400,key:'ORG_PROFILE.LEGAL_VALIDATION'},{status:403,key:'ORG_PR
  await vi.waitFor(()=>expect(p.legalMutation.isError()).toBe(true));
  expect(p.legalForm.controls.line1.value).toBe('Owner supplied address');
  expect(p.legalErrorKey()).toBe(key);
+});
+
+it('suggests BJ timezone and requires explicit owner confirmation',async()=>{
+ const f=TestBed.createComponent(OrganizationProfilePage);f.detectChanges();await vi.waitFor(()=>expect(f.componentInstance.timezoneQuery.isSuccess()).toBe(true));f.detectChanges();
+ const page=f.componentInstance;expect(page.timezoneChoice.value).toBe('Africa/Porto-Novo');page.confirmTimezone();expect(api.confirmTimezone).not.toHaveBeenCalled();
+ page.timezoneAccepted.setValue(true);page.confirmTimezone();await vi.waitFor(()=>expect(api.confirmTimezone).toHaveBeenCalled());
+ expect(api.confirmTimezone.mock.calls[0][1]).toEqual({timezone:'Africa/Porto-Novo',expectedVersion:0,explicitlyAccepted:true});
 });

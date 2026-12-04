@@ -109,6 +109,7 @@ export class SalesInvoiceIssueDialogComponent {
       } else {
         this.ambiguous.set(isAmbiguousSalesInvoiceIssueFailure(error));
         this.errorMessage.set(
+          (code === 'SALES_TIMEZONE_SETUP_REQUIRED' ? this.transloco.translate('SALES.INVOICES.ISSUE.ERRORS.TIMEZONE_SETUP') : null) ??
           safeMessageFromError(error) ??
           (code?.startsWith('SALES_TREATMENT_')
             ? this.transloco.translate('SALES.INVOICES.ISSUE.ERRORS.FISCAL_REVIEW')

@@ -105,6 +105,7 @@
         role="alert"
       >
         <p>{{ errorMessage() }}</p>
+        @if (errorMessage() === ('SALES.INVOICES.ISSUE.ERRORS.TIMEZONE_SETUP' | transloco)) { <a class="mt-2 inline-block underline" href="/settings/organization">{{ 'SALES.INVOICES.ISSUE.ERRORS.TIMEZONE_SETTINGS' | transloco }}</a> }
         @if (ambiguous()) {
           <p class="mt-2 font-medium">{{ 'SALES.INVOICES.ISSUE.RETRY_SAME_ATTEMPT' | transloco }}</p>
         }

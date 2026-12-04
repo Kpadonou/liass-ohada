@@ -35,6 +35,7 @@ beforeEach(() => {
     workspaceType: "COMPANY",
     accessSource: "DIRECT",
   } as Awaited<ReturnType<typeof TenantAccessService.assertUserCanAccessOrg>>);
+  jest.spyOn(TenantAccessService,"directOwnerAuthority").mockResolvedValue({ConditionCheck:{TableName:"test",Key:marshall({PK:"grant",SK:"review"}),ConditionExpression:"entityType = :type",ExpressionAttributeValues:marshall({":type":"GRANT"})}});
   mock.on(GetItemCommand).callsFake((input) => ({
     Item: records.has(key(unmarshall(input.Key)))
       ? marshall(records.get(key(unmarshall(input.Key)))!)
@@ -90,6 +91,24 @@ async function setupTimezone() {
   await Timezone.createRevision("org-123", "reviewer", timezone());
   await Timezone.activate("org-123", "reviewer", id, 0);
 }
+test("company owner confirms a supported timezone with immutable evidence and a versioned selection", async () => {
+  expect(await Timezone.status("org-123", "reviewer")).toMatchObject({status:"UNCONFIGURED",version:0,canManage:true});
+  const active = await Timezone.confirm("org-123", "reviewer", {timezone:"Africa/Porto-Novo",expectedVersion:0,explicitlyAccepted:true});
+  expect(active).toMatchObject({status:"ACTIVE",timezone:"Africa/Porto-Novo",version:1});
+  const current = await Timezone.readIssuanceAuthority("org-123");
+  expect(current.timezoneAuthority.timezone).toBe("Africa/Porto-Novo");
+  await expect(Timezone.confirm("org-123", "reviewer", {timezone:"Africa/Porto-Novo",expectedVersion:0,explicitlyAccepted:true})).rejects.toThrow();
+  await expect(Timezone.confirm("org-123", "reviewer", {timezone:"Invalid/Zone",expectedVersion:1,explicitlyAccepted:true})).rejects.toThrow();
+  await expect(Timezone.confirm("org-123", "reviewer", {timezone:"UTC",expectedVersion:1,explicitlyAccepted:false})).rejects.toThrow();
+});
+test("non-owner cannot confirm organization timezone", async () => {
+  jest.spyOn(TenantAccessService,"assertUserCanAccessOrg").mockResolvedValue({role:"MEMBER",workspaceType:"COMPANY",accessSource:"DIRECT"} as never);
+  await expect(Timezone.confirm("org-123","issuer",{timezone:"Africa/Porto-Novo",expectedVersion:0,explicitlyAccepted:true})).rejects.toThrow();
+});
+test("cabinet context cannot confirm organization timezone", async () => {
+  jest.spyOn(TenantAccessService,"assertUserCanAccessOrg").mockResolvedValue({role:"OWNER",workspaceType:"COMPANY",accessSource:"CABINET"} as never);
+  await expect(Timezone.confirm("org-123","issuer",{timezone:"Africa/Porto-Novo",expectedVersion:0,explicitlyAccepted:true})).rejects.toThrow();
+});
 test.each([true, false])("fiscal identity consumes only an individually reviewed Beninese IFU (verified=%s)", async verified => {
   const { identityDigest, acceptanceReference, acceptanceVersion, evidenceArtifacts, ...base } = legal();
   const identity = { ...base, seller: { name: "Synthetic seller", country: "BJ", identifiers: [{ scheme: "IFU", issuingCountry: "BJ", value: "synthetic-ifu" }] },

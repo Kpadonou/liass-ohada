@@ -4003,7 +4003,9 @@
           "VERSION_CONFLICT": "This draft changed in the meantime. The information was refreshed. Review the invoice before issuing it.",
           "ALREADY_ISSUED": "This invoice has already been issued.",
           "IDEMPOTENCY_REUSED": "This issuance request cannot continue. The invoice was refreshed; review it before starting again.",
-          "NO_LINES": "Add at least one line before issuing the invoice."
+          "NO_LINES": "Add at least one line before issuing the invoice.",
+          "TIMEZONE_SETUP": "The organization owner must confirm the invoice time zone in Settings → Organization.",
+          "TIMEZONE_SETTINGS": "Open organization settings"
         }
       },
       "LINES": {
@@ -5923,7 +5925,20 @@
     "NO_IDENTITY": "No selected legal identity.",
     "MISSING_name": "Legal name requires verified evidence.",
     "MISSING_ifu": "IFU requires verified evidence.",
-    "MISSING_address": "Legal address has not been provided."
+    "MISSING_address": "Legal address has not been provided.",
+    "TIMEZONE_TITLE": "Invoice time zone",
+    "TIMEZONE_LOADING": "Loading time zone…",
+    "TIMEZONE_ERROR": "Could not load the time zone. Try again.",
+    "TIMEZONE_ACTIVE": "Confirmed time zone:",
+    "TIMEZONE_MISSING": "No time zone has been confirmed.",
+    "TIMEZONE_HINT": "Choose the time zone used to date invoices. You can change the suggestion.",
+    "TIMEZONE_SEARCH": "Search time zones",
+    "TIMEZONE_CHOICE": "Time zone",
+    "TIMEZONE_ACCEPT": "I confirm this time zone for this organization’s invoices.",
+    "TIMEZONE_CONFLICT": "The time zone changed or confirmation failed. Refresh and try again.",
+    "TIMEZONE_CONFIRM": "Confirm time zone",
+    "TIMEZONE_OWNER": "Ask the organization owner to confirm the invoice time zone.",
+    "TIMEZONE_INVALID": "Choose a valid time zone from the list."
   },
   "LEGAL_UI": {
     "PROPOSALS": "Legal proposals",

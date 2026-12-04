@@ -530,5 +530,6 @@
   "SALES_V1_PROJECTION_INELIGIBLE": "This invoice does not have consistent approved source evidence for fiscal projection.",
   "SALES_CUSTOMER_IFU_FORMAT_INVALID": "Enter exactly 13 digits for the customer IFU.",
   "SALES_ORGANIZATION_REQUIRED": "Reload your organization before saving.",
-  "SALES_TREATMENT_DECLARATION_INCOMPLETE": "Classify every invoice line as A or B and use XOF before fiscal issuance."
+  "SALES_TREATMENT_DECLARATION_INCOMPLETE": "Classify every invoice line as A or B and use XOF before fiscal issuance.",
+  "SALES_TIMEZONE_SETUP_REQUIRED": "The owner must confirm the invoice time zone in Settings → Organization."
 }

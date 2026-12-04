@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import {
   AuthorityArtifactSchema,
   SalesTimezoneAuthoritySchema,
@@ -102,6 +103,38 @@ async function reviewer(orgId: string, actor: string) {
     throw new AppError(403, "AUTHORITY_REVIEW_NOT_AUTHORIZED");
 }
 export class SalesTimezoneService {
+  static supportedTimezones(): string[] {
+    return z.array(z.string()).parse(JSON.parse(identifierBytes));
+  }
+  static async status(orgId: string, actor: string) {
+    const access = await TenantAccessService.assertUserCanAccessOrg({ orgId, userId: actor });
+    const canManage = access.role === "OWNER" && access.workspaceType === "COMPANY" && access.accessSource !== "CABINET";
+    const version = await store.selectionVersion(orgId);
+    try {
+      const current = await this.readIssuanceAuthority(orgId);
+      return { status: "ACTIVE" as const, timezone: current.timezoneAuthority.timezone, version, canManage, supportedTimezones: this.supportedTimezones() };
+    } catch (error) {
+      if (!(error instanceof AppError) || error.messageCode !== "AUTHORITY_UNAVAILABLE") throw error;
+      return { status: "UNCONFIGURED" as const, timezone: null, version, canManage, supportedTimezones: this.supportedTimezones() };
+    }
+  }
+  static async confirm(orgId: string, actor: string, raw: unknown) {
+    await reviewer(orgId, actor);
+    const input = z.object({ timezone: z.string().min(1).max(100), expectedVersion: z.number().int().min(0).safe(), explicitlyAccepted: z.literal(true) }).strict().parse(raw);
+    if (!this.supportedTimezones().includes(input.timezone)) throw new AppError(422, "SALES_TIMEZONE_AUTHORITY_INVALID");
+    if (await store.selectionVersion(orgId) !== input.expectedVersion) throw new AppError(409, "AUTHORITY_SELECTION_CONFLICT");
+    const reference = randomUUID(), approvalReference = randomUUID(), version = "1";
+    const authority = { orgId, reference, version, timezone: input.timezone, tzdbVersion, tzdbArtifactDigest: tzdbDigest, acceptedIdentifierArtifactDigest: identifierDigest, approvalReference };
+    const bytes = canonical(authority), configurationDigest = hash(bytes);
+    const approvalBytes = canonical({ orgId, reference, version, configurationDigest, decision: "ACCEPTED", reviewedByUserId: actor, selectionBaseVersion: input.expectedVersion });
+    const evidenceArtifacts = [
+      { reference, version, format: "LIASS-AUTHORITY-JSON-1" as const, bytes, digest: configurationDigest },
+      { reference: approvalReference, version, format: "LIASS-AUTHORITY-JSON-1" as const, bytes: approvalBytes, digest: hash(approvalBytes) },
+    ];
+    await this.createRevision(orgId, actor, { ...authority, evidenceArtifacts });
+    await this.activate(orgId, actor, reference, input.expectedVersion);
+    return this.status(orgId, actor);
+  }
   static async createRevision(orgId: string, actor: string, input: unknown) {
     await reviewer(orgId, actor);
     const { v, configurationDigest, reviewedByUserId } = validateTimezone(
@@ -115,6 +148,7 @@ export class SalesTimezoneService {
       v.reference,
       { ...clean(v), configurationDigest },
       actor,
+      [await TenantAccessService.directOwnerAuthority(orgId, actor)],
     );
   }
   static async activate(
@@ -134,7 +168,7 @@ export class SalesTimezoneService {
     await store.select(orgId, id, expectedVersion, actor, "ACTIVE", {
       configurationDigest,
       approvalReference: v.approvalReference,
-    });
+    }, [await TenantAccessService.directOwnerAuthority(orgId, actor)]);
   }
   static async disable(
     orgId: string,
@@ -147,7 +181,7 @@ export class SalesTimezoneService {
     await store.select(orgId, id, expectedVersion, actor, "DISABLED", {
       configurationDigest: r.configurationDigest,
       approvalReference: r.approvalReference,
-    });
+    }, [await TenantAccessService.directOwnerAuthority(orgId, actor)]);
   }
   static async readIssuanceAuthority(orgId: string) {
     const r = await store.current(orgId);

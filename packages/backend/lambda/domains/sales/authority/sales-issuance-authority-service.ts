@@ -83,10 +83,14 @@ export class SalesIssuanceAuthorityService {
       input.calculationBinding,
       input.currency,
     );
-    const [seller, timezone] = await Promise.all([
-      OrganizationLegalIdentityService.readSellerIssuanceAuthority(input.orgId),
-      SalesTimezoneService.readIssuanceAuthority(input.orgId),
-    ]);
+    const seller = await OrganizationLegalIdentityService.readSellerIssuanceAuthority(input.orgId);
+    let timezone: Awaited<ReturnType<typeof SalesTimezoneService.readIssuanceAuthority>>;
+    try { timezone = await SalesTimezoneService.readIssuanceAuthority(input.orgId); }
+    catch (error) {
+      if (error instanceof AppError && error.messageCode === "AUTHORITY_UNAVAILABLE")
+        throw new AppError(409, "SALES_TIMEZONE_SETUP_REQUIRED");
+      throw error;
+    }
     if (input.original) {
       verifyIssuedAuthority(input.original, input.orgId);
       if (
