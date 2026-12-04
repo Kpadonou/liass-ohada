@@ -69,6 +69,20 @@ describe('SalesInvoiceIssueDialogComponent', () => {
     }));
   });
 
+  it.each([
+    'Approve the applicable rule in Fiscal Settings before issuance.',
+    'Approuvez la règle applicable dans les paramètres fiscaux avant l’émission.'
+  ])('preserves actionable server fiscal diagnostics: %s', async (message) => {
+    issue.mockRejectedValue(new HttpErrorResponse({ status: 409,
+      error: { message: { code: 'SALES_TREATMENT_RULE_UNAPPROVED', message } } }));
+    const fixture = TestBed.createComponent(SalesInvoiceIssueDialogComponent);
+    fixture.detectChanges();
+    issueButton(fixture.nativeElement).click();
+    await settle(fixture);
+    expect(fixture.nativeElement.textContent).toContain(message);
+    expect(close).not.toHaveBeenCalled();
+  });
+
   it('prevents duplicate pending submits', async () => {
     let resolve!: (value: { data: SalesInvoice; message: null }) => void;
     issue.mockReturnValue(new Promise((done) => { resolve = done; }));

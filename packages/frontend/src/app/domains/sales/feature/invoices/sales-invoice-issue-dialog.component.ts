@@ -109,10 +109,10 @@ export class SalesInvoiceIssueDialogComponent {
       } else {
         this.ambiguous.set(isAmbiguousSalesInvoiceIssueFailure(error));
         this.errorMessage.set(
+          safeMessageFromError(error) ??
           (code?.startsWith('SALES_TREATMENT_')
             ? this.transloco.translate('SALES.INVOICES.ISSUE.ERRORS.FISCAL_REVIEW')
             : null) ??
-          safeMessageFromError(error) ??
             this.transloco.translate(
               this.ambiguous()
                 ? 'SALES.INVOICES.ISSUE.ERRORS.AMBIGUOUS'

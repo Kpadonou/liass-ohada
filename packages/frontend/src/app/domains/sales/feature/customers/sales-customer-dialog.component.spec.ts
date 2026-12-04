@@ -1,3 +1,4 @@
+import { AuthStore } from '../../../identity/data-access/auth.store';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
@@ -49,7 +50,7 @@ describe('SalesCustomerDialogComponent', () => {
                   FORM: {
                     ADDRESS_LINE_1: 'Address', ADDRESS_LINE_2: 'Address line 2', BILLING_ADDRESS: 'Billing address',
                     CITY: 'City', COUNTRY: 'Country', EMAIL: 'Email', NAME: 'Name', NO_COUNTRY: 'None',
-                    PHONE: 'Phone', POSTAL_CODE: 'Postal code', TAX_IDENTIFIER: 'Tax identifier', TYPE: 'Type'
+                    BJ_IFU: 'IFU — Unique tax identifier', BJ_IFU_HINT: 'Exactly 13 digits', BJ_IFU_ERROR: 'Enter exactly 13 digits.', PHONE: 'Phone', POSTAL_CODE: 'Postal code', TAX_IDENTIFIER: 'Tax identifier', TYPE: 'Type'
                   },
                   TYPES: { BUSINESS: 'Business / organization', INDIVIDUAL: 'Individual' }
                 }
@@ -69,6 +70,22 @@ describe('SalesCustomerDialogComponent', () => {
         { provide: SalesCustomersQueries, useValue: queries }
       ]
     }).compileComponents();
+  });
+
+  it.each(['BJ', 'TG'])('uses only the organization country for customer tax UX: %s', (country) => {
+    TestBed.overrideProvider(AuthStore, { useValue: { activeWorkspace: () => ({ country }) } });
+    const fixture = TestBed.createComponent(SalesCustomerDialogComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('input[formControlName="taxIdentifier"]').length).toBe(1);
+    expect(fixture.nativeElement.querySelector('[formControlName="fiscalWithoutIfu"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain(country === 'BJ' ? 'IFU — Unique tax identifier' : 'Tax identifier');
+    const identifier = fixture.componentInstance['form'].controls.taxIdentifier;
+    identifier.setValue('0012345678901');
+    expect(identifier.valid).toBe(true);
+    identifier.setValue('123');
+    expect(identifier.hasError('pattern')).toBe(country === 'BJ');
+    identifier.setValue('');
+    expect(identifier.valid).toBe(true);
   });
 
   it('submits only mutable customer fields with the authoritative expectedVersion', async () => {
