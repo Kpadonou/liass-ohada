@@ -67,10 +67,12 @@
     </mat-form-field>
     <mat-form-field appearance="outline">
       <mat-label>{{ 'SALES.INVOICES.FIELDS.TAX_RATE' | transloco }}</mat-label>
-      <input matInput type="text" inputmode="decimal" formControlName="taxRate" autocomplete="off" />
+      <input matInput type="text" inputmode="decimal" formControlName="taxRate" autocomplete="off" [readonly]="isBenin && !!form.controls.fiscalGroup.value" />
       <span matTextSuffix>%</span>
+      @if (isBenin && form.controls.fiscalGroup.value && !ruleError()) { <mat-hint>{{ 'SALES.INVOICES.FISCAL_RATE.APPROVED' | transloco }}</mat-hint> }
       @if (form.controls.taxRate.invalid && form.controls.taxRate.touched) { <mat-error>{{ 'SALES.INVOICES.VALIDATION.TAX_RATE' | transloco }}</mat-error> }
     </mat-form-field>
+    @if (ruleError()) { <p class="sm:col-span-2 text-sm text-app-text-secondary" role="alert">{{ ruleError() }}</p><liass-button [disabled]="rulesQuery.isFetching()" (pressed)="retryRules()">{{ 'COMMON.ACTIONS.RETRY' | transloco }}</liass-button> }
     @if (errorMessage()) { <p class="sm:col-span-2 rounded-app-control border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{{ errorMessage() }}</p> }
   </form>
 </mat-dialog-content>

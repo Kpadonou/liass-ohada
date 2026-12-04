@@ -1,5 +1,8 @@
+import { FiscalityApi, fiscalityKey } from '../../../identity/data-access/fiscality.api';
+import { salesApprovedRate } from '../../utils/sales-approved-rate';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthStore } from '../../../identity/data-access/auth.store';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, type ValidationErrors, type ValidatorFn, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -54,6 +57,7 @@ export function invoiceLineUnitPatch(
 export class SalesInvoiceLineDialogComponent {
   protected readonly data = inject<SalesInvoiceLineDialogData>(MAT_DIALOG_DATA);
   protected readonly isBenin = inject(AuthStore).activeWorkspace()?.country === 'BJ';
+  private readonly fiscality = inject(FiscalityApi);
   private readonly api = inject(SalesInvoicesApi);
   private readonly dialogRef = inject<MatDialogRef<SalesInvoiceLineDialogComponent, SalesInvoice | null>>(MatDialogRef);
   private readonly invoiceQueries = inject(SalesInvoicesQueries);
@@ -84,6 +88,41 @@ export class SalesInvoiceLineDialogComponent {
     unitPrice: [this.data.line?.unitPrice ?? '0', [Validators.required, zodValidator(SalesInvoiceUnitPriceSchema)]],
     taxRate: [this.data.line?.taxRate ?? '0', [Validators.required, zodValidator(SalesInvoiceTaxRateSchema)]]
   });
+
+  private readonly rulesContext = this.fiscality.context();
+  protected readonly rulesQuery = injectQuery(() => ({
+    queryKey: [...fiscalityKey(this.rulesContext, 'TEST'), 'rules'],
+    queryFn: () => this.fiscality.rules(this.rulesContext),
+    enabled: this.isBenin && this.fiscality.current(this.rulesContext),
+    staleTime: 0,
+    retry: false
+  }));
+  protected readonly ruleError = signal<string | null>(null);
+
+  constructor() {
+    this.form.controls.fiscalGroup.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.applyApprovedRate());
+    effect(() => {
+      this.rulesQuery.data(); this.rulesQuery.isPending(); this.rulesQuery.isError();
+      this.applyApprovedRate();
+    });
+  }
+
+  private applyApprovedRate(): void {
+    const group = this.form.controls.fiscalGroup.value;
+    if (!this.isBenin || !group) { this.ruleError.set(null); return; }
+    const rate = salesApprovedRate(this.rulesQuery.data(), group);
+    if (rate !== undefined && this.fiscality.current(this.rulesContext)) {
+      this.form.controls.taxRate.setValue(rate, { emitEvent: false });
+      this.ruleError.set(null);
+    } else {
+      this.form.controls.taxRate.setValue('', { emitEvent: false });
+      this.ruleError.set(this.transloco.translate(this.rulesQuery.isPending()
+        ? 'SALES.INVOICES.FISCAL_RATE.LOADING' : this.rulesQuery.isError()
+        ? 'SALES.INVOICES.FISCAL_RATE.UNAVAILABLE' : 'SALES.INVOICES.FISCAL_RATE.MISSING'));
+    }
+  }
+
+  protected retryRules(): void { void this.rulesQuery.refetch(); }
 
   protected setMode(mode: 'catalog' | 'free'): void {
     if (this.isEdit) return;
@@ -127,6 +166,21 @@ export class SalesInvoiceLineDialogComponent {
     this.submitting.set(true);
     this.errorMessage.set(null);
     try {
+      if (this.isBenin && this.form.controls.fiscalGroup.value) {
+        // Refresh at save; no stale cached approval may silently supply a rate.
+        let view;
+        try { view = await this.fiscality.rules(this.rulesContext); }
+        catch { this.ruleError.set(this.transloco.translate('SALES.INVOICES.FISCAL_RATE.UNAVAILABLE')); return; }
+        const rate = salesApprovedRate(view, this.form.controls.fiscalGroup.value);
+        if (rate === undefined) { this.ruleError.set(this.transloco.translate('SALES.INVOICES.FISCAL_RATE.MISSING')); return; }
+        if (this.form.controls.taxRate.value !== rate) {
+          this.form.controls.taxRate.setValue(rate);
+          this.ruleError.set(this.transloco.translate('SALES.INVOICES.FISCAL_RATE.CHANGED'));
+          return;
+        }
+        this.ruleError.set(null);
+      }
+
       const result = this.isEdit
         ? await this.api.updateLine(this.data.invoice.id, this.data.line!.id, this.updatePayload())
         : await this.api.addLine(this.data.invoice.id, this.addPayload());

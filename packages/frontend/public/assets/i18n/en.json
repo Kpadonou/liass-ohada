@@ -4189,6 +4189,13 @@
         "RETRY_REQUIRED": "Preparation could not finish. Retry the original payment request or refresh to check its status.",
         "PROVIDER_DISABLED": "Provider execution is disabled. Local preparation does not certify this invoice.",
         "EVIDENCE_INVALID": "Fiscal evidence needs review by an authorized administrator."
+      },
+      "FISCAL_RATE": {
+        "APPROVED": "Organization-approved rate for the selected fiscal group.",
+        "LOADING": "Loading approved fiscal rules.",
+        "MISSING": "No active approved rule matches this group. Ask the organization owner to approve it in Fiscal Settings.",
+        "UNAVAILABLE": "Approved fiscal rules could not be loaded. Check your access and retry saving.",
+        "CHANGED": "The approved rate changed. Review the updated rate and save again."
       }
     },
     "CREDIT_NOTES": {

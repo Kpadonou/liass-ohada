@@ -4189,6 +4189,13 @@
         "RETRY_REQUIRED": "La préparation n’a pas abouti. Réessayez la demande de paiement initiale ou actualisez pour consulter son état.",
         "PROVIDER_DISABLED": "L’exécution du prestataire est désactivée. La préparation locale ne certifie pas cette facture.",
         "EVIDENCE_INVALID": "Les preuves fiscales doivent être examinées par un administrateur autorisé."
+      },
+      "FISCAL_RATE": {
+        "APPROVED": "Taux approuvé par l’organisation pour le groupe fiscal sélectionné.",
+        "LOADING": "Chargement des règles fiscales approuvées.",
+        "MISSING": "Aucune règle approuvée active pour ce groupe. Demandez au propriétaire de l’approuver dans les paramètres fiscaux.",
+        "UNAVAILABLE": "Impossible de charger les règles approuvées. Vérifiez votre accès et réessayez d’enregistrer.",
+        "CHANGED": "Le taux approuvé a changé. Vérifiez le taux actualisé puis enregistrez à nouveau."
       }
     },
     "CREDIT_NOTES": {
