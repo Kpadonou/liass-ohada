@@ -47,6 +47,8 @@ export class SalesItemDialogComponent {
   protected readonly isEdit = this.data.mode === 'edit';
   private readonly authoritativeItem = signal(this.data.item);
   protected readonly form = this.formBuilder.nonNullable.group({
+    referencePrice: [this.data.item?.referenceSellingPrice?.amount ?? '', Validators.pattern(/^(0|[1-9]\d{0,17})(\.\d{1,6})?$/)],
+    referenceCurrency: [this.data.item?.referenceSellingPrice?.currency ?? 'XOF', Validators.pattern(/^[A-Z]{3}$/)],
     fiscalGroup: [this.data.item?.fiscalClassification?.group ?? ''],
     itemType: [this.data.item?.itemType ?? 'PRODUCT', Validators.required],
     name: [this.data.item?.name ?? '', [Validators.required, Validators.maxLength(160)]],
@@ -89,6 +91,7 @@ export class SalesItemDialogComponent {
     const raw = this.form.getRawValue();
     return {
       itemType: raw.itemType as SalesCatalogItemType,
+      referenceSellingPrice: raw.referencePrice ? { amount: raw.referencePrice, currency: raw.referenceCurrency, taxBasis: 'EXCLUSIVE' } : null,
       fiscalClassification: raw.fiscalGroup ? { group: raw.fiscalGroup as 'A' | 'B', status: 'DECLARED' } : null,
       name: raw.name.trim(),
       ...optional('description', raw.description),
@@ -107,6 +110,8 @@ export class SalesItemDialogComponent {
       const current = await this.queryClient.fetchQuery(this.queries.detail(itemId));
       this.authoritativeItem.set(current);
       this.form.reset({
+        referencePrice: current.referenceSellingPrice?.amount ?? '',
+        referenceCurrency: current.referenceSellingPrice?.currency ?? 'XOF',
         fiscalGroup: current.fiscalClassification?.group ?? '',
         itemType: current.itemType,
         name: current.name,

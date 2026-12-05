@@ -109,7 +109,7 @@ describe('SalesInvoicesPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Open');
   });
 
-  it('creates an empty draft and navigates to the editor', async () => {
+  it('opens the complete editor without persisting an empty draft', async () => {
     api.create.mockResolvedValue({ data: invoice(), message: null });
     const fixture = TestBed.createComponent(SalesInvoicesPage);
     fixture.detectChanges();
@@ -117,8 +117,8 @@ describe('SalesInvoicesPage', () => {
     const create = [...fixture.nativeElement.querySelectorAll('button')].find((button: HTMLButtonElement) => button.textContent?.includes('New invoice'));
     create?.click();
     await settle(fixture);
-    expect(api.create).toHaveBeenCalledWith({});
-    expect(router.navigate).toHaveBeenCalledWith(['/sales/invoices', 'INV-1']);
+    expect(api.create).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith(['/sales/invoices/new']);
   });
 });
 

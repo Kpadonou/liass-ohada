@@ -43,6 +43,8 @@
       <mat-hint>{{ 'SALES.ITEMS.FORM.UNIT_HINT' | transloco }}</mat-hint>
       @if (form.controls.unit.hasError('maxlength')) { <mat-error>{{ 'SALES.ITEMS.FORM.MAX_LENGTH' | transloco: { count: 80 } }}</mat-error> }
     </mat-form-field>
+    <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'SALES.COMPOSER.REFERENCE_PRICE' | transloco }}</mat-label><input matInput formControlName="referencePrice" inputmode="decimal" /><mat-hint>{{ 'SALES.COMPOSER.REFERENCE_HINT' | transloco }}</mat-hint><mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error></mat-form-field>
+    <mat-form-field><mat-label>{{ 'SALES.INVOICES.FIELDS.CURRENCY' | transloco }}</mat-label><input matInput formControlName="referenceCurrency" maxlength="3" /><mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error></mat-form-field>
     @if (errorMessage()) {
       <p class="sm:col-span-2 rounded-app-control border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/25 dark:text-red-200" role="alert">{{ errorMessage() }}</p>
     }

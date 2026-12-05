@@ -389,6 +389,18 @@ export const routes: Routes = [
             },
           },
           {
+            path: 'invoices/new',
+            loadComponent: () => import('../../domains/sales/feature/invoices/sales-invoice-editor.page').then(m => m.SalesInvoiceEditorPage),
+            canDeactivate: [(component: { canLeave(): boolean | Promise<boolean> }) => component.canLeave()],
+            data: { titleKey: 'SALES.COMPOSER.TITLE' },
+          },
+          {
+            path: 'invoices/:invoiceId/edit',
+            loadComponent: () => import('../../domains/sales/feature/invoices/sales-invoice-editor.page').then(m => m.SalesInvoiceEditorPage),
+            canDeactivate: [(component: { canLeave(): boolean | Promise<boolean> }) => component.canLeave()],
+            data: { titleKey: 'SALES.COMPOSER.TITLE' },
+          },
+          {
             path: 'invoices/:invoiceId',
             loadComponent: () =>
               import('../../domains/sales/feature/invoices/sales-invoice-detail.page').then(

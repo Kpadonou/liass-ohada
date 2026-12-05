@@ -55,7 +55,7 @@ export class SalesInvoiceIssueDialogComponent {
   private readonly transloco = inject(TranslocoService);
   private readonly fiscality = inject(FiscalityApi);
 
-  protected readonly issueDate = signal(localCalendarDate());
+  protected readonly issueDate = signal(this.invoice.draftIssueDate ?? localCalendarDate());
   protected readonly submitting = signal(false);
   protected readonly submitted = signal(false);
   protected readonly attemptStarted = signal(false);

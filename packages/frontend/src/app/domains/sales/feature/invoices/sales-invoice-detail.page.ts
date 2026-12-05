@@ -1,6 +1,6 @@
 import { AuthStore } from '../../../identity/data-access/auth.store';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal, type Type } from '@angular/core';
+import { Component, computed, effect, inject, signal, type Type } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -140,6 +140,15 @@ export class SalesInvoiceDetailPage {
     safeMessageFromError(this.documentQuery.error()) ??
     this.transloco.translate('SALES.INVOICES.DOCUMENT.ERRORS.UNAVAILABLE')
   );
+
+  constructor() {
+    effect(() => {
+      const invoice = this.invoice();
+      if (this.canLoad() && this.capabilities.canWrite() && invoice?.status === 'DRAFT') {
+        void this.router.navigate(['/sales/invoices', invoice.id, 'edit'], { replaceUrl: true });
+      }
+    });
+  }
 
   protected money(value: string, currency: string): string { return formatExactMoney(value, currency, this.transloco.getActiveLang()); }
   protected invoiceDate(value: string): string { return formatInvoiceDate(value, this.transloco.getActiveLang()); }

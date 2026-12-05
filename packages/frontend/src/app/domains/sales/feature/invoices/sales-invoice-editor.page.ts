@@ -1,0 +1,569 @@
+import { Location } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators, type ValidatorFn } from '@angular/forms';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { MatDatepickerIntl, MatDatepickerModule } from '@angular/material/datepicker';
+import { DateAdapter, provideNativeDateAdapter } from '@angular/material/core';
+import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
+import { firstValueFrom } from 'rxjs';
+import {
+  SalesInvoiceQuantitySchema,
+  SalesInvoiceUnitPriceSchema,
+  SalesInvoiceTaxRateSchema,
+  CreateSalesInvoiceRequestSchema,
+  salesLineAmounts,
+  type CreateSalesInvoiceRequest,
+  type SalesInvoice,
+  type SalesInvoiceLine,
+  type SalesCustomer,
+} from '@liass-ohada/shared/sales';
+import { AuthStore } from '../../../identity/data-access/auth.store';
+import { FiscalityApi, fiscalityKey } from '../../../identity/data-access/fiscality.api';
+import { ProductAccessState } from '../../../../core/product-access/product-access.state';
+import { safeMessageFromError } from '../../../../core/notifications/notification-message';
+import { NotificationService } from '../../../../core/notifications/notification.service';
+import { LiassPageHeaderComponent } from '../../../../shared/ui/page-header/page-header.component';
+import { LiassConfirmationDialogComponent } from '../../../../shared/ui/confirmation-dialog/confirmation-dialog.component';
+import { LiassCardComponent } from '../../../../shared/ui/card/card.component';
+import { LiassButtonComponent } from '../../../../shared/ui/button/button.component';
+import { LiassSkeletonComponent } from '../../../../shared/ui/skeleton/skeleton.component';
+import { LiassSearchableSelectComponent } from '../../../../shared/ui/searchable-select/searchable-select.component';
+import { SalesInvoicesApi } from '../../data-access/sales-invoices.api';
+import { SalesInvoicesQueries } from '../../data-access/sales-invoices.queries';
+import { SalesCustomersQueries } from '../../data-access/sales-customers.queries';
+import { SalesItemsQueries } from '../../data-access/sales-items.queries';
+import { SalesCapabilities } from '../../data-access/sales-capabilities';
+import { salesApprovedRate } from '../../utils/sales-approved-rate';
+import { formatExactMoney } from '../../utils/exact-money-display';
+import { localCalendarDate } from '../../utils/sales-invoice-dates';
+import {
+  salesInvoiceErrorCode,
+  isAmbiguousSalesInvoiceIssueFailure,
+  isSalesInvoiceVersionConflict,
+} from '../../utils/sales-invoice-errors';
+import { SalesCustomerDialogComponent } from '../customers/sales-customer-dialog.component';
+import {
+  SalesInvoiceIssueDialogComponent,
+  type SalesInvoiceIssueDialogResult,
+} from './sales-invoice-issue-dialog.component';
+
+@Component({
+  selector: 'liass-sales-invoice-editor',
+  host: { class: 'block' },
+  imports: [
+    ReactiveFormsModule,
+    TranslocoModule,
+    RouterLink,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    MatDatepickerModule,
+    LiassPageHeaderComponent,
+    LiassCardComponent,
+    LiassButtonComponent,
+    LiassSkeletonComponent,
+    LiassSearchableSelectComponent,
+  ],
+  providers: [provideNativeDateAdapter(), MatDatepickerIntl],
+  templateUrl: './sales-invoice-editor.page.html',
+})
+export class SalesInvoiceEditorPage {
+  private readonly calendarIntl = inject(MatDatepickerIntl);
+  private readonly dateAdapter = inject(DateAdapter);
+  private readonly location = inject(Location);
+  private readonly fb = inject(FormBuilder).nonNullable;
+  private readonly auth = inject(AuthStore);
+  private readonly api = inject(SalesInvoicesApi);
+  private readonly queries = inject(SalesInvoicesQueries);
+  private readonly customers = inject(SalesCustomersQueries);
+  private readonly items = inject(SalesItemsQueries);
+  private readonly fiscality = inject(FiscalityApi);
+  private readonly access = inject(ProductAccessState);
+  protected readonly capabilities = inject(SalesCapabilities);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
+  private readonly cache = inject(QueryClient);
+  private readonly notifications = inject(NotificationService);
+  private readonly i18n = inject(TranslocoService);
+  private readonly initialOrg = this.auth.effectiveOrgId();
+  private readonly initialUser = this.auth.currentUserId();
+  private readonly initialRevision = this.auth.contextRevision();
+  private readonly rulesContext = this.fiscality.context();
+  protected readonly invoiceId = this.route.snapshot.paramMap.get('invoiceId') ?? '';
+  protected readonly isBenin = this.auth.activeWorkspace()?.country === 'BJ';
+  protected readonly allowed = computed(
+    () =>
+      this.capabilities.canWrite() &&
+      this.access.availability('SALES') === 'AVAILABLE' &&
+      this.auth.effectiveOrgId() === this.initialOrg &&
+      this.auth.currentUserId() === this.initialUser &&
+      this.auth.contextRevision() === this.initialRevision,
+  );
+  protected readonly invoiceQuery = injectQuery(() =>
+    this.queries.detail(this.invoiceId, this.allowed() && !!this.invoiceId),
+  );
+  protected readonly saved = signal<SalesInvoice | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly locked = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly customerCursor = signal<string | undefined>(undefined);
+  protected readonly itemCursor = signal<string | undefined>(undefined);
+  protected readonly customersQuery = injectQuery(() =>
+    this.customers.list({ limit: 50, cursor: this.customerCursor() }, this.allowed()),
+  );
+  protected readonly itemsQuery = injectQuery(() =>
+    this.items.list({ limit: 50, cursor: this.itemCursor() }, this.allowed()),
+  );
+  protected readonly rulesQuery = injectQuery(() => ({
+    queryKey: [...fiscalityKey(this.rulesContext, 'TEST'), 'rules'],
+    queryFn: () => this.fiscality.rules(this.rulesContext),
+    enabled: this.allowed() && this.isBenin && this.fiscality.current(this.rulesContext),
+    retry: false,
+    staleTime: 0,
+  }));
+  private leaving = false;
+  protected readonly form = this.fb.group({
+    customerId: ['', Validators.required],
+    currency: ['XOF', [Validators.required, Validators.pattern(/^[A-Z]{3}$/)]],
+    issueDate: [new Date(localCalendarDate() + 'T12:00:00'), Validators.required],
+    lines: this.fb.array([this.lineForm()]),
+  });
+  private readonly value = toSignal(this.form.valueChanges, {
+    initialValue: this.form.getRawValue(),
+  });
+  protected readonly customerDetail = injectQuery(() =>
+    this.customers.detail(this.value().customerId ?? '', this.allowed()),
+  );
+  protected readonly customerOptions = computed(() => {
+    const values = new Map(
+      (this.customersQuery.data()?.items ?? [])
+        .filter((c) => c.isActive)
+        .map((c) => [c.id, { value: c.id, label: c.name }]),
+    );
+    const selected = this.customerDetail.data();
+    if (selected) values.set(selected.id, { value: selected.id, label: selected.name });
+    return [...values.values()];
+  });
+  protected readonly itemOptions = computed(() =>
+    (this.itemsQuery.data()?.items ?? [])
+      .filter((i) => i.isActive)
+      .map((i) => ({ value: i.id, label: i.name })),
+  );
+  protected readonly preview = computed(() => {
+    this.value();
+    try {
+      const payload = this.payload();
+      const parsed = CreateSalesInvoiceRequestSchema.safeParse(payload);
+      if (!parsed.success) return null;
+      const scale =
+        this.saved()?.calculationBinding?.minorUnitScale ??
+        new Intl.NumberFormat('en', {
+          style: 'currency',
+          currency: payload.currency,
+        }).resolvedOptions().maximumFractionDigits!;
+      const minor = (s: string) => {
+        const [w, f = ''] = s.split('.');
+        return BigInt(w + f.padEnd(scale, '0'));
+      };
+      const sum = { subtotal: 0n, taxTotal: 0n, total: 0n };
+      for (const line of payload.lines ?? []) {
+        const amounts = salesLineAmounts(line.quantity, line.unitPrice, line.taxRate, scale);
+        sum.subtotal += minor(amounts.subtotal);
+        sum.taxTotal += minor(amounts.taxAmount);
+        sum.total += minor(amounts.total);
+      }
+      const format = (v: bigint) => {
+        if (!scale) return v.toString();
+        const digits = v.toString().padStart(scale + 1, '0');
+        return `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+      };
+      return {
+        subtotal: format(sum.subtotal),
+        taxTotal: format(sum.taxTotal),
+        total: format(sum.total),
+      };
+    } catch {
+      return null;
+    }
+  });
+  private attempt: { request: CreateSalesInvoiceRequest; expectedVersion?: number } | null = null;
+  private hydrated = false;
+
+  constructor() {
+    const localizeCalendar = (lang: string) => {
+      this.dateAdapter.setLocale(lang);
+      for (const key of [
+        'calendarLabel',
+        'openCalendarLabel',
+        'closeCalendarLabel',
+        'prevMonthLabel',
+        'nextMonthLabel',
+        'prevYearLabel',
+        'nextYearLabel',
+        'prevMultiYearLabel',
+        'nextMultiYearLabel',
+        'switchToMonthViewLabel',
+        'switchToMultiYearViewLabel',
+      ] as const) {
+        this.calendarIntl[key] = this.i18n.translate(`SALES.COMPOSER.CALENDAR.${key}`);
+      }
+      this.calendarIntl.changes.next();
+    };
+    this.dateAdapter.setLocale(this.i18n.getActiveLang());
+    this.i18n.selectTranslation().pipe(takeUntilDestroyed()).subscribe(() => localizeCalendar(this.i18n.getActiveLang()));
+    effect(() => {
+      const invoice = this.invoiceQuery.data();
+      if (invoice && !this.hydrated) {
+        this.hydrated = true;
+        if (invoice.status === 'ISSUED') {
+          this.leaving = true;
+          void this.router.navigate(['/sales/invoices', invoice.id], { replaceUrl: true });
+          return;
+        }
+        this.hydrate(invoice);
+      }
+    });
+    effect(() => {
+      if (!this.allowed() || this.saved()?.status === 'ISSUED' || this.locked() || this.busy())
+        this.form.disable({ emitEvent: false });
+      else {
+        this.form.enable({ emitEvent: false });
+        if ((this.saved()?.lineCount ?? 0) > 0)
+          this.form.controls.currency.disable({ emitEvent: false });
+      }
+    });
+    effect(() => {
+      this.rulesQuery.data();
+      this.applyRates();
+    });
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.applyRates());
+    this.form.controls.currency.valueChanges.pipe(takeUntilDestroyed()).subscribe((currency) => {
+      for (const line of this.form.controls.lines.controls) {
+        if (!line.controls.id.value && line.controls.catalogItemId.value) {
+          const price = this.itemsQuery
+            .data()
+            ?.items.find(
+              (item) => item.id === line.controls.catalogItemId.value,
+            )?.referenceSellingPrice;
+          line.controls.unitPrice.setValue(
+            price?.currency === currency && price.taxBasis === 'EXCLUSIVE' ? price.amount : '',
+          );
+        }
+      }
+    });
+  }
+
+  private lineForm(line?: SalesInvoiceLine) {
+    const form = this.fb.group({
+      id: [line?.id ?? ''],
+      catalogItemId: [line?.catalogItemId ?? ''],
+      description: [line?.description ?? '', [Validators.required, Validators.maxLength(2000)]],
+      unit: [line?.unit ?? '', Validators.maxLength(80)],
+      group: [line?.fiscalClassification?.group ?? ''],
+      quantity: [
+        line?.quantity ?? '1',
+        [Validators.required, decimalValidator(SalesInvoiceQuantitySchema)],
+      ],
+      unitPrice: [
+        line?.unitPrice ?? '',
+        [Validators.required, decimalValidator(SalesInvoiceUnitPriceSchema)],
+      ],
+      taxRate: [
+        line?.taxRate ?? '0',
+        [Validators.required, decimalValidator(SalesInvoiceTaxRateSchema)],
+      ],
+    });
+    form.controls.group.valueChanges.subscribe((group) => {
+      if (!group && this.isBenin) form.controls.taxRate.setValue('0');
+    });
+    form.controls.catalogItemId.valueChanges.subscribe(() => {
+      const index = this.form.controls.lines.controls.indexOf(form);
+      if (index >= 0) this.selectItem(index);
+    });
+    return form;
+  }
+  protected addLine(): void {
+    if (!this.busy() && !this.locked() && this.form.controls.lines.length < 100) {
+      this.form.controls.lines.push(this.lineForm());
+      this.form.markAsDirty();
+    }
+  }
+  protected removeLine(index: number): void {
+    if (!this.busy() && !this.locked() && this.form.controls.lines.length > 1) {
+      this.form.controls.lines.removeAt(index);
+      this.form.markAsDirty();
+    }
+  }
+  protected selectItem(index: number): void {
+    const form = this.form.controls.lines.at(index);
+    const item = this.itemsQuery
+      .data()
+      ?.items.find((i) => i.id === form.controls.catalogItemId.value);
+    if (!item) return;
+    const price = item.referenceSellingPrice;
+    form.patchValue({
+      description: item.description ?? item.name,
+      unit: item.unit ?? '',
+      group: item.fiscalClassification?.group ?? '',
+      unitPrice:
+        price?.currency === this.form.controls.currency.value && price.taxBasis === 'EXCLUSIVE'
+          ? price.amount
+          : '',
+      taxRate: '0',
+    });
+  }
+  protected rateMissing(index: number): boolean {
+    this.value();
+    this.rulesQuery.data();
+    const group = this.form.controls.lines.at(index).controls.group.value;
+    return (
+      this.isBenin &&
+      !!group &&
+      (!this.fiscality.current(this.rulesContext) ||
+        salesApprovedRate(this.rulesQuery.data(), group) === undefined)
+    );
+  }
+  private applyRates(): void {
+    if (!this.isBenin) return;
+    for (const line of this.form.controls.lines.controls) {
+      const group = line.controls.group.value;
+      // Unclassified is an explicit commercial-only choice. Never clear a classification.
+      if (!group) continue;
+      const rate = this.fiscality.current(this.rulesContext)
+        ? salesApprovedRate(this.rulesQuery.data(), group)
+        : undefined;
+      if (line.controls.taxRate.value !== (rate ?? '')) line.controls.taxRate.setValue(rate ?? '');
+    }
+  }
+  protected money(value: string): string {
+    return formatExactMoney(value, this.form.controls.currency.value, this.i18n.getActiveLang());
+  }
+  private payload(): CreateSalesInvoiceRequest {
+    const raw = this.form.getRawValue();
+    const date = raw.issueDate;
+    const draftIssueDate =
+      date instanceof Date && !Number.isNaN(date.getTime())
+        ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+        : '';
+    return {
+      customerId: raw.customerId,
+      currency: raw.currency,
+      draftIssueDate,
+      lines: raw.lines.map((line) => ({
+        ...(line.id ? { id: line.id } : {}),
+        ...(line.catalogItemId ? { catalogItemId: line.catalogItemId } : {}),
+        description: line.description.trim(),
+        ...(line.unit.trim() ? { unit: line.unit.trim() } : {}),
+        ...(!line.id && line.catalogItemId
+          ? {}
+          : {
+              fiscalClassification: line.group
+                ? { group: line.group as 'A' | 'B', status: 'DECLARED' as const }
+                : null,
+            }),
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        taxRate: line.taxRate,
+      })),
+    };
+  }
+  private hydrate(invoice: SalesInvoice): void {
+    this.saved.set(invoice);
+    this.form.patchValue({
+      customerId: invoice.customerId ?? '',
+      currency: invoice.currency,
+      issueDate: new Date((invoice.draftIssueDate ?? localCalendarDate()) + 'T12:00:00'),
+    });
+    this.form.controls.lines.clear();
+    if (!invoice.lines.length) this.form.controls.lines.push(this.lineForm());
+    for (const line of invoice.lines) this.form.controls.lines.push(this.lineForm(line));
+    this.form.markAsPristine();
+  }
+  protected async save(issue = false): Promise<void> {
+    if (!this.allowed() || this.busy() || (this.locked() && !this.attempt)) return;
+    this.busy.set(true);
+    try {
+      await this.performSave(issue);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  private async performSave(issue: boolean): Promise<void> {
+    if (!this.attempt) {
+      this.form.markAllAsTouched();
+      if (this.form.invalid || !CreateSalesInvoiceRequestSchema.safeParse(this.payload()).success) {
+        this.error.set(this.i18n.translate('SALES.COMPOSER.INVALID'));
+        return;
+      }
+      if (this.isBenin && this.form.getRawValue().lines.some((l) => !!l.group)) {
+        try {
+          const view = await this.rulesQuery.refetch();
+          if (view.isError) throw view.error;
+          for (const line of this.form.controls.lines.controls) {
+            if (
+              line.controls.group.value &&
+              salesApprovedRate(view.data, line.controls.group.value) !==
+                line.controls.taxRate.value
+            ) {
+              this.applyRates();
+              this.error.set(this.i18n.translate('SALES.INVOICES.FISCAL_RATE.CHANGED'));
+              return;
+            }
+          }
+        } catch {
+          this.error.set(this.i18n.translate('SALES.INVOICES.FISCAL_RATE.UNAVAILABLE'));
+          return;
+        }
+      }
+      if (!this.allowed()) return;
+      this.attempt = {
+        request: { ...this.payload(), clientRequestId: crypto.randomUUID() },
+        expectedVersion: this.saved()?.version,
+      };
+    }
+    if (!this.allowed()) return;
+    this.busy.set(true);
+    this.locked.set(true);
+    this.error.set(null);
+    try {
+      const attempt = this.attempt;
+      const result = this.saved()
+        ? await this.api.update(this.saved()!.id, {
+            ...attempt.request,
+            expectedVersion: attempt.expectedVersion!,
+          })
+        : await this.api.create(attempt.request);
+      if (!this.allowed()) return;
+      this.attempt = null;
+      this.locked.set(false);
+      if (result.data.status === 'ISSUED') {
+        this.leaving = true;
+        await this.router.navigate(['/sales/invoices', result.data.id]);
+        return;
+      }
+      this.hydrate(result.data);
+      this.cache.setQueryData(this.queries.detailKey(result.data.id), result.data);
+      void this.cache.invalidateQueries({ queryKey: this.queries.rootKey() });
+      this.notifications.success(
+        result.message ?? this.i18n.translate('SALES.INVOICES.NOTIFICATIONS.UPDATED'),
+      );
+      // Keep the mounted form; reload/deep links now resume the accepted draft.
+      if (!this.invoiceId) this.location.replaceState(`/sales/invoices/${result.data.id}/edit`);
+      if (issue && result.data.status === 'DRAFT') await this.issue(result.data);
+    } catch (error) {
+      const ambiguous = !(error instanceof HttpErrorResponse) || error.status === 408 || isAmbiguousSalesInvoiceIssueFailure(error);
+      const attemptedCreateId = !this.saved() ? this.attempt?.request.clientRequestId : undefined;
+      if (!ambiguous) this.attempt = null;
+      const conflict =
+        isSalesInvoiceVersionConflict(error) ||
+        salesInvoiceErrorCode(error) === 'SALES_INVOICE_CREATE_CONFLICT';
+      this.locked.set(ambiguous || conflict);
+      if (attemptedCreateId && (ambiguous || conflict))
+        this.location.replaceState(`/sales/invoices/SINV-${attemptedCreateId}/edit`);
+      this.error.set(
+        this.i18n.translate(
+          ambiguous
+            ? 'SALES.COMPOSER.AMBIGUOUS'
+            : conflict
+              ? 'SALES.INVOICES.ERRORS.CONFLICT'
+              : 'SALES.COMPOSER.SAVE_FAILED',
+        ) +
+          ' ' +
+          (safeMessageFromError(error) ?? ''),
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  private async issue(invoice: SalesInvoice): Promise<void> {
+    if (invoice.status !== 'DRAFT' || !this.allowed()) return;
+    const ref = this.dialog.open(SalesInvoiceIssueDialogComponent, {
+      data: invoice,
+      disableClose: true,
+      panelClass: 'liass-dialog-panel',
+      width: '680px',
+      maxWidth: 'calc(100vw - 24px)',
+    });
+    const result = (await firstValueFrom(
+      ref.afterClosed(),
+    )) as SalesInvoiceIssueDialogResult | null;
+    if (!this.allowed()) return;
+    if (result?.kind === 'issued') {
+      this.form.markAsPristine();
+      this.leaving = true;
+      await this.router.navigate(['/sales/invoices', result.invoice.id]);
+    } else if (result?.kind === 'refresh') {
+      this.locked.set(true);
+      this.error.set(this.i18n.translate('SALES.INVOICES.ERRORS.CONFLICT'));
+    }
+  }
+  protected reload(): void {
+    window.location.reload();
+  }
+  protected nextCustomers(): void {
+    this.customerCursor.set(this.customersQuery.data()?.nextCursor);
+  }
+  protected nextItems(): void {
+    this.itemCursor.set(this.itemsQuery.data()?.nextCursor);
+  }
+  protected async createCustomer(): Promise<void> {
+    const result = (await firstValueFrom(
+      this.dialog
+        .open(SalesCustomerDialogComponent, {
+          data: { mode: 'create' },
+          disableClose: true,
+          panelClass: 'liass-dialog-panel',
+          width: '720px',
+          maxWidth: 'calc(100vw - 24px)',
+        })
+        .afterClosed(),
+    )) as SalesCustomer | null;
+    if (result && this.allowed()) {
+      this.cache.setQueryData(this.customers.detailKey(result.id), result);
+      this.form.controls.customerId.setValue(result.id);
+      void this.customersQuery.refetch();
+    }
+  }
+  protected back(): void {
+    void this.router.navigate(['/sales/invoices']);
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  beforeUnload(event: BeforeUnloadEvent): void {
+    if (this.form.dirty || this.locked() || this.busy()) event.preventDefault();
+  }
+  async canLeave(): Promise<boolean> {
+    if (this.leaving) return true;
+    if (this.busy()) return false;
+    if (!this.form.dirty && !this.locked()) return true;
+    return !!(await firstValueFrom(
+      this.dialog
+        .open(LiassConfirmationDialogComponent, {
+          data: {
+            titleKey: 'SALES.COMPOSER.LEAVE_TITLE',
+            descriptionKey: 'SALES.COMPOSER.LEAVE_HINT',
+            confirmKey: 'SALES.COMPOSER.LEAVE',
+            cancelKey: 'COMMON.ACTIONS.CANCEL',
+            tone: 'warning',
+          },
+          panelClass: 'liass-dialog-panel',
+          width: '480px',
+          maxWidth: 'calc(100vw - 24px)',
+        })
+        .afterClosed(),
+    ));
+  }
+}
+
+function decimalValidator(schema: {
+  safeParse(value: unknown): { success: boolean };
+}): ValidatorFn {
+  return (control) => (schema.safeParse(control.value).success ? null : { decimal: true });
+}

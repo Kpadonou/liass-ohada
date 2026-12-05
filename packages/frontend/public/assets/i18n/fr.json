@@ -3822,7 +3822,7 @@
     },
     "ITEMS": {
       "FISCAL": {
-        "LABEL": "Groupe fiscal déclaré",
+        "LABEL": "Groupe de taxation déclaré",
         "NONE": "Non classé",
         "HINT": "Déclaration utilisateur uniquement. Une validation fiscale est requise avant fiscalisation."
       },
@@ -3985,7 +3985,7 @@
       "ISSUE": {
         "TITLE": "Émettre cette facture ?",
         "REVIEW_INTRO": "Vérifiez les informations ci-dessous avant l’émission.",
-        "FISCAL_REVIEW_TITLE": "Examen de la classification fiscale",
+        "FISCAL_REVIEW_TITLE": "Examen de la groupe de taxation",
         "FISCAL_REVIEW_DESCRIPTION": "Les groupes A/B déclarés exigent un examen approuvé et actif pour ce brouillon exact. L’émission vérifie et fige cette preuve. Une déclaration seule ne vaut pas approbation.",
         "FISCAL_DECLARED_COUNT": "Lignes classées : {{count}}",
         "IRREVERSIBLE_TITLE": "Cette action est irréversible.",
@@ -4196,7 +4196,7 @@
         "EVIDENCE_INVALID": "Les preuves fiscales doivent être examinées par un administrateur autorisé."
       },
       "FISCAL_RATE": {
-        "APPROVED": "Taux approuvé par l’organisation pour le groupe fiscal sélectionné.",
+        "APPROVED": "Taux approuvé par l’organisation pour le groupe de taxation sélectionné.",
         "LOADING": "Chargement des règles fiscales approuvées.",
         "MISSING": "Aucune règle approuvée active pour ce groupe. Demandez au propriétaire de l’approuver dans les paramètres fiscaux.",
         "UNAVAILABLE": "Impossible de charger les règles approuvées. Vérifiez votre accès et réessayez d’enregistrer.",
@@ -4375,6 +4375,57 @@
       "CUSTOMERS": "Gérez vos clients et leurs coordonnées.",
       "ITEMS": "Organisez vos articles et services.",
       "INVOICES": "Consultez et préparez vos factures."
+    },
+    "COMPOSER": {
+      "TITLE": "Nouvelle facture",
+      "SUBTITLE": "Composez la facture, enregistrez votre travail puis émettez-la après vérification.",
+      "CUSTOMER": "Client",
+      "CREATE_CUSTOMER": "Créer un client",
+      "DATE": "Date d’émission prévue",
+      "LINES": "Lignes de facture",
+      "ITEM": "Article du catalogue (facultatif)",
+      "QUANTITY": "Quantité",
+      "PRICE": "Prix unitaire HT",
+      "PRICE_HINT": "Saisir le prix si aucune référence compatible n’est disponible.",
+      "RATE": "Taux applicable (%)",
+      "SUBTOTAL": "Total HT",
+      "TAX_TOTAL": "Taxes",
+      "TOTAL": "Total TTC",
+      "PREVIEW": "Estimation immédiate ; les montants sont confirmés à l’enregistrement.",
+      "INCOMPLETE": "Complétez les lignes pour afficher les totaux.",
+      "INVALID": "Vérifiez les champs : client, date, devise, description et nombres décimaux positifs.",
+      "LOAD_FAILED": "Impossible de charger la facture.",
+      "REFERENCES_FAILED": "Impossible de charger les choix. Réessayez.",
+      "SAVE_FAILED": "La facture n’a pas pu être enregistrée. Vos saisies sont conservées.",
+      "AMBIGUOUS": "Le résultat de l’enregistrement est incertain. Réessayez avec Enregistrer pour retrouver le même résultat, sans créer une autre facture.",
+      "RELOAD": "Recharger la facture enregistrée",
+      "PAGE_SCOPE": "La recherche porte sur les choix de cette page. Consultez la page suivante si nécessaire.",
+      "FIRST_PAGE": "Revenir aux premiers choix",
+      "LOADING_ITEMS": "Chargement du catalogue…",
+      "REMOVE": "Retirer la ligne",
+      "CONFIGURE": "Vérifier les règles dans les paramètres fiscaux",
+      "COMMERCIAL_ONLY": "Non classée — commerciale uniquement",
+      "COMMERCIAL_HINT": "Cette ligne non classée ne revendique aucune préparation fiscale.",
+      "CURRENCY_HINT": "Code de devise. La devise est verrouillée après l’enregistrement de lignes.",
+      "REFERENCE_PRICE": "Prix de vente de référence HT (facultatif)",
+      "REFERENCE_HINT": "Prix hors taxes, exprimé dans la devise indiquée. Aucun prix TTC ni conversion implicite.",
+      "LEAVE_TITLE": "Quitter la facture ?",
+      "LEAVE_HINT": "Les modifications non enregistrées seront perdues. Si un enregistrement est incertain, retrouvez d’abord son résultat avec Enregistrer.",
+      "LEAVE": "Quitter sans enregistrer",
+      "EDIT_TITLE": "Modifier la facture",
+      "CALENDAR": {
+        "calendarLabel": "Calendrier",
+        "openCalendarLabel": "Ouvrir le calendrier",
+        "closeCalendarLabel": "Fermer le calendrier",
+        "prevMonthLabel": "Mois précédent",
+        "nextMonthLabel": "Mois suivant",
+        "prevYearLabel": "Année précédente",
+        "nextYearLabel": "Année suivante",
+        "prevMultiYearLabel": "Années précédentes",
+        "nextMultiYearLabel": "Années suivantes",
+        "switchToMonthViewLabel": "Choisir le jour",
+        "switchToMultiYearViewLabel": "Choisir le mois et l’année"
+      }
     }
   },
   "PUBLIC": {

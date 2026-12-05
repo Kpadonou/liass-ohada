@@ -1,0 +1,269 @@
+<div class="space-y-4">
+  <liass-page-header
+    [eyebrow]="'SALES.INVOICES.DETAIL.EYEBROW' | transloco"
+    [title]="(saved() ? 'SALES.COMPOSER.EDIT_TITLE' : 'SALES.COMPOSER.TITLE') | transloco"
+    [subtitle]="'SALES.COMPOSER.SUBTITLE' | transloco"
+  />
+  <liass-card>
+    @if (!allowed()) {
+      <p role="alert">{{ 'SALES.INVOICES.ACCESS.UNAVAILABLE_DESCRIPTION' | transloco }}</p>
+    } @else if (invoiceId && invoiceQuery.isPending()) {
+      <p role="status">{{ 'SALES.INVOICES.DETAIL.LOADING' | transloco }}</p>
+      <liass-skeleton variant="block" />
+    } @else if (invoiceId && invoiceQuery.isError()) {
+      <p role="alert">{{ 'SALES.COMPOSER.LOAD_FAILED' | transloco }}</p>
+      <liass-button variant="outline" (pressed)="reload()">{{
+        'COMMON.ACTIONS.RETRY' | transloco
+      }}</liass-button>
+    } @else {
+      <form [formGroup]="form" class="space-y-5" (ngSubmit)="save()">
+        <div class="grid items-start gap-3 md:grid-cols-3">
+          <div class="min-w-0 space-y-2">
+            <liass-searchable-select
+              formControlName="customerId"
+              labelKey="SALES.COMPOSER.CUSTOMER"
+              [options]="customerOptions()"
+              [loading]="
+                customersQuery.isPending() ||
+                (customerDetail.isPending() && !!form.controls.customerId.value)
+              "
+            />
+            @if (form.controls.customerId.touched && form.controls.customerId.invalid) {
+              <p class="text-sm text-danger-600">{{ 'COMMON.VALIDATION.REQUIRED' | transloco }}</p>
+            }
+            <liass-button
+              variant="ghost"
+              icon="person_add"
+              [disabled]="busy() || locked()"
+              (pressed)="createCustomer()"
+              >{{ 'SALES.COMPOSER.CREATE_CUSTOMER' | transloco }}</liass-button
+            >
+            @if (customersQuery.isError()) {
+              <p role="alert">{{ 'SALES.COMPOSER.REFERENCES_FAILED' | transloco }}</p>
+              <liass-button variant="ghost" (pressed)="customersQuery.refetch()">{{
+                'COMMON.ACTIONS.RETRY' | transloco
+              }}</liass-button>
+            }
+            @if (customersQuery.data()?.nextCursor || customerCursor()) {
+              <p class="text-xs text-app-text-secondary">
+                {{ 'SALES.COMPOSER.PAGE_SCOPE' | transloco }}
+              </p>
+              <liass-button variant="ghost" (pressed)="nextCustomers()">{{
+                (customersQuery.data()?.nextCursor
+                  ? 'COMMON.ACTIONS.NEXT'
+                  : 'SALES.COMPOSER.FIRST_PAGE'
+                ) | transloco
+              }}</liass-button>
+            }
+          </div>
+          <mat-form-field
+            ><mat-label>{{ 'SALES.COMPOSER.DATE' | transloco }}</mat-label
+            ><input
+              matInput
+              formControlName="issueDate"
+              [matDatepicker]="picker"
+            /><mat-datepicker-toggle matIconSuffix [for]="picker" /><mat-datepicker
+              #picker
+            /><mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error></mat-form-field
+          >
+          <mat-form-field subscriptSizing="dynamic"
+            ><mat-label>{{ 'SALES.INVOICES.FIELDS.CURRENCY' | transloco }}</mat-label
+            ><input matInput formControlName="currency" maxlength="3" /><mat-hint>{{
+              'SALES.COMPOSER.CURRENCY_HINT' | transloco
+            }}</mat-hint
+            ><mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error></mat-form-field
+          >
+        </div>
+        <section
+          formArrayName="lines"
+          class="space-y-4"
+          [attr.aria-label]="'SALES.COMPOSER.LINES' | transloco"
+        >
+          <h2 class="text-base font-semibold text-app-text">
+            {{ 'SALES.COMPOSER.LINES' | transloco }}
+          </h2>
+          @if (itemsQuery.isPending()) {
+            <p role="status">{{ 'SALES.COMPOSER.LOADING_ITEMS' | transloco }}</p>
+          }
+          @if (itemsQuery.isError()) {
+            <p role="alert">{{ 'SALES.COMPOSER.REFERENCES_FAILED' | transloco }}</p>
+            <liass-button variant="ghost" (pressed)="itemsQuery.refetch()">{{
+              'COMMON.ACTIONS.RETRY' | transloco
+            }}</liass-button>
+          }
+          @for (line of form.controls.lines.controls; track line; let index = $index) {
+            <div [formGroupName]="index" class="border-b border-app-border pb-4 space-y-3">
+              <div class="grid items-start gap-3 md:grid-cols-2">
+                @if (!line.controls.id.value) {
+                  <liass-searchable-select
+                    formControlName="catalogItemId"
+                    labelKey="SALES.COMPOSER.ITEM"
+                    [options]="itemOptions()"
+                    [loading]="itemsQuery.isPending()"
+                  />
+                }
+                <mat-form-field
+                  ><mat-label>{{ 'SALES.ITEMS.FORM.DESCRIPTION' | transloco }}</mat-label
+                  ><textarea matInput formControlName="description" rows="2"></textarea
+                  ><mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error></mat-form-field
+                >
+              </div>
+              <div class="grid grid-cols-2 items-start gap-3 lg:grid-cols-5">
+                <mat-form-field
+                  ><mat-label>{{ 'SALES.ITEMS.FORM.UNIT' | transloco }}</mat-label
+                  ><input matInput formControlName="unit" /><mat-error>{{
+                    'SALES.COMPOSER.INVALID' | transloco
+                  }}</mat-error></mat-form-field
+                >
+                <mat-form-field
+                  ><mat-label>{{ 'SALES.COMPOSER.QUANTITY' | transloco }}</mat-label
+                  ><input matInput inputmode="decimal" formControlName="quantity" /><mat-error>{{
+                    'SALES.COMPOSER.INVALID' | transloco
+                  }}</mat-error></mat-form-field
+                >
+                <mat-form-field subscriptSizing="dynamic"
+                  ><mat-label>{{ 'SALES.COMPOSER.PRICE' | transloco }}</mat-label
+                  ><input matInput inputmode="decimal" formControlName="unitPrice" />
+                  @if (!line.controls.unitPrice.value) {
+                    <mat-hint>{{ 'SALES.COMPOSER.PRICE_HINT' | transloco }}</mat-hint>
+                  }
+                  <mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error></mat-form-field
+                >
+                @if (isBenin && !line.controls.catalogItemId.value) {
+                  <mat-form-field
+                    ><mat-label>{{ 'SALES.ITEMS.FISCAL.LABEL' | transloco }}</mat-label
+                    ><mat-select formControlName="group"
+                      ><mat-option value="">{{
+                        'SALES.COMPOSER.COMMERCIAL_ONLY' | transloco
+                      }}</mat-option
+                      ><mat-option value="A">A</mat-option
+                      ><mat-option value="B">B</mat-option></mat-select
+                    ></mat-form-field
+                  >
+                } @else if (isBenin) {
+                  <div class="text-sm">
+                    <span class="text-app-text-secondary">{{
+                      'SALES.ITEMS.FISCAL.LABEL' | transloco
+                    }}</span>
+                    <p class="mt-2 font-medium">
+                      {{
+                        line.controls.group.value || ('SALES.COMPOSER.COMMERCIAL_ONLY' | transloco)
+                      }}
+                    </p>
+                  </div>
+                }
+                @if (isBenin) {
+                  <div class="text-sm">
+                    <span class="text-app-text-secondary">{{
+                      'SALES.COMPOSER.RATE' | transloco
+                    }}</span>
+                    <p class="mt-2 font-medium">{{ line.controls.taxRate.value || '—' }}</p>
+                  </div>
+                } @else {
+                  <mat-form-field
+                    ><mat-label>{{ 'SALES.COMPOSER.RATE' | transloco }}</mat-label
+                    ><input matInput inputmode="decimal" formControlName="taxRate" /><mat-error>{{
+                      'SALES.COMPOSER.INVALID' | transloco
+                    }}</mat-error></mat-form-field
+                  >
+                }
+              </div>
+              @if (rateMissing(index)) {
+                <div class="text-sm text-warning-700 dark:text-warning-300" role="alert">
+                  <p>{{ 'SALES.INVOICES.FISCAL_RATE.MISSING' | transloco }}</p>
+                  <a class="underline" routerLink="/settings/fiscality">{{
+                    'SALES.COMPOSER.CONFIGURE' | transloco
+                  }}</a
+                  ><liass-button variant="ghost" (pressed)="rulesQuery.refetch()">{{
+                    'COMMON.ACTIONS.RETRY' | transloco
+                  }}</liass-button>
+                </div>
+              }
+              @if (isBenin && !line.controls.group.value) {
+                <p class="text-xs text-app-text-secondary">
+                  {{ 'SALES.COMPOSER.COMMERCIAL_HINT' | transloco }}
+                </p>
+              }
+              <div class="flex justify-end">
+                <liass-button
+                  variant="ghost"
+                  tone="danger"
+                  icon="delete_outline"
+                  [disabled]="busy() || locked() || form.controls.lines.length === 1"
+                  (pressed)="removeLine(index)"
+                  >{{ 'SALES.COMPOSER.REMOVE' | transloco }}</liass-button
+                >
+              </div>
+            </div>
+          }
+          @if (itemsQuery.data()?.nextCursor || itemCursor()) {
+            <p class="text-xs text-app-text-secondary">
+              {{ 'SALES.COMPOSER.PAGE_SCOPE' | transloco }}
+            </p>
+            <liass-button variant="ghost" (pressed)="nextItems()">{{
+              (itemsQuery.data()?.nextCursor ? 'COMMON.ACTIONS.NEXT' : 'SALES.COMPOSER.FIRST_PAGE')
+                | transloco
+            }}</liass-button>
+          }
+          <liass-button
+            variant="outline"
+            icon="add"
+            [disabled]="busy() || locked() || form.controls.lines.length >= 100"
+            (pressed)="addLine()"
+            >{{ 'SALES.INVOICES.ACTIONS.ADD_LINE' | transloco }}</liass-button
+          >
+        </section>
+        <div class="flex justify-end" aria-live="polite">
+          @if (preview(); as totals) {
+            <dl class="w-full space-y-2 text-sm sm:max-w-sm">
+              <div class="flex justify-between gap-4">
+                <dt>{{ 'SALES.COMPOSER.SUBTOTAL' | transloco }}</dt>
+                <dd class="tabular-nums">{{ money(totals.subtotal) }}</dd>
+              </div>
+              <div class="flex justify-between gap-4">
+                <dt>{{ 'SALES.COMPOSER.TAX_TOTAL' | transloco }}</dt>
+                <dd class="tabular-nums">{{ money(totals.taxTotal) }}</dd>
+              </div>
+              <div
+                class="flex justify-between gap-4 border-t border-app-border pt-2 text-base font-semibold"
+              >
+                <dt>{{ 'SALES.COMPOSER.TOTAL' | transloco }}</dt>
+                <dd class="tabular-nums">{{ money(totals.total) }}</dd>
+              </div>
+              <p class="text-xs text-app-text-secondary">
+                {{ 'SALES.COMPOSER.PREVIEW' | transloco }}
+              </p>
+            </dl>
+          } @else {
+            <p class="text-sm text-app-text-secondary">
+              {{ 'SALES.COMPOSER.INCOMPLETE' | transloco }}
+            </p>
+          }
+        </div>
+        @if (error()) {
+          <p role="alert" class="text-sm text-danger-600">{{ error() }}</p>
+        }
+        <div class="flex flex-wrap justify-end gap-2 border-t border-app-border pt-4">
+          <liass-button variant="ghost" [disabled]="busy()" (pressed)="back()">{{
+            'SALES.INVOICES.ACTIONS.BACK_TO_LIST' | transloco
+          }}</liass-button>
+          @if (locked()) {
+            <liass-button variant="outline" [disabled]="busy()" (pressed)="reload()">{{
+              'SALES.COMPOSER.RELOAD' | transloco
+            }}</liass-button>
+          }
+          <liass-button variant="outline" [loading]="busy()" (pressed)="save()">{{
+            'COMMON.ACTIONS.SAVE' | transloco
+          }}</liass-button>
+          <liass-button
+            variant="solid"
+            icon="publish"
+            [disabled]="busy() || locked() || !preview()"
+            (pressed)="save(true)"
+            >{{ 'SALES.INVOICES.ACTIONS.ISSUE' | transloco }}</liass-button
+          >
+        </div>
+      </form>
+    }
+  </liass-card>
+</div>
