@@ -7,6 +7,8 @@ export function salesInvoiceErrorCode(error: unknown): string | null {
   const message = body['message'];
   if (isRecord(message) && typeof message['code'] === 'string') return message['code'];
   if (typeof body['code'] === 'string') return body['code'];
+  const detail = body['error'];
+  if (isRecord(detail) && typeof detail['code'] === 'string') return detail['code'];
   return null;
 }
 

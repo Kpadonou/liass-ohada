@@ -4,12 +4,15 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import type { SalesDraftInvoice, SalesInvoice } from '@liass-ohada/shared/sales';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 import { vi } from 'vitest';
+import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
+import { FiscalityApi } from '../../../identity/data-access/fiscality.api';
 
 import { SalesInvoicesApi } from '../../data-access/sales-invoices.api';
 import { SalesInvoiceIssueDialogComponent } from './sales-invoice-issue-dialog.component';
 
 describe('SalesInvoiceIssueDialogComponent', () => {
   const issue = vi.fn();
+  const rules = vi.fn(async () => ({version:0,status:'UNCONFIGURED',rules:[] as Array<{group:string;ratePercent:string}>,canManage:false}));
   const get = vi.fn(async (): Promise<SalesInvoice> => draft());
   const close = vi.fn();
   const requestId = '00000000-0000-4000-8000-000000000001';
@@ -17,6 +20,7 @@ describe('SalesInvoiceIssueDialogComponent', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     get.mockResolvedValue(draft());
+    rules.mockReset().mockResolvedValue({version:0,status:'UNCONFIGURED',rules:[],canManage:false});
     vi.spyOn(crypto, 'randomUUID').mockReturnValue(requestId);
     await TestBed.configureTestingModule({
       imports: [
@@ -28,6 +32,8 @@ describe('SalesInvoiceIssueDialogComponent', () => {
         })
       ],
       providers: [
+        provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
+        { provide: FiscalityApi, useValue: { context: () => ({org:'org',user:'issuer',revision:1}), current: () => true, rules } },
         { provide: MAT_DIALOG_DATA, useValue: draft() },
         { provide: MatDialogRef, useValue: { close } },
         { provide: SalesInvoicesApi, useValue: { issueInvoice: issue, get } }
@@ -46,6 +52,28 @@ describe('SalesInvoiceIssueDialogComponent', () => {
     expect(fixture.nativeElement.querySelector('input[type="date"]')).not.toBeNull();
     expect(text).not.toMatch(/000000\d{2}/);
     expect(text).not.toMatch(/certif|fiscal|DGI|e-MECeF/i);
+  });
+  it('explains the exact missing organization-rule 409 and links Fiscal Settings', async () => {
+    issue.mockRejectedValue(new HttpErrorResponse({ status: 409, error: { error: { code: 'SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE' } } }));
+    const fixture = TestBed.createComponent(SalesInvoiceIssueDialogComponent);
+    fixture.detectChanges();
+    issueButton(fixture.nativeElement).click();
+    await settle(fixture);
+    expect(fixture.nativeElement.textContent).toContain('Owner must approve rules');
+    expect(fixture.nativeElement.querySelector('a[href="/settings/fiscality"]')).not.toBeNull();
+  });
+  it('shows rule readiness before issuing a classified draft', async () => {
+    TestBed.overrideProvider(MAT_DIALOG_DATA, {useValue:{...draft(),currency:'XOF',lines:[{...line(),taxRate:'18',fiscalClassification:{group:'B',status:'DECLARED'}}]}});
+    const fixture=TestBed.createComponent(SalesInvoiceIssueDialogComponent);
+    fixture.detectChanges();
+    await vi.waitFor(()=>expect(fixture.componentInstance['rulesQuery'].isSuccess()).toBe(true));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Owner must approve rules');
+    rules.mockResolvedValue({version:1,status:'APPROVED',canManage:false,rules:[{group:'B',ratePercent:'18'}]});
+    await fixture.componentInstance['rulesQuery'].refetch();
+    await vi.waitFor(() => expect(fixture.componentInstance['rulesReady']()).toBe(true));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Approved rules match');
   });
 
   it('submits the current version and server-owned-safe payload, then returns issued data', async () => {
@@ -190,7 +218,8 @@ const translations = {
       IRREVERSIBLE_TITLE: 'Irreversible', IRREVERSIBLE_DESCRIPTION: 'Commercial information can no longer be changed.',
       DATE_HINT: 'Past or future', BACK_TO_EDIT: 'Return to editing', RETRY: 'Try again',
       RETRY_SAME_ATTEMPT: 'Try again to complete this same issuance request.',
-      ERRORS: { INVALID_DATE: 'Invalid date', AMBIGUOUS: 'Unknown result', FAILED: 'Failed' }
+      RULES_CHECKING: 'Checking rules', RULES_READY: 'Approved rules match',
+      ERRORS: { INVALID_DATE: 'Invalid date', AMBIGUOUS: 'Unknown result', FAILED: 'Failed', RULES_REQUIRED: 'Owner must approve rules' }
     }
   } }
 };

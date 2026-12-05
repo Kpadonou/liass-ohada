@@ -4005,8 +4005,11 @@
           "IDEMPOTENCY_REUSED": "Cette demande d’émission ne peut pas être poursuivie. La facture a été actualisée ; vérifiez-la avant de recommencer.",
           "NO_LINES": "Ajoutez au moins une ligne avant d’émettre la facture.",
           "TIMEZONE_SETUP": "Le fuseau horaire de facturation doit être confirmé dans Paramètres → Organisation par le propriétaire.",
-          "TIMEZONE_SETTINGS": "Ouvrir les paramètres de l’organisation"
-        }
+          "TIMEZONE_SETTINGS": "Ouvrir les paramètres de l’organisation",
+          "RULES_REQUIRED": "Les lignes classifiées A/B exigent des règles fiscales applicables approuvées par le propriétaire. Ouvrez les paramètres fiscaux pour les configurer."
+        },
+        "RULES_CHECKING": "Vérification des règles fiscales approuvées…",
+        "RULES_READY": "Les règles approuvées correspondent aux lignes classifiées."
       },
       "LINES": {
         "DESCRIPTION": "Les montants affichés sont les valeurs commerciales de référence de la facture.",
@@ -4197,7 +4200,9 @@
         "LOADING": "Chargement des règles fiscales approuvées.",
         "MISSING": "Aucune règle approuvée active pour ce groupe. Demandez au propriétaire de l’approuver dans les paramètres fiscaux.",
         "UNAVAILABLE": "Impossible de charger les règles approuvées. Vérifiez votre accès et réessayez d’enregistrer.",
-        "CHANGED": "Le taux approuvé a changé. Vérifiez le taux actualisé puis enregistrez à nouveau."
+        "CHANGED": "Le taux approuvé a changé. Vérifiez le taux actualisé puis enregistrez à nouveau.",
+        "CONFIGURATION_REQUIRED": "Taux indisponible tant que la règle fiscale de ce groupe n’est pas approuvée.",
+        "OPEN_SETTINGS": "Ouvrir les paramètres fiscaux"
       }
     },
     "CREDIT_NOTES": {

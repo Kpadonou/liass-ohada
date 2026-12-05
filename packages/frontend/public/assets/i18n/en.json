@@ -4005,8 +4005,11 @@
           "IDEMPOTENCY_REUSED": "This issuance request cannot continue. The invoice was refreshed; review it before starting again.",
           "NO_LINES": "Add at least one line before issuing the invoice.",
           "TIMEZONE_SETUP": "The organization owner must confirm the invoice time zone in Settings → Organization.",
-          "TIMEZONE_SETTINGS": "Open organization settings"
-        }
+          "TIMEZONE_SETTINGS": "Open organization settings",
+          "RULES_REQUIRED": "Classified A/B lines require applicable fiscal rules approved by the owner. Open Fiscal Settings to configure them."
+        },
+        "RULES_CHECKING": "Checking approved fiscal rules…",
+        "RULES_READY": "Approved rules match the classified lines."
       },
       "LINES": {
         "DESCRIPTION": "Amounts shown are the invoice’s authoritative commercial values.",
@@ -4197,7 +4200,9 @@
         "LOADING": "Loading approved fiscal rules.",
         "MISSING": "No active approved rule matches this group. Ask the organization owner to approve it in Fiscal Settings.",
         "UNAVAILABLE": "Approved fiscal rules could not be loaded. Check your access and retry saving.",
-        "CHANGED": "The approved rate changed. Review the updated rate and save again."
+        "CHANGED": "The approved rate changed. Review the updated rate and save again.",
+        "CONFIGURATION_REQUIRED": "Rate unavailable until the fiscal rule for this group is approved.",
+        "OPEN_SETTINGS": "Open Fiscal Settings"
       }
     },
     "CREDIT_NOTES": {

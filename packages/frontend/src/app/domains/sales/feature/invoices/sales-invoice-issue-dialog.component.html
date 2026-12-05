@@ -75,6 +75,9 @@
         <p class="font-semibold">{{ 'SALES.INVOICES.ISSUE.FISCAL_REVIEW_TITLE' | transloco }}</p>
         <p class="mt-1 text-app-text-secondary">{{ 'SALES.INVOICES.ISSUE.FISCAL_REVIEW_DESCRIPTION' | transloco }}</p>
         <p class="mt-2">{{ 'SALES.INVOICES.ISSUE.FISCAL_DECLARED_COUNT' | transloco: { count: declaredFiscalLines.length } }}</p>
+        @if (rulesQuery.isPending()) { <p role="status">{{ 'SALES.INVOICES.ISSUE.RULES_CHECKING' | transloco }}</p> }
+        @else if (rulesReady()) { <p role="status">{{ 'SALES.INVOICES.ISSUE.RULES_READY' | transloco }}</p> }
+        @else { <p role="alert">{{ 'SALES.INVOICES.ISSUE.ERRORS.RULES_REQUIRED' | transloco }}</p><a class="underline" href="/settings/fiscality">{{ 'SALES.INVOICES.FISCAL_RATE.OPEN_SETTINGS' | transloco }}</a> }
       </div>
     }
 
@@ -105,6 +108,7 @@
         role="alert"
       >
         <p>{{ errorMessage() }}</p>
+        @if (errorMessage() === ('SALES.INVOICES.ISSUE.ERRORS.RULES_REQUIRED' | transloco)) { <a class="mt-2 inline-block underline" href="/settings/fiscality">{{ 'SALES.INVOICES.FISCAL_RATE.OPEN_SETTINGS' | transloco }}</a> }
         @if (errorMessage() === ('SALES.INVOICES.ISSUE.ERRORS.TIMEZONE_SETUP' | transloco)) { <a class="mt-2 inline-block underline" href="/settings/organization">{{ 'SALES.INVOICES.ISSUE.ERRORS.TIMEZONE_SETTINGS' | transloco }}</a> }
         @if (ambiguous()) {
           <p class="mt-2 font-medium">{{ 'SALES.INVOICES.ISSUE.RETRY_SAME_ATTEMPT' | transloco }}</p>

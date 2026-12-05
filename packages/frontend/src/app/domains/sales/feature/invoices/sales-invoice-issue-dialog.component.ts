@@ -9,6 +9,9 @@ import {
   type SalesIssuedInvoice
 } from '@liass-ohada/shared/sales';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
+import { injectQuery } from '@tanstack/angular-query-experimental';
+import { FiscalityApi, fiscalityKey } from '../../../identity/data-access/fiscality.api';
+import { salesApprovedRate } from '../../utils/sales-approved-rate';
 
 import { safeMessageFromError } from '../../../../core/notifications/notification-message';
 import { LiassButtonComponent } from '../../../../shared/ui/button/button.component';
@@ -50,6 +53,7 @@ export class SalesInvoiceIssueDialogComponent {
     MatDialogRef<SalesInvoiceIssueDialogComponent, SalesInvoiceIssueDialogResult | null>
   >(MatDialogRef);
   private readonly transloco = inject(TranslocoService);
+  private readonly fiscality = inject(FiscalityApi);
 
   protected readonly issueDate = signal(localCalendarDate());
   protected readonly submitting = signal(false);
@@ -61,6 +65,21 @@ export class SalesInvoiceIssueDialogComponent {
     SalesInvoiceIssueDateSchema.safeParse(this.issueDate()).success
   );
   protected readonly declaredFiscalLines = this.invoice.lines.filter((line) => line.fiscalClassification?.status === 'DECLARED');
+  private readonly rulesContext = this.fiscality.context();
+  protected readonly rulesQuery = injectQuery(() => ({
+    queryKey: [...fiscalityKey(this.rulesContext, 'TEST'), 'rules'],
+    queryFn: () => this.fiscality.rules(this.rulesContext),
+    enabled: this.declaredFiscalLines.length > 0 && this.fiscality.current(this.rulesContext),
+    staleTime: 0,
+    retry: false
+  }));
+  protected rulesReady(): boolean {
+    const view = this.rulesQuery.data();
+    return !!view && this.declaredFiscalLines.every(line => {
+      const rate = salesApprovedRate(view, line.fiscalClassification?.group ?? '');
+      return rate !== undefined && rate === line.taxRate;
+    });
+  }
   private readonly clientRequestId = createInvoiceIssueRequestId();
 
   protected money(value: string): string {
@@ -110,6 +129,7 @@ export class SalesInvoiceIssueDialogComponent {
         this.ambiguous.set(isAmbiguousSalesInvoiceIssueFailure(error));
         this.errorMessage.set(
           (code === 'SALES_TIMEZONE_SETUP_REQUIRED' ? this.transloco.translate('SALES.INVOICES.ISSUE.ERRORS.TIMEZONE_SETUP') : null) ??
+          (code === 'SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE' ? this.transloco.translate('SALES.INVOICES.ISSUE.ERRORS.RULES_REQUIRED') : null) ??
           safeMessageFromError(error) ??
           (code?.startsWith('SALES_TREATMENT_')
             ? this.transloco.translate('SALES.INVOICES.ISSUE.ERRORS.FISCAL_REVIEW')

@@ -70,9 +70,10 @@
       <input matInput type="text" inputmode="decimal" formControlName="taxRate" autocomplete="off" [readonly]="isBenin && !!form.controls.fiscalGroup.value" />
       <span matTextSuffix>%</span>
       @if (isBenin && form.controls.fiscalGroup.value && !ruleError()) { <mat-hint>{{ 'SALES.INVOICES.FISCAL_RATE.APPROVED' | transloco }}</mat-hint> }
-      @if (form.controls.taxRate.invalid && form.controls.taxRate.touched) { <mat-error>{{ 'SALES.INVOICES.VALIDATION.TAX_RATE' | transloco }}</mat-error> }
+      @if (ruleError()) { <mat-hint>{{ 'SALES.INVOICES.FISCAL_RATE.CONFIGURATION_REQUIRED' | transloco }}</mat-hint> }
+      @if (form.controls.taxRate.invalid && form.controls.taxRate.touched && !ruleError()) { <mat-error>{{ 'SALES.INVOICES.VALIDATION.TAX_RATE' | transloco }}</mat-error> }
     </mat-form-field>
-    @if (ruleError()) { <p class="sm:col-span-2 text-sm text-app-text-secondary" role="alert">{{ ruleError() }}</p><liass-button [disabled]="rulesQuery.isFetching()" (pressed)="retryRules()">{{ 'COMMON.ACTIONS.RETRY' | transloco }}</liass-button> }
+    @if (ruleError()) { <div class="sm:col-span-2 text-sm text-app-text-secondary" role="alert"><p>{{ ruleError() }}</p><a class="underline" href="/settings/fiscality">{{ 'SALES.INVOICES.FISCAL_RATE.OPEN_SETTINGS' | transloco }}</a><liass-button [disabled]="rulesQuery.isFetching()" (pressed)="retryRules()">{{ 'COMMON.ACTIONS.RETRY' | transloco }}</liass-button></div> }
     @if (errorMessage()) { <p class="sm:col-span-2 rounded-app-control border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{{ errorMessage() }}</p> }
   </form>
 </mat-dialog-content>
