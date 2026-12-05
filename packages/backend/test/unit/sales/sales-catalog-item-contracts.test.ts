@@ -9,6 +9,16 @@ import {
 const timestamp = "2026-08-28T10:00:00.000Z";
 
 describe("SALES Catalog Item shared contracts", () => {
+  test("reference price is optional, explicitly tax-exclusive and currency-bound", () => {
+    const base = { name: "Article", itemType: "PRODUCT" };
+    expect(CreateSalesCatalogItemRequestSchema.safeParse(base).success).toBe(true);
+    const referenceSellingPrice = { amount: "250.125", currency: "XOF", taxBasis: "EXCLUSIVE" };
+    expect(CreateSalesCatalogItemRequestSchema.parse({ ...base, referenceSellingPrice }).referenceSellingPrice).toEqual(referenceSellingPrice);
+    for (const invalid of [{ ...referenceSellingPrice, currency: undefined }, { ...referenceSellingPrice, taxBasis: "INCLUSIVE" }, { ...referenceSellingPrice, amount: 250 }, { ...referenceSellingPrice, amount: "-1" }]) {
+      expect(CreateSalesCatalogItemRequestSchema.safeParse({ ...base, referenceSellingPrice: invalid }).success).toBe(false);
+    }
+    expect(UpdateSalesCatalogItemRequestSchema.parse({ expectedVersion: 1, referenceSellingPrice: null }).referenceSellingPrice).toBeNull();
+  });
   test.each(["A", "B"])("accepts declared group %s without approval", group => {
     const fiscalClassification = { group, status: "DECLARED" };
     expect(CreateSalesCatalogItemRequestSchema.parse({ itemType: "PRODUCT", name: "Article", fiscalClassification }).fiscalClassification).toEqual(fiscalClassification);

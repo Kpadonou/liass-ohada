@@ -115,6 +115,13 @@ describe("SalesInvoiceRepository", () => {
     expect(result?.lines[0]).not.toHaveProperty("subtotalMinor");
   });
 
+  test("round-trips complete-save identity and proposed date on the same invoice item", async () => {
+    const draftSave = { resultingVersion: invoice.version, requestId: "97471a75-55ae-45c9-83df-725f76082f6c", requestHash: "a".repeat(64) };
+    const item = SalesInvoiceRepository.buildItem("org-123", { ...invoice, draftSave, draftIssueDate: "2026-12-05" });
+    dynamoMock.on(GetItemCommand).resolves({ Item: marshall(item) });
+    expect(await SalesInvoiceRepository.get("org-123", "SINV-1")).toMatchObject({ draftSave, draftIssueDate: "2026-12-05" });
+  });
+
   test("hides wrong-organization persistence data", async () => {
     const item = SalesInvoiceRepository.buildItem("org-123", invoice);
     dynamoMock.on(GetItemCommand).resolves({

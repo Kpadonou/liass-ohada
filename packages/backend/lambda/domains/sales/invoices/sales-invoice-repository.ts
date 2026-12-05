@@ -21,6 +21,8 @@ import {
 } from "@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import {
+  SalesDraftSaveSchema,
+  SalesInvoiceIssueDateSchema,
   SalesInvoice,
   SalesInvoiceCustomerSnapshotSchema,
   SalesInvoiceLineSchema,
@@ -52,6 +54,8 @@ const SalesInvoiceLinePersistenceSchema = SalesInvoiceLineSchema.omit({
 
 const SalesInvoiceItemBaseSchema = z
   .object({
+    draftSave: SalesDraftSaveSchema.optional(),
+    draftIssueDate: SalesInvoiceIssueDateSchema.optional(),
     ...salesAuthorityFields,
     ...salesTreatmentFields,
     PK: z.string().min(1),
@@ -203,6 +207,8 @@ const toLine = (
 const toInvoice = (item: SalesInvoiceItem): SalesInvoice =>
   SalesInvoiceSchema.parse({
     ...authorityMetadata(item),
+    draftSave: item.draftSave,
+    draftIssueDate: item.draftIssueDate,
     id: item.id,
     status: item.status,
     currency: item.currency,
@@ -316,6 +322,8 @@ export class SalesInvoiceRepository {
       entityType: "SALES_INVOICE",
       orgId,
       ...authorityMetadata(invoice),
+      ...(invoice.draftSave ? { draftSave: invoice.draftSave } : {}),
+      ...(invoice.draftIssueDate ? { draftIssueDate: invoice.draftIssueDate } : {}),
       id: invoice.id,
       status: invoice.status,
       currency: invoice.currency,

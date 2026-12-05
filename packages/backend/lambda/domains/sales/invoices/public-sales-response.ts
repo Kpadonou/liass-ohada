@@ -7,6 +7,7 @@ export function publicSalesResponse<T>(value: T): T {
         .filter(
           ([k]) =>
             ![
+              "draftSave",
               "lineTreatmentSnapshot",
               "fiscalOperatorSnapshot",
               "lineTreatmentDigest",

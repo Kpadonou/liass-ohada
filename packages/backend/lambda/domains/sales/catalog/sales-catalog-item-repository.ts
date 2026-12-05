@@ -48,6 +48,7 @@ const toCatalogItem = (
     description: item.description,
     unit: item.unit,
     fiscalClassification: item.fiscalClassification,
+    referenceSellingPrice: item.referenceSellingPrice,
     isActive: item.isActive,
     version: item.version,
     createdAt: item.createdAt,

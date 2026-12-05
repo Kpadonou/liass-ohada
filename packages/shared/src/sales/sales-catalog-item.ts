@@ -16,7 +16,14 @@ export const SalesCatalogFiscalClassificationSchema = z.object({
   status: z.literal("DECLARED"),
 }).strict();
 
+export const SalesReferenceSellingPriceSchema = z.object({
+  amount: z.string().regex(/^(0|[1-9]\d{0,17})(\.\d{1,6})?$/),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  taxBasis: z.literal("EXCLUSIVE"),
+}).strict();
+
 const mutableSalesCatalogItemFields = {
+  referenceSellingPrice: SalesReferenceSellingPriceSchema.nullable().optional(),
   itemType: SalesCatalogItemTypeSchema,
   name: z.string().trim().min(1).max(160),
   description: optionalTrimmedString(2000),
@@ -41,6 +48,7 @@ export const CreateSalesCatalogItemRequestSchema = z
 
 export const UpdateSalesCatalogItemRequestSchema = z
   .object({
+    referenceSellingPrice: mutableSalesCatalogItemFields.referenceSellingPrice,
     expectedVersion: z.number().int().positive(),
     itemType: mutableSalesCatalogItemFields.itemType.optional(),
     name: mutableSalesCatalogItemFields.name.optional(),

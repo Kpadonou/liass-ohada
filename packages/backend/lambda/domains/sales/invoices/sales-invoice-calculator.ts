@@ -1,3 +1,4 @@
+import { salesLineAmounts } from "@liass-ohada/shared/sales";
 import { SalesCalculationBinding } from "@liass-ohada/shared/sales";
 import {
   SalesInvoiceLine,
@@ -26,20 +27,6 @@ const normalizeDecimal = (value: string): string => {
   const [whole, fraction = ""] = value.split(".");
   const normalizedFraction = fraction.replace(/0+$/, "");
   return normalizedFraction ? `${whole}.${normalizedFraction}` : whole;
-};
-
-const roundHalfUp = (
-  coefficient: bigint,
-  sourceScale: number,
-  targetScale: number,
-): bigint => {
-  if (sourceScale <= targetScale) {
-    return coefficient * powerOfTen(targetScale - sourceScale);
-  }
-  const divisor = powerOfTen(sourceScale - targetScale);
-  const quotient = coefficient / divisor;
-  const remainder = coefficient % divisor;
-  return quotient + (remainder * 2n >= divisor ? 1n : 0n);
 };
 
 const formatMinorUnits = (minor: bigint, scale: number): string => {
@@ -89,28 +76,13 @@ export class SalesInvoiceCalculator {
     const taxRate = normalizeDecimal(
       SalesInvoiceTaxRateSchema.parse(input.taxRate),
     );
-    const quantityDecimal = parseDecimal(quantity);
-    const unitPriceDecimal = parseDecimal(unitPrice);
-    const subtotalMinor = roundHalfUp(
-      quantityDecimal.coefficient * unitPriceDecimal.coefficient,
-      quantityDecimal.scale + unitPriceDecimal.scale,
-      minorUnits,
-    );
-    const taxDecimal = parseDecimal(taxRate);
-    const taxMinor = roundHalfUp(
-      subtotalMinor * taxDecimal.coefficient,
-      taxDecimal.scale + 2,
-      0,
-    );
 
     return {
       ...input,
       quantity,
       unitPrice,
       taxRate,
-      subtotal: formatMinorUnits(subtotalMinor, minorUnits),
-      taxAmount: formatMinorUnits(taxMinor, minorUnits),
-      total: formatMinorUnits(subtotalMinor + taxMinor, minorUnits),
+      ...salesLineAmounts(quantity, unitPrice, taxRate, minorUnits),
     };
   }
 

@@ -115,7 +115,10 @@ export const SalesInvoiceLineSchema = z
   .strict();
 
 export const SalesFiscalStatusSchema = z.object({ status: z.enum(["PENDING", "PREPARED", "BLOCKED", "CONFIRMED"]), diagnostics: z.array(z.enum(["PAYMENT_REQUIRED", "BUYER_REQUIRED", "OPERATOR_REQUIRED", "SETTINGS_REQUIRED", "RETRY_REQUIRED", "PROVIDER_DISABLED", "EVIDENCE_INVALID"])), environment: z.literal("TEST") }).strict();
+export const SalesDraftSaveSchema = z.object({ requestId: z.string().uuid(), resultingVersion: z.number().int().positive(), requestHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 const invoiceHeaderFields = {
+  draftSave: SalesDraftSaveSchema.optional(),
+  draftIssueDate: SalesInvoiceIssueDateSchema.optional(),
   fiscalOperatorSnapshot: z.object({ id: z.string().min(1).max(200), name: z.string().trim().min(1).max(160) }).strict().optional(),
   fiscalStatus: SalesFiscalStatusSchema.optional(),
   fiscalPreparationIntent: z.object({ commandId: z.string().uuid(), requestedBy: z.string().min(1), preparation: BeninPreparationInputSchema.optional(), automatic: z.literal(true).optional(), status: z.literal("PENDING").optional() }).strict().optional(),
@@ -217,8 +220,25 @@ export const SalesInvoiceSummarySchema = z.discriminatedUnion("status", [
   SalesIssuedInvoiceSummarySchema,
 ]);
 
+export const SalesDraftLineInputSchema = z.object({
+  id: z.string().min(1).max(200).optional(),
+  catalogItemId: z.string().min(1).max(200).optional(),
+  fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
+  description: z.string().trim().min(1).max(2000),
+  unit: optionalTrimmedString(80),
+  quantity: SalesInvoiceQuantitySchema,
+  unitPrice: SalesInvoiceUnitPriceSchema,
+  taxRate: SalesInvoiceTaxRateSchema,
+}).strict();
+const draftComposerFields = {
+  clientRequestId: z.string().uuid().optional(),
+  draftIssueDate: SalesInvoiceIssueDateSchema.optional(),
+  lines: z.array(SalesDraftLineInputSchema).min(1).max(100).optional(),
+};
+
 export const CreateSalesInvoiceRequestSchema = z
   .object({
+    ...draftComposerFields,
     customerId: z.string().trim().min(1).max(200).optional(),
     currency: CurrencyCodeSchema.optional(),
   })
@@ -226,6 +246,7 @@ export const CreateSalesInvoiceRequestSchema = z
 
 export const UpdateSalesInvoiceRequestSchema = z
   .object({
+    ...draftComposerFields,
     expectedVersion: z.number().int().positive(),
     customerId: z.string().trim().min(1).max(200).nullable().optional(),
     currency: CurrencyCodeSchema.optional(),

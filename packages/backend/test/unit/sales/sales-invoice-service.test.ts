@@ -1,3 +1,5 @@
+import { OrganizationRepository } from "@/lambda/shared/repositories/organization-repository";
+import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
 import { calculationBinding } from "@/lambda/domains/sales/authority/commercial-policy";
 import { mockAuthorities } from "../issuance-authority/fixtures";
 import { SalesInvoiceService } from "@/lambda/domains/sales/invoices/sales-invoice-service";
@@ -58,6 +60,8 @@ describe("SalesInvoiceService", () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     mockAuthorities();
+    jest.spyOn(OrganizationRepository, "getOrganization").mockResolvedValue({ country: "BJ" } as NonNullable<Awaited<ReturnType<typeof OrganizationRepository.getOrganization>>>);
+    jest.spyOn(TenantAccessService, "assertUserCanAccessOrg").mockResolvedValue({ displayName: "Operator" } as Awaited<ReturnType<typeof TenantAccessService.assertUserCanAccessOrg>>);
     jest.spyOn(console, "info").mockImplementation(() => undefined);
     jest.spyOn(SalesInvoiceRepository, "create").mockResolvedValue();
     jest.spyOn(SalesInvoiceRepository, "update").mockResolvedValue();
@@ -829,3 +833,55 @@ function invoiceLine() {
     updatedAt: timestamp,
   };
 }
+
+describe('Sales complete draft composer', () => {
+  const clientRequestId = '97471a75-55ae-45c9-83df-725f76082f6c';
+  const line = { catalogItemId: 'SI-1', description: 'Conseil', quantity: '2.5', unitPrice: '10.01', taxRate: '7.5' };
+  beforeEach(() => {
+    jest.restoreAllMocks(); mockAuthorities();
+    jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    jest.spyOn(SalesCustomerService, 'get').mockResolvedValue(customer);
+    jest.spyOn(SalesCatalogItemService, 'get').mockResolvedValue({ ...item, fiscalClassification: { group: 'B', status: 'DECLARED' } });
+    jest.spyOn(SalesInvoiceRepository, 'create').mockResolvedValue();
+    jest.spyOn(SalesInvoiceRepository, 'update').mockResolvedValue();
+  });
+  test('creates all lines, catalog provenance and calculated totals in one write; exact retry returns saved result', async () => {
+    const get = jest.spyOn(SalesInvoiceRepository, 'get').mockResolvedValue(undefined);
+    const input = { clientRequestId, currency: 'EUR', customerId: 'SC-1', draftIssueDate: '2026-12-05', lines: [line] };
+    const result = await SalesInvoiceService.create('org-123', 'user-1', input);
+    expect(result).toMatchObject({ id: `SINV-${clientRequestId}`, version: 1, lineCount: 1, subtotal: '25.03', taxTotal: '1.88', total: '26.91', draftIssueDate: '2026-12-05' });
+    expect(result.lines[0]).toMatchObject({ unit: 'Heure', fiscalClassification: { group: 'B' }, fiscalClassificationSource: { catalogItemId: 'SI-1', catalogItemVersion: 1 } });
+    expect(SalesInvoiceRepository.create).toHaveBeenCalledTimes(1);
+    get.mockResolvedValue(result);
+    expect(await SalesInvoiceService.create('org-123', 'user-1', input)).toEqual(result);
+    expect(SalesInvoiceRepository.create).toHaveBeenCalledTimes(1);
+    await expect(SalesInvoiceService.create('org-123', 'user-1', { ...input, lines: [{ ...line, quantity: '3' }] })).rejects.toMatchObject({ messageCode: 'SALES_INVOICE_CREATE_CONFLICT' });
+  });
+  test('concurrent same-intent save resolves the winning conditional write', async () => {
+    let accepted: Awaited<ReturnType<typeof SalesInvoiceService.update>> | undefined;
+    jest.spyOn(SalesInvoiceRepository, 'get').mockImplementation(async () => accepted ?? draft);
+    jest.spyOn(SalesInvoiceRepository, 'update').mockImplementation(async (_org, next) => { accepted = next; throw new SalesInvoiceWriteConflictError(); });
+    const result = await SalesInvoiceService.update('org-123', 'user-1', draft.id, { expectedVersion: 1, clientRequestId, lines: [line] });
+    expect(result).toEqual(accepted);
+    expect(SalesInvoiceRepository.update).toHaveBeenCalledTimes(1);
+  });
+  test('failed catalog resolution writes nothing; no empty draft or partial accepted lines', async () => {
+    jest.spyOn(SalesInvoiceRepository, 'get').mockResolvedValue(undefined);
+    jest.spyOn(SalesCatalogItemService, 'get').mockRejectedValue(new Error('unavailable'));
+    await expect(SalesInvoiceService.create('org-123', 'user-1', { clientRequestId, currency: 'EUR', lines: [line] })).rejects.toThrow('unavailable');
+    expect(SalesInvoiceRepository.create).not.toHaveBeenCalled();
+  });
+  test('replaces draft atomically, preserves line identity and explicit unclassified intent, rejects stale versions', async () => {
+    const get = jest.spyOn(SalesInvoiceRepository, 'get').mockResolvedValue(draft);
+    const next = await SalesInvoiceService.update('org-123', 'user-1', draft.id, { expectedVersion: 1, clientRequestId, lines: [{ ...line, fiscalClassification: null }] });
+    expect(next.version).toBe(2);
+    expect(next.lines[0].fiscalClassification).toBeNull();
+    expect(SalesInvoiceRepository.update).toHaveBeenCalledTimes(1);
+    get.mockResolvedValue(next);
+    expect(await SalesInvoiceService.update('org-123', 'user-1', draft.id, { expectedVersion: 1, clientRequestId, lines: [{ ...line, fiscalClassification: null }] })).toEqual(next);
+    await expect(SalesInvoiceService.update('org-123', 'user-1', draft.id, { expectedVersion: 1, clientRequestId: '37471a75-55ae-45c9-83df-725f76082f6c', lines: [line] })).rejects.toMatchObject({ messageCode: 'SALES_INVOICE_VERSION_CONFLICT' });
+    const edited = await SalesInvoiceService.update('org-123', 'user-1', draft.id, { expectedVersion: 2, lines: [{ ...line, id: next.lines[0].id, quantity: '3' }] });
+    expect(edited.lines[0].id).toBe(next.lines[0].id);
+    expect(edited.lines[0].createdAt).toBe(next.lines[0].createdAt);
+  });
+});

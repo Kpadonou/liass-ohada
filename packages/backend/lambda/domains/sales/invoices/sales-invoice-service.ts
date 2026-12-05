@@ -13,7 +13,7 @@ import {
   SalesIssuanceAuthorityService,
   verifyIssuedAuthority,
 } from "../authority/sales-issuance-authority-service";
-import { randomUUID } from "crypto";
+import { randomUUID, createHash } from "crypto";
 import type { SalesInvoiceLine } from "@liass-ohada/shared/sales";
 import { SalesV1DurablePreparation } from "../../fiscal-compliance/core/sales-v1-durable-preparation";
 import {
@@ -108,14 +108,29 @@ export class SalesInvoiceService {
   ): Promise<SalesInvoice> {
     const tenantId = OrganizationIdSchema.parse(orgId);
     const request = CreateSalesInvoiceRequestSchema.parse(input);
+    const command = request.clientRequestId ? {
+      requestId: request.clientRequestId,
+      resultingVersion: 1,
+      requestHash: createHash("sha256").update(JSON.stringify(request)).digest("hex"),
+    } : undefined;
+    const draftId = `SINV-${request.clientRequestId ?? randomUUID()}`;
+    if (command) {
+      const previous = await SalesInvoiceRepository.get(tenantId, draftId);
+      if (previous) {
+        if (previous.draftSave?.requestId === command.requestId && previous.draftSave.requestHash === command.requestHash && previous.version === command.resultingVersion) return previous;
+        throw new AppError(409, "SALES_INVOICE_CREATE_CONFLICT");
+      }
+    }
     const currency = request.currency ?? (await this.defaultCurrency(tenantId));
     calculationBinding(currency);
     const snapshot = request.customerId
       ? await customerSnapshot(tenantId, request.customerId)
       : undefined;
     const now = new Date().toISOString();
-    const invoice = SalesInvoiceSchema.parse({
-      id: `SINV-${randomUUID()}`,
+    let invoice = SalesInvoiceSchema.parse({
+      draftSave: command,
+      draftIssueDate: request.draftIssueDate,
+      id: draftId,
       status: "DRAFT",
       calculationBinding: calculationBinding(currency),
       currency,
@@ -132,10 +147,19 @@ export class SalesInvoiceService {
       updatedAt: now,
     });
 
+    if (request.lines) {
+      const lines = await this.composeLines(tenantId, invoice, request.lines, now);
+      invoice = SalesInvoiceSchema.parse({ ...invoice, lines, lineCount: lines.length,
+        ...SalesInvoiceCalculator.calculateTotals(currency, lines, invoice.calculationBinding) });
+    }
     try {
       await SalesInvoiceRepository.create(tenantId, invoice);
     } catch (error) {
       if (error instanceof SalesInvoiceWriteConflictError) {
+        if (command) {
+          const previous = await SalesInvoiceRepository.get(tenantId, draftId);
+          if (previous?.draftSave?.requestId === command.requestId && previous.draftSave.requestHash === command.requestHash && previous.version === command.resultingVersion) return previous;
+        }
         throw new AppError(409, "SALES_INVOICE_CREATE_CONFLICT");
       }
       throw error;
@@ -145,7 +169,7 @@ export class SalesInvoiceService {
       actorUserId,
       currency,
       invoiceId: invoice.id,
-      lineCount: 0,
+      lineCount: invoice.lineCount,
       orgId: tenantId,
       resultingVersion: 1,
       timestamp: now,
@@ -185,6 +209,15 @@ export class SalesInvoiceService {
     const id = EntityIdSchema.parse(invoiceId);
     const request = UpdateSalesInvoiceRequestSchema.parse(input);
     const current = await this.get(tenantId, id);
+    const command = request.clientRequestId ? {
+      requestId: request.clientRequestId,
+      resultingVersion: request.expectedVersion + 1,
+      requestHash: createHash("sha256").update(JSON.stringify(request)).digest("hex"),
+    } : undefined;
+    if (command && current.draftSave?.requestId === command.requestId) {
+      if (current.draftSave.requestHash !== command.requestHash || current.version !== command.resultingVersion) throw new AppError(409, "SALES_INVOICE_VERSION_CONFLICT");
+      return current;
+    }
     this.assertDraftEditable(current);
     this.assertVersion(current, request.expectedVersion);
 
@@ -212,7 +245,7 @@ export class SalesInvoiceService {
       nextCurrency = request.currency;
     }
 
-    if (!customerWasSubmitted && nextCurrency === current.currency) {
+    if (!customerWasSubmitted && nextCurrency === current.currency && !request.lines && !request.draftIssueDate) {
       return current;
     }
 
@@ -222,9 +255,11 @@ export class SalesInvoiceService {
       customerSnapshot: _currentCustomerSnapshot,
       ...currentWithoutCustomer
     } = current;
-    const next = SalesInvoiceSchema.parse({
+    let next = SalesInvoiceSchema.parse({
       ...currentWithoutCustomer,
       currency: nextCurrency,
+      draftIssueDate: request.draftIssueDate ?? current.draftIssueDate,
+      draftSave: command,
       ...(current.calculationBinding
         ? { calculationBinding: calculationBinding(nextCurrency) }
         : {}),
@@ -234,7 +269,20 @@ export class SalesInvoiceService {
       version: current.version + 1,
       updatedAt: now,
     });
-    await this.persist(tenantId, next, request.expectedVersion);
+    if (request.lines) {
+      const lines = await this.composeLines(tenantId, next, request.lines, now);
+      next = SalesInvoiceSchema.parse({ ...next, lines, lineCount: lines.length,
+        ...SalesInvoiceCalculator.calculateTotals(next.currency, lines, next.calculationBinding) });
+    }
+    try {
+      await this.persist(tenantId, next, request.expectedVersion);
+    } catch (error) {
+      if (command && error instanceof AppError && error.messageCode === "SALES_INVOICE_VERSION_CONFLICT") {
+        const accepted = await this.get(tenantId, id);
+        if (accepted.version === command.resultingVersion && accepted.draftSave?.requestId === command.requestId && accepted.draftSave.requestHash === command.requestHash) return accepted;
+      }
+      throw error;
+    }
     audit({
       action: "SALES_INVOICE_DRAFT_UPDATED",
       actorUserId,
@@ -246,6 +294,40 @@ export class SalesInvoiceService {
       timestamp: now,
     });
     return next;
+  }
+
+  /** Complete draft save: resolve catalog provenance, calculate, then conditionally persist once. */
+  private static async composeLines(
+    orgId: string, invoice: SalesInvoice,
+    inputs: NonNullable<CreateSalesInvoiceRequest["lines"]>, now: string,
+  ): Promise<SalesInvoiceLine[]> {
+    assertCalculationBinding(invoice.calculationBinding, invoice.currency);
+    const seen = new Set<string>();
+    const lines: SalesInvoiceLine[] = [];
+    for (const [index, input] of inputs.entries()) {
+      const existing = input.id ? invoice.lines.find(line => line.id === input.id) : undefined;
+      if (input.id && (!existing || seen.has(input.id))) throw new AppError(400, "ERROR_INVALID_INPUT");
+      if (input.id) seen.add(input.id);
+      if (existing && existing.catalogItemId !== input.catalogItemId) throw new AppError(400, "ERROR_INVALID_INPUT");
+      let classification = input.fiscalClassification;
+      let source = existing?.fiscalClassificationSource;
+      let unit = input.unit;
+      if (input.catalogItemId && !existing) {
+        const item = await SalesCatalogItemService.get(orgId, input.catalogItemId);
+        if (!item.isActive) throw new AppError(409, "SALES_ITEM_INACTIVE");
+        unit ??= item.unit;
+        if (classification === undefined) classification = item.fiscalClassification;
+        if (item.fiscalClassification) source = { catalogItemId: item.id, catalogItemVersion: item.version, group: item.fiscalClassification.group };
+      }
+      // Omitted classification preserves an existing line; explicit null is deliberate.
+      if (existing && classification === undefined) classification = existing.fiscalClassification;
+      lines.push(SalesInvoiceCalculator.calculateLine(invoice.currency, {
+        ...input, unit, id: existing?.id ?? `SIL-${randomUUID()}`, position: index + 1,
+        fiscalClassification: classification, fiscalClassificationSource: source,
+        createdAt: existing?.createdAt ?? now, updatedAt: now,
+      }, invoice.calculationBinding));
+    }
+    return lines;
   }
 
   static async addLine(
