@@ -190,14 +190,14 @@ export class SalesPaymentService {
 
   private static async loadCanonicalReceivable(
     orgId: string,
-    invoice: Awaited<ReturnType<typeof SalesInvoiceService.get>>,
+    invoice: import("@liass-ohada/shared/sales").SalesIssuedInvoice,
   ): Promise<SalesInvoiceReceivable> {
     return (await this.loadCanonicalReceivableState(orgId, invoice)).receivable;
   }
 
   static async loadCanonicalReceivableState(
     orgId: string,
-    invoice: Awaited<ReturnType<typeof SalesInvoiceService.get>>,
+    invoice: import("@liass-ohada/shared/sales").SalesIssuedInvoice,
   ): Promise<import("./sales-payment-repository").SalesReceivableState> {
     try {
       const persisted = await SalesPaymentRepository.getReceivableState(

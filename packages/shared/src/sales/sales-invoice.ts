@@ -114,6 +114,30 @@ export const SalesInvoiceLineSchema = z
   })
   .strict();
 
+// Drafts may retain commercially complete lines while an approved rule is unavailable.
+// Issued lines deliberately keep the original, fully calculated contract.
+const draftLineMetadata = SalesInvoiceLineSchema.omit({
+  taxRate: true, subtotal: true, taxAmount: true, total: true,
+});
+export const SalesResolvedDraftLineSchema = draftLineMetadata.extend({
+  taxResolution: z.literal("RESOLVED").optional(),
+  taxRate: SalesInvoiceTaxRateSchema,
+  subtotal: SalesInvoiceMoneySchema,
+  taxAmount: SalesInvoiceMoneySchema,
+  total: SalesInvoiceMoneySchema,
+}).strict();
+export const SalesPendingRuleDraftLineSchema = draftLineMetadata.extend({
+  taxResolution: z.literal("PENDING_RULE"),
+  fiscalClassification: SalesCatalogFiscalClassificationSchema,
+  taxRate: z.null(),
+  subtotal: SalesInvoiceMoneySchema,
+  taxAmount: z.null(),
+  total: z.null(),
+}).strict();
+export const SalesDraftInvoiceLineSchema = z.union([
+  SalesResolvedDraftLineSchema, SalesPendingRuleDraftLineSchema,
+]);
+
 export const SalesFiscalStatusSchema = z.object({ status: z.enum(["PENDING", "PREPARED", "BLOCKED", "CONFIRMED"]), diagnostics: z.array(z.enum(["PAYMENT_REQUIRED", "BUYER_REQUIRED", "OPERATOR_REQUIRED", "SETTINGS_REQUIRED", "RETRY_REQUIRED", "PROVIDER_DISABLED", "EVIDENCE_INVALID"])), environment: z.literal("TEST") }).strict();
 export const SalesDraftSaveSchema = z.object({ requestId: z.string().uuid(), resultingVersion: z.number().int().positive(), requestHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 const invoiceHeaderFields = {
@@ -156,6 +180,10 @@ const customerSnapshotMatches = (invoice: {
 
 export const SalesDraftInvoiceSchema = SalesInvoiceBaseSchema.extend({
   status: z.literal("DRAFT"),
+  taxResolution: z.enum(["RESOLVED", "PENDING_RULE"]).optional(),
+  taxTotal: SalesInvoiceMoneySchema.nullable(),
+  total: SalesInvoiceMoneySchema.nullable(),
+  lines: z.array(SalesDraftInvoiceLineSchema).max(100),
 })
   .strict()
   .refine(lineCountMatches, {
@@ -165,6 +193,10 @@ export const SalesDraftInvoiceSchema = SalesInvoiceBaseSchema.extend({
   .refine(customerSnapshotMatches, {
     message: "Customer id and snapshot must be present together",
     path: ["customerSnapshot"],
+  })
+  .refine((invoice) => (invoice.taxResolution ?? "RESOLVED") === (invoice.lines.some(line => line.taxResolution === "PENDING_RULE") ? "PENDING_RULE" : "RESOLVED") &&
+    (invoice.taxResolution === "PENDING_RULE" ? invoice.taxTotal === null && invoice.total === null : invoice.taxTotal !== null && invoice.total !== null), {
+    message: "Draft tax resolution and totals must agree", path: ["taxResolution"],
   });
 
 export const SalesIssuedInvoiceSchema = SalesInvoiceBaseSchema.extend({
@@ -201,7 +233,10 @@ const SalesInvoiceSummaryBaseSchema = z
   .strict();
 
 export const SalesDraftInvoiceSummarySchema =
-  SalesInvoiceSummaryBaseSchema.extend({ status: z.literal("DRAFT") }).strict();
+  SalesInvoiceSummaryBaseSchema.extend({ status: z.literal("DRAFT"),
+    taxResolution: z.enum(["RESOLVED", "PENDING_RULE"]).optional(),
+    taxTotal: SalesInvoiceMoneySchema.nullable(), total: SalesInvoiceMoneySchema.nullable(),
+  }).strict();
 
 export const SalesIssuedInvoiceSummarySchema =
   SalesInvoiceSummaryBaseSchema.extend({
@@ -228,7 +263,7 @@ export const SalesDraftLineInputSchema = z.object({
   unit: optionalTrimmedString(80),
   quantity: SalesInvoiceQuantitySchema,
   unitPrice: SalesInvoiceUnitPriceSchema,
-  taxRate: SalesInvoiceTaxRateSchema,
+  taxRate: SalesInvoiceTaxRateSchema.nullable(),
 }).strict();
 const draftComposerFields = {
   clientRequestId: z.string().uuid().optional(),
@@ -339,6 +374,7 @@ export type SalesInvoiceCustomerSnapshot = z.infer<
   typeof SalesInvoiceCustomerSnapshotSchema
 >;
 export type SalesInvoiceLine = z.infer<typeof SalesInvoiceLineSchema>;
+export type SalesDraftInvoiceLine = z.infer<typeof SalesDraftInvoiceLineSchema>;
 export type SalesInvoice = z.infer<typeof SalesInvoiceSchema>;
 export type SalesDraftInvoice = z.infer<typeof SalesDraftInvoiceSchema>;
 export type SalesIssuedInvoice = z.infer<typeof SalesIssuedInvoiceSchema>;

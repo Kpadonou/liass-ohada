@@ -182,6 +182,8 @@
   "SUCCESS_SALES_ITEM_DEACTIVATED": "Catalog item deactivated successfully.",
   "SALES_INVOICE_NOT_FOUND": "Draft invoice not found.",
   "SALES_INVOICE_LINE_NOT_FOUND": "Draft invoice line not found.",
+  "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE": "No approved rule applies to this group. Save the draft, then ask the owner to complete Fiscal Settings.",
+  "SALES_INVOICE_REVIEW_UPDATED_TOTALS": "Amounts were recalculated from approved rules. Reload the invoice and review the new totals before issuing.",
   "SALES_INVOICE_VERSION_CONFLICT": "This draft invoice was changed. Reload it and try again.",
   "SALES_INVOICE_CREATE_CONFLICT": "The draft invoice could not be created because of a conflict. Try again.",
   "SALES_INVOICE_NOT_EDITABLE": "An issued invoice can no longer be changed.",

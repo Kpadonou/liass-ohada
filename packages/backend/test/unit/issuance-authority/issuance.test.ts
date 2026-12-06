@@ -13,13 +13,13 @@ import {
   authorityDigest,
 } from "@/lambda/domains/sales/authority/sales-issuance-authority-service";
 import { calculationBinding } from "@/lambda/domains/sales/authority/commercial-policy";
-import { SalesInvoiceSchema } from "@liass-ohada/shared/sales";
+import { SalesDraftInvoiceSchema, SalesIssuedInvoiceSchema } from "@liass-ohada/shared/sales";
 import { mockAuthorities, withIssuedAuthority } from "./fixtures";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 const timestamp = "2026-11-04T12:00:00.000Z";
 const draft = () =>
-  SalesInvoiceSchema.parse({
+  SalesDraftInvoiceSchema.parse({
     id: "SINV-1",
     status: "DRAFT",
     currency: "EUR",
@@ -170,13 +170,13 @@ test("legacy draft read does not stamp a policy and cannot issue or calculate wi
   expect(SalesInvoiceRepository.issueAtomically).not.toHaveBeenCalled();
 });
 test("legacy issued sources remain unmodified and ineligible; tampered receipts/snapshots fail integrity", () => {
-  const legacy = {
+  const legacy = SalesIssuedInvoiceSchema.parse({
     ...draft(),
     status: "ISSUED" as const,
     invoiceNumber: "1",
     issueDate: request.issueDate,
     issuedAt: timestamp,
-  };
+  });
   expect(() => verifyIssuedAuthority(legacy, "org-123")).toThrow();
   const bound = withIssuedAuthority(legacy);
   expect(() =>
@@ -201,13 +201,13 @@ test("legacy issued sources remain unmodified and ineligible; tampered receipts/
   expect(legacy).not.toHaveProperty("issuanceAuthoritySnapshot");
 });
 test("credit gets its own publication evidence, preserves original references and rejects entity/policy discontinuity", async () => {
-  const original = withIssuedAuthority({
+  const original = withIssuedAuthority(SalesIssuedInvoiceSchema.parse({
     ...draft(),
     status: "ISSUED",
     invoiceNumber: "1",
     issueDate: request.issueDate,
     issuedAt: timestamp,
-  });
+  }));
   const input = {
     orgId: "org-123",
     documentType: "CREDIT_NOTE" as const,

@@ -17,6 +17,7 @@ import {
   SalesInvoiceRepository,
   SalesInvoiceWriteConflictError,
 } from "@/lambda/domains/sales/invoices/sales-invoice-repository";
+import { SalesDraftInvoiceSchema } from "@liass-ohada/shared/sales";
 
 const dynamoMock = mockClient(DynamoDBClient);
 const timestamp = "2026-08-28T10:00:00.000Z";
@@ -120,6 +121,20 @@ describe("SalesInvoiceRepository", () => {
     const item = SalesInvoiceRepository.buildItem("org-123", { ...invoice, draftSave, draftIssueDate: "2026-12-05" });
     dynamoMock.on(GetItemCommand).resolves({ Item: marshall(item) });
     expect(await SalesInvoiceRepository.get("org-123", "SINV-1")).toMatchObject({ draftSave, draftIssueDate: "2026-12-05" });
+  });
+
+  test("round-trips a pending classified draft without fabricated monetary values", async () => {
+    const pending = SalesDraftInvoiceSchema.parse({ ...invoice, currency: "XOF",
+      lines: [{ ...invoice.lines[0], description: "LENOVO THINK PAD", quantity: "2",
+        unitPrice: "24444", fiscalClassification: { group: "B", status: "DECLARED" },
+        taxResolution: "PENDING_RULE", taxRate: null, subtotal: "48888",
+        taxAmount: null, total: null }],
+      subtotal: "48888", taxResolution: "PENDING_RULE", taxTotal: null, total: null });
+    const item = SalesInvoiceRepository.buildItem("org-123", pending);
+    expect(item).toMatchObject({ subtotalMinor: "48888", taxTotalMinor: null, totalMinor: null,
+      lines: [{ subtotalMinor: "48888", taxAmountMinor: null, totalMinor: null }] });
+    dynamoMock.on(GetItemCommand).resolves({ Item: marshall(item) });
+    expect(await SalesInvoiceRepository.get("org-123", pending.id)).toEqual(pending);
   });
 
   test("hides wrong-organization persistence data", async () => {

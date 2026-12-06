@@ -229,6 +229,7 @@ export class SalesTreatmentService {
       const entries = draft.lines.map((line) => {
         const declared = line.fiscalClassification;
         if (declared?.status !== "DECLARED") throw new AppError(409, "SALES_TREATMENT_DECLARATION_INCOMPLETE");
+        if (line.taxRate === null) throw new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE");
         const candidates = approval.rules.filter((rule) => {
           const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(rule.bytes));
           return scope.taxGroup === declared.group && normalize(scope.commercialTreatment.ratePercent) === normalize(line.taxRate);
@@ -305,7 +306,7 @@ export class SalesTreatmentService {
           !request.entries.some(
             (e) =>
               e.sourceLineId === l.id &&
-              normalize(e.ratePercent) === normalize(l.taxRate),
+              l.taxRate !== null && normalize(e.ratePercent) === normalize(l.taxRate),
           ) || !/[1-9]/.test(l.unitPrice),
       )
     )

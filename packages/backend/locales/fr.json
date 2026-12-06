@@ -182,6 +182,8 @@
   "SUCCESS_SALES_ITEM_DEACTIVATED": "Article ou service désactivé avec succès.",
   "SALES_INVOICE_NOT_FOUND": "Brouillon de facture introuvable.",
   "SALES_INVOICE_LINE_NOT_FOUND": "Ligne de brouillon de facture introuvable.",
+  "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE": "Aucune règle approuvée applicable à ce groupe. Enregistrez le brouillon, puis demandez au propriétaire de compléter les paramètres fiscaux.",
+  "SALES_INVOICE_REVIEW_UPDATED_TOTALS": "Les montants ont été recalculés à partir des règles approuvées. Rechargez la facture et vérifiez les nouveaux totaux avant de l’émettre.",
   "SALES_INVOICE_VERSION_CONFLICT": "Ce brouillon de facture a été modifié. Rechargez-le puis réessayez.",
   "SALES_INVOICE_CREATE_CONFLICT": "Le brouillon de facture n'a pas pu être créé en raison d'un conflit. Réessayez.",
   "SALES_INVOICE_NOT_EDITABLE": "Une facture émise ne peut plus être modifiée.",

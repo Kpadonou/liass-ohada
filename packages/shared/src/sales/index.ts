@@ -14,3 +14,4 @@ export * from "./sales-issuance-authority";
 export * from "./sales-treatment";
 
 export * from "./sales-line-amounts";
+export * from './sales-draft-financial-state';

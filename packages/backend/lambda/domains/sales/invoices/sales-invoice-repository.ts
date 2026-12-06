@@ -26,6 +26,9 @@ import {
   SalesInvoice,
   SalesInvoiceCustomerSnapshotSchema,
   SalesInvoiceLineSchema,
+  SalesResolvedDraftLineSchema,
+  SalesPendingRuleDraftLineSchema,
+  SalesDraftInvoiceLine,
   SalesInvoiceListResponse,
   SalesInvoiceSchema,
   SalesInvoiceSummary,
@@ -40,7 +43,7 @@ import { SalesInvoiceCalculator } from "./sales-invoice-calculator";
 
 const MinorAmountSchema = z.string().regex(/^\d+$/);
 
-const SalesInvoiceLinePersistenceSchema = SalesInvoiceLineSchema.omit({
+const SalesResolvedLinePersistenceSchema = SalesResolvedDraftLineSchema.omit({
   subtotal: true,
   taxAmount: true,
   total: true,
@@ -51,6 +54,15 @@ const SalesInvoiceLinePersistenceSchema = SalesInvoiceLineSchema.omit({
     totalMinor: MinorAmountSchema,
   })
   .strict();
+
+const SalesPendingLinePersistenceSchema = SalesPendingRuleDraftLineSchema.omit({
+  subtotal: true, taxAmount: true, total: true,
+}).extend({ subtotalMinor: MinorAmountSchema, taxAmountMinor: z.null(), totalMinor: z.null() }).strict();
+
+const SalesDraftLinePersistenceSchema = z.union([SalesResolvedLinePersistenceSchema, SalesPendingLinePersistenceSchema]);
+const SalesIssuedLinePersistenceSchema = SalesInvoiceLineSchema.omit({
+  subtotal: true, taxAmount: true, total: true,
+}).extend({ subtotalMinor: MinorAmountSchema, taxAmountMinor: MinorAmountSchema, totalMinor: MinorAmountSchema }).strict();
 
 const SalesInvoiceItemBaseSchema = z
   .object({
@@ -66,7 +78,7 @@ const SalesInvoiceItemBaseSchema = z
     currency: z.string().regex(/^[A-Z]{3}$/),
     customerId: z.string().min(1).optional(),
     customerSnapshot: SalesInvoiceCustomerSnapshotSchema.optional(),
-    lines: z.array(SalesInvoiceLinePersistenceSchema).max(100),
+    lines: z.array(SalesIssuedLinePersistenceSchema).max(100),
     subtotalMinor: MinorAmountSchema,
     taxTotalMinor: MinorAmountSchema,
     totalMinor: MinorAmountSchema,
@@ -79,6 +91,10 @@ const SalesInvoiceItemBaseSchema = z
 
 const SalesDraftInvoiceItemSchema = SalesInvoiceItemBaseSchema.extend({
   status: z.literal("DRAFT"),
+  taxResolution: z.enum(["RESOLVED", "PENDING_RULE"]).optional(),
+  lines: z.array(SalesDraftLinePersistenceSchema).max(100),
+  taxTotalMinor: MinorAmountSchema.nullable(),
+  totalMinor: MinorAmountSchema.nullable(),
 }).strict();
 
 const SalesIssuedInvoiceItemSchema = SalesInvoiceItemBaseSchema.extend({
@@ -168,40 +184,27 @@ const toPersistenceLine = (
   const { subtotal, taxAmount, total, ...attributes } = line;
   return {
     ...attributes,
-    subtotalMinor: SalesInvoiceCalculator.toMinorUnits(
-      currency,
-      subtotal,
-      binding,
-    ),
-    taxAmountMinor: SalesInvoiceCalculator.toMinorUnits(
-      currency,
-      taxAmount,
-      binding,
-    ),
-    totalMinor: SalesInvoiceCalculator.toMinorUnits(currency, total, binding),
+    subtotalMinor: SalesInvoiceCalculator.toMinorUnits(currency, subtotal, binding),
+    taxAmountMinor: taxAmount === null ? null : SalesInvoiceCalculator.toMinorUnits(currency, taxAmount, binding),
+    totalMinor: total === null ? null : SalesInvoiceCalculator.toMinorUnits(currency, total, binding),
   };
 };
 
 const toLine = (
   currency: string,
-  line: z.infer<typeof SalesInvoiceLinePersistenceSchema>,
+  line: z.infer<typeof SalesDraftLinePersistenceSchema> | z.infer<typeof SalesIssuedLinePersistenceSchema>,
   binding?: SalesCalculationBinding,
-) => {
+): SalesDraftInvoiceLine | z.infer<typeof SalesInvoiceLineSchema> => {
   const { subtotalMinor, taxAmountMinor, totalMinor, ...attributes } = line;
-  return SalesInvoiceLineSchema.parse({
+  const values = {
     ...attributes,
-    subtotal: SalesInvoiceCalculator.fromMinorUnits(
-      currency,
-      subtotalMinor,
-      binding,
-    ),
-    taxAmount: SalesInvoiceCalculator.fromMinorUnits(
-      currency,
-      taxAmountMinor,
-      binding,
-    ),
-    total: SalesInvoiceCalculator.fromMinorUnits(currency, totalMinor, binding),
-  });
+    subtotal: SalesInvoiceCalculator.fromMinorUnits(currency, subtotalMinor, binding),
+    taxAmount: taxAmountMinor === null ? null : SalesInvoiceCalculator.fromMinorUnits(currency, taxAmountMinor, binding),
+    total: totalMinor === null ? null : SalesInvoiceCalculator.fromMinorUnits(currency, totalMinor, binding),
+  };
+  return "taxResolution" in line && line.taxResolution === "PENDING_RULE"
+    ? SalesPendingRuleDraftLineSchema.parse(values)
+    : SalesResolvedDraftLineSchema.parse(values);
 };
 
 const toInvoice = (item: SalesInvoiceItem): SalesInvoice =>
@@ -211,6 +214,7 @@ const toInvoice = (item: SalesInvoiceItem): SalesInvoice =>
     draftIssueDate: item.draftIssueDate,
     id: item.id,
     status: item.status,
+    ...(item.status === "DRAFT" ? { taxResolution: item.taxResolution } : {}),
     currency: item.currency,
     customerId: item.customerId,
     customerSnapshot: item.customerSnapshot,
@@ -222,15 +226,11 @@ const toInvoice = (item: SalesInvoiceItem): SalesInvoice =>
       item.subtotalMinor,
       item.calculationBinding,
     ),
-    taxTotal: SalesInvoiceCalculator.fromMinorUnits(
-      item.currency,
-      item.taxTotalMinor,
-      item.calculationBinding,
+    taxTotal: item.taxTotalMinor === null ? null : SalesInvoiceCalculator.fromMinorUnits(
+      item.currency, item.taxTotalMinor, item.calculationBinding,
     ),
-    total: SalesInvoiceCalculator.fromMinorUnits(
-      item.currency,
-      item.totalMinor,
-      item.calculationBinding,
+    total: item.totalMinor === null ? null : SalesInvoiceCalculator.fromMinorUnits(
+      item.currency, item.totalMinor, item.calculationBinding,
     ),
     lineCount: item.lineCount,
     version: item.version,
@@ -251,6 +251,7 @@ const toSummary = (
   SalesInvoiceSummarySchema.parse({
     id: item.id,
     status: item.status,
+    ...(item.status === "DRAFT" ? { taxResolution: item.taxResolution } : {}),
     currency: item.currency,
     customerId: item.customerId,
     customerName: item.customerSnapshot?.name,
@@ -259,15 +260,11 @@ const toSummary = (
       item.subtotalMinor,
       item.calculationBinding,
     ),
-    taxTotal: SalesInvoiceCalculator.fromMinorUnits(
-      item.currency,
-      item.taxTotalMinor,
-      item.calculationBinding,
+    taxTotal: item.taxTotalMinor === null ? null : SalesInvoiceCalculator.fromMinorUnits(
+      item.currency, item.taxTotalMinor, item.calculationBinding,
     ),
-    total: SalesInvoiceCalculator.fromMinorUnits(
-      item.currency,
-      item.totalMinor,
-      item.calculationBinding,
+    total: item.totalMinor === null ? null : SalesInvoiceCalculator.fromMinorUnits(
+      item.currency, item.totalMinor, item.calculationBinding,
     ),
     lineCount: item.lineCount,
     version: item.version,
@@ -326,6 +323,7 @@ export class SalesInvoiceRepository {
       ...(invoice.draftIssueDate ? { draftIssueDate: invoice.draftIssueDate } : {}),
       id: invoice.id,
       status: invoice.status,
+      ...(invoice.status === "DRAFT" && invoice.taxResolution ? { taxResolution: invoice.taxResolution } : {}),
       currency: invoice.currency,
       customerId: invoice.customerId,
       customerSnapshot: invoice.customerSnapshot,
@@ -337,15 +335,11 @@ export class SalesInvoiceRepository {
         invoice.subtotal,
         invoice.calculationBinding,
       ),
-      taxTotalMinor: SalesInvoiceCalculator.toMinorUnits(
-        invoice.currency,
-        invoice.taxTotal,
-        invoice.calculationBinding,
+      taxTotalMinor: invoice.taxTotal === null ? null : SalesInvoiceCalculator.toMinorUnits(
+        invoice.currency, invoice.taxTotal, invoice.calculationBinding,
       ),
-      totalMinor: SalesInvoiceCalculator.toMinorUnits(
-        invoice.currency,
-        invoice.total,
-        invoice.calculationBinding,
+      totalMinor: invoice.total === null ? null : SalesInvoiceCalculator.toMinorUnits(
+        invoice.currency, invoice.total, invoice.calculationBinding,
       ),
       lineCount: invoice.lineCount,
       version: invoice.version,
@@ -401,7 +395,7 @@ export class SalesInvoiceRepository {
             l.taxAmountMinor,
             l.totalMinor,
           ]),
-        ].some((v) => !/^(0|[1-9]\d*)$/.test(v)))
+        ].some((v) => v === null || !/^(0|[1-9]\d*)$/.test(v)))
     )
       throw new AppError(409, "SALES_TREATMENT_SOURCE_CONFLICT");
     if (item.orgId !== orgId || item.id !== invoiceId) return undefined;
@@ -425,7 +419,7 @@ export class SalesInvoiceRepository {
           ":prefix": KeyFactory.salesInvoicePrefix(),
         }),
         ProjectionExpression:
-          "PK, SK, entityType, orgId, id, #status, currency, customerId, customerSnapshot, subtotalMinor, taxTotalMinor, totalMinor, lineCount, #version, createdAt, updatedAt, invoiceNumber, issueDate, issuedAt, issuedByUserId",
+          "PK, SK, entityType, orgId, id, #status, taxResolution, currency, customerId, customerSnapshot, subtotalMinor, taxTotalMinor, totalMinor, lineCount, #version, createdAt, updatedAt, invoiceNumber, issueDate, issuedAt, issuedByUserId",
         Limit: input.limit ?? 50,
         ExclusiveStartKey: decodeCursor(input.cursor, orgId),
         ScanIndexForward: true,

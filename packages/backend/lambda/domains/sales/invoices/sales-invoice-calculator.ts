@@ -1,10 +1,12 @@
-import { salesLineAmounts } from "@liass-ohada/shared/sales";
+import { salesLineAmounts, salesCommercialSubtotal } from "@liass-ohada/shared/sales";
 import { SalesCalculationBinding } from "@liass-ohada/shared/sales";
 import {
   SalesInvoiceLine,
+  SalesDraftInvoiceLine,
   SalesInvoiceQuantitySchema,
   SalesInvoiceTaxRateSchema,
   SalesInvoiceUnitPriceSchema,
+  SalesDraftFinancialStateSchema,
 } from "@liass-ohada/shared/sales";
 import { resolveSalesCurrency } from "./sales-currency";
 
@@ -61,6 +63,41 @@ export interface CalculateSalesInvoiceLineInput {
 }
 
 export class SalesInvoiceCalculator {
+  static calculateCommercialSubtotal(
+    currency: string, quantity: string, unitPrice: string,
+    binding?: SalesCalculationBinding,
+  ): string {
+    const { minorUnits } = resolveSalesCurrency(currency, binding);
+    return salesCommercialSubtotal(
+      SalesInvoiceQuantitySchema.parse(quantity),
+      SalesInvoiceUnitPriceSchema.parse(unitPrice), minorUnits,
+    );
+  }
+
+  static calculateDraftTotals(
+    currency: string, lines: readonly SalesDraftInvoiceLine[],
+    binding?: SalesCalculationBinding,
+  ): { subtotal: string; taxTotal: string | null; total: string | null; taxResolution: "RESOLVED" | "PENDING_RULE" } {
+    const { minorUnits } = resolveSalesCurrency(currency, binding);
+    for (const line of lines) {
+      SalesDraftFinancialStateSchema.parse({
+        description: line.description, quantity: line.quantity, unitPrice: line.unitPrice,
+        currency, subtotal: line.subtotal,
+        status: line.taxResolution ?? "RESOLVED",
+        ...(line.taxResolution === "PENDING_RULE" ? { fiscalClassification: line.fiscalClassification } : {}),
+        taxRate: line.taxRate, taxAmount: line.taxAmount, total: line.total,
+      });
+    }
+    const subtotal = lines.reduce((sum, line) => sum + moneyToMinorUnits(line.subtotal, minorUnits), 0n);
+    if (lines.some(line => line.taxResolution === "PENDING_RULE"))
+      return { subtotal: formatMinorUnits(subtotal, minorUnits), taxTotal: null, total: null, taxResolution: "PENDING_RULE" };
+    const taxTotal = lines.reduce((sum, line) => {
+      if (line.taxAmount === null) throw new Error("Resolved draft has missing tax amount");
+      return sum + moneyToMinorUnits(line.taxAmount, minorUnits);
+    }, 0n);
+    return { subtotal: formatMinorUnits(subtotal, minorUnits), taxTotal: formatMinorUnits(taxTotal, minorUnits),
+      total: formatMinorUnits(subtotal + taxTotal, minorUnits), taxResolution: "RESOLVED" };
+  }
   static calculateLine(
     currency: string,
     input: CalculateSalesInvoiceLineInput,

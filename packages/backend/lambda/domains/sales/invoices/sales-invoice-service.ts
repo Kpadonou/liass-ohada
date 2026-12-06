@@ -14,7 +14,10 @@ import {
   verifyIssuedAuthority,
 } from "../authority/sales-issuance-authority-service";
 import { randomUUID, createHash } from "crypto";
-import type { SalesInvoiceLine } from "@liass-ohada/shared/sales";
+import type { SalesInvoiceLine, SalesDraftInvoiceLine } from "@liass-ohada/shared/sales";
+import { SalesDraftInvoiceSchema, SalesIssuedInvoiceSchema } from "@liass-ohada/shared/sales";
+import { OrganizationFiscalRules } from "@/lambda/shared/services/organization-fiscal-rules";
+import { BeninSalesProjectionScopeSchema } from "@liass-ohada/shared/fiscal-compliance";
 import { SalesV1DurablePreparation } from "../../fiscal-compliance/core/sales-v1-durable-preparation";
 import {
   AddSalesInvoiceLineRequest,
@@ -127,7 +130,7 @@ export class SalesInvoiceService {
       ? await customerSnapshot(tenantId, request.customerId)
       : undefined;
     const now = new Date().toISOString();
-    let invoice = SalesInvoiceSchema.parse({
+    let invoice = SalesDraftInvoiceSchema.parse({
       draftSave: command,
       draftIssueDate: request.draftIssueDate,
       id: draftId,
@@ -149,8 +152,8 @@ export class SalesInvoiceService {
 
     if (request.lines) {
       const lines = await this.composeLines(tenantId, invoice, request.lines, now);
-      invoice = SalesInvoiceSchema.parse({ ...invoice, lines, lineCount: lines.length,
-        ...SalesInvoiceCalculator.calculateTotals(currency, lines, invoice.calculationBinding) });
+      invoice = SalesDraftInvoiceSchema.parse({ ...invoice, lines, lineCount: lines.length,
+        ...SalesInvoiceCalculator.calculateDraftTotals(currency, lines, invoice.calculationBinding) });
     }
     try {
       await SalesInvoiceRepository.create(tenantId, invoice);
@@ -255,7 +258,7 @@ export class SalesInvoiceService {
       customerSnapshot: _currentCustomerSnapshot,
       ...currentWithoutCustomer
     } = current;
-    let next = SalesInvoiceSchema.parse({
+    let next = SalesDraftInvoiceSchema.parse({
       ...currentWithoutCustomer,
       currency: nextCurrency,
       draftIssueDate: request.draftIssueDate ?? current.draftIssueDate,
@@ -271,8 +274,8 @@ export class SalesInvoiceService {
     });
     if (request.lines) {
       const lines = await this.composeLines(tenantId, next, request.lines, now);
-      next = SalesInvoiceSchema.parse({ ...next, lines, lineCount: lines.length,
-        ...SalesInvoiceCalculator.calculateTotals(next.currency, lines, next.calculationBinding) });
+      next = SalesDraftInvoiceSchema.parse({ ...next, lines, lineCount: lines.length,
+        ...SalesInvoiceCalculator.calculateDraftTotals(next.currency, lines, next.calculationBinding) });
     }
     try {
       await this.persist(tenantId, next, request.expectedVersion);
@@ -298,12 +301,15 @@ export class SalesInvoiceService {
 
   /** Complete draft save: resolve catalog provenance, calculate, then conditionally persist once. */
   private static async composeLines(
-    orgId: string, invoice: SalesInvoice,
+    orgId: string, invoice: SalesDraftInvoice,
     inputs: NonNullable<CreateSalesInvoiceRequest["lines"]>, now: string,
-  ): Promise<SalesInvoiceLine[]> {
+  ): Promise<SalesDraftInvoiceLine[]> {
     assertCalculationBinding(invoice.calculationBinding, invoice.currency);
+    const benin = invoice.currency === "XOF" &&
+      (await OrganizationRepository.getOrganization(orgId))?.country === "BJ";
+    let approvedRules: Awaited<ReturnType<typeof OrganizationFiscalRules.current>>["approval"]["rules"] | undefined;
     const seen = new Set<string>();
-    const lines: SalesInvoiceLine[] = [];
+    const lines: SalesDraftInvoiceLine[] = [];
     for (const [index, input] of inputs.entries()) {
       const existing = input.id ? invoice.lines.find(line => line.id === input.id) : undefined;
       if (input.id && (!existing || seen.has(input.id))) throw new AppError(400, "ERROR_INVALID_INPUT");
@@ -319,13 +325,44 @@ export class SalesInvoiceService {
         if (classification === undefined) classification = item.fiscalClassification;
         if (item.fiscalClassification) source = { catalogItemId: item.id, catalogItemVersion: item.version, group: item.fiscalClassification.group };
       }
-      // Omitted classification preserves an existing line; explicit null is deliberate.
       if (existing && classification === undefined) classification = existing.fiscalClassification;
-      lines.push(SalesInvoiceCalculator.calculateLine(invoice.currency, {
-        ...input, unit, id: existing?.id ?? `SIL-${randomUUID()}`, position: index + 1,
-        fiscalClassification: classification, fiscalClassificationSource: source,
+      if (source && classification?.group !== source.group) throw new AppError(409, "SALES_TREATMENT_DECLARATION_MISMATCH");
+      const metadata = {
+        id: existing?.id ?? `SIL-${randomUUID()}`, position: index + 1,
+        catalogItemId: input.catalogItemId, fiscalClassification: classification,
+        fiscalClassificationSource: source, description: input.description, unit,
+        quantity: input.quantity, unitPrice: input.unitPrice,
         createdAt: existing?.createdAt ?? now, updatedAt: now,
-      }, invoice.calculationBinding));
+      };
+      if (benin && classification?.status === "DECLARED") {
+        if (approvedRules === undefined) {
+          try { approvedRules = (await OrganizationFiscalRules.current(orgId)).approval.rules; }
+          catch (error) {
+            if (!(error instanceof AppError) || error.messageCode !== "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE") throw error;
+            approvedRules = [];
+          }
+        }
+        const candidates = approvedRules.filter(rule => {
+          const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(rule.bytes));
+          return scope.taxGroup === classification.group;
+        });
+        if (candidates.length > 1) throw new AppError(409, "SALES_ORGANIZATION_RULE_SELECTION_AMBIGUOUS");
+        if (candidates.length === 0) {
+          lines.push({ ...metadata, fiscalClassification: classification,
+            taxResolution: "PENDING_RULE", taxRate: null, taxAmount: null, total: null,
+            subtotal: SalesInvoiceCalculator.calculateCommercialSubtotal(invoice.currency, input.quantity, input.unitPrice, invoice.calculationBinding) });
+          continue;
+        }
+        const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(candidates[0].bytes));
+        lines.push({ ...SalesInvoiceCalculator.calculateLine(invoice.currency, {
+          ...metadata, taxRate: scope.commercialTreatment.ratePercent,
+        }, invoice.calculationBinding), taxResolution: "RESOLVED" });
+        continue;
+      }
+      if (input.taxRate === null) throw new AppError(400, "ERROR_INVALID_INPUT");
+      lines.push({ ...SalesInvoiceCalculator.calculateLine(invoice.currency, {
+        ...metadata, taxRate: input.taxRate,
+      }, invoice.calculationBinding), taxResolution: "RESOLVED" });
     }
     return lines;
   }
@@ -367,25 +404,17 @@ export class SalesInvoiceService {
 
     const now = new Date().toISOString();
     assertCalculationBinding(current.calculationBinding, current.currency);
-    const line = SalesInvoiceCalculator.calculateLine(
-      current.currency,
-      {
-        id: `SIL-${randomUUID()}`,
-        position: current.version,
-        catalogItemId: request.catalogItemId,
-        fiscalClassification,
-        fiscalClassificationSource,
-        description,
-        unit,
-        quantity: request.quantity,
-        unitPrice: request.unitPrice,
-        taxRate: request.taxRate ?? "0",
-        createdAt: now,
-        updatedAt: now,
-      },
-      current.calculationBinding,
-    );
-    const next = this.withLines(current, [...current.lines, line], now);
+    const inputs: NonNullable<CreateSalesInvoiceRequest["lines"]> = current.lines.map(line => ({
+      id: line.id, catalogItemId: line.catalogItemId, fiscalClassification: line.fiscalClassification,
+      description: line.description, unit: line.unit, quantity: line.quantity,
+      unitPrice: line.unitPrice, taxRate: line.taxRate,
+    }));
+    inputs.push({ catalogItemId: request.catalogItemId, fiscalClassification,
+      description, unit, quantity: request.quantity, unitPrice: request.unitPrice,
+      taxRate: request.taxRate ?? (fiscalClassification ? null : "0") });
+    const lines = await this.composeLines(tenantId, current, inputs, now);
+    const line = lines[lines.length - 1];
+    const next = this.withLines(current, lines, now);
     await this.persist(tenantId, next, request.expectedVersion);
     audit({
       action: "SALES_INVOICE_LINE_ADDED",
@@ -418,43 +447,22 @@ export class SalesInvoiceService {
     const existing = current.lines.find((line) => line.id === targetLineId);
     if (!existing) throw new AppError(404, "SALES_INVOICE_LINE_NOT_FOUND");
 
-    const mutable = { ...existing } as Record<string, unknown>;
-    for (const field of [
-      "description",
-      "unit",
-      "quantity",
-      "unitPrice",
-      "taxRate",
-      "fiscalClassification",
-    ] as const) {
-      if (!Object.prototype.hasOwnProperty.call(request, field)) continue;
-      const value = request[field];
-      if (value === null) delete mutable[field];
-      else if (value !== undefined) mutable[field] = value;
-    }
     const now = new Date().toISOString();
     assertCalculationBinding(current.calculationBinding, current.currency);
-    const updated = SalesInvoiceCalculator.calculateLine(
-      current.currency,
-      {
-        id: existing.id,
-        position: existing.position,
-        catalogItemId: existing.catalogItemId,
-        fiscalClassification: mutable.fiscalClassification as SalesInvoiceLine["fiscalClassification"],
-        fiscalClassificationSource: existing.fiscalClassificationSource,
-        description: String(mutable.description),
-        unit: mutable.unit as string | undefined,
-        quantity: String(mutable.quantity),
-        unitPrice: String(mutable.unitPrice),
-        taxRate: String(mutable.taxRate),
-        createdAt: existing.createdAt,
-        updatedAt: now,
-      },
-      current.calculationBinding,
-    );
-    const lines = current.lines.map((line) =>
-      line.id === targetLineId ? updated : line,
-    );
+    const inputs: NonNullable<CreateSalesInvoiceRequest["lines"]> = current.lines.map(line => ({
+      id: line.id, catalogItemId: line.catalogItemId,
+      fiscalClassification: line.id === targetLineId
+        ? request.fiscalClassification === undefined ? line.fiscalClassification : request.fiscalClassification
+        : line.fiscalClassification,
+      description: line.id === targetLineId ? request.description ?? line.description : line.description,
+      unit: line.id === targetLineId ? request.unit === null ? undefined : request.unit ?? line.unit : line.unit,
+      quantity: line.id === targetLineId ? request.quantity ?? line.quantity : line.quantity,
+      unitPrice: line.id === targetLineId ? request.unitPrice ?? line.unitPrice : line.unitPrice,
+      taxRate: line.id === targetLineId ? request.taxRate ?? line.taxRate : line.taxRate,
+    }));
+    const lines = await this.composeLines(tenantId, current, inputs, now);
+    const updated = lines.find(line => line.id === targetLineId);
+    if (!updated) throw new AppError(409, "SALES_INVOICE_LINE_NOT_FOUND");
     const next = this.withLines(current, lines, now);
     await this.persist(tenantId, next, request.expectedVersion);
     audit({
@@ -543,6 +551,29 @@ export class SalesInvoiceService {
       if (current.lineCount < 1 || current.lines.length < 1) {
         throw new AppError(409, "SALES_INVOICE_HAS_NO_LINES");
       }
+      const beninJurisdiction = (await OrganizationRepository.getOrganization(tenantId))?.country === "BJ";
+      if (beninJurisdiction && current.lines.some(line => line.fiscalClassification?.status === "DECLARED")) {
+        const refreshed = await this.composeLines(tenantId, current, current.lines.map(line => ({
+          id: line.id, catalogItemId: line.catalogItemId, fiscalClassification: line.fiscalClassification,
+          description: line.description, unit: line.unit, quantity: line.quantity,
+          unitPrice: line.unitPrice, taxRate: line.taxRate,
+        })), new Date().toISOString());
+        const totals = SalesInvoiceCalculator.calculateDraftTotals(current.currency, refreshed, current.calculationBinding);
+        const changed = refreshed.some((line, index) =>
+          line.taxResolution !== (current.lines[index].taxResolution ?? "RESOLVED") || line.taxRate !== current.lines[index].taxRate ||
+          line.subtotal !== current.lines[index].subtotal || line.taxAmount !== current.lines[index].taxAmount ||
+          line.total !== current.lines[index].total);
+        if (changed) {
+          const revised = SalesDraftInvoiceSchema.parse({ ...current, lines: refreshed, ...totals,
+            version: current.version + 1, updatedAt: new Date().toISOString() });
+          await this.persist(tenantId, revised, current.version);
+          throw new AppError(409, "SALES_INVOICE_REVIEW_UPDATED_TOTALS");
+        }
+      }
+      if (current.taxResolution === "PENDING_RULE" || current.lines.some(line => line.taxResolution === "PENDING_RULE"))
+        throw new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE");
+      if (current.taxTotal === null || current.total === null || current.lines.some(line => line.taxRate === null || line.taxAmount === null || line.total === null))
+        throw new AppError(409, "SALES_INVOICE_REVIEW_UPDATED_TOTALS");
 
       const sequence = await SalesInvoiceRepository.getSequence(tenantId);
       const nextSequenceValue = nextSalesInvoiceSequence(sequence.lastValue);
@@ -560,7 +591,6 @@ export class SalesInvoiceService {
         currency: current.currency,
         calculationBinding: current.calculationBinding,
       });
-      const beninJurisdiction = (await OrganizationRepository.getOrganization(tenantId))?.country === "BJ";
       const hasFiscalDeclaration = beninJurisdiction && current.lines.some((line) => line.fiscalClassification?.status === "DECLARED");
       if (request.fiscalPreparation && !hasFiscalDeclaration)
         throw new AppError(409, "SALES_TREATMENT_DECLARATION_REQUIRED");
@@ -584,8 +614,10 @@ export class SalesInvoiceService {
           if (access.displayName?.trim()) fiscalOperatorSnapshot = { id: userId, name: access.displayName.trim() };
         } catch { /* Missing operator authority leaves preparation blocked. */ }
       }
-      const issued = SalesInvoiceSchema.parse({
-        ...current,
+      const { taxResolution: _draftTaxResolution, ...completeDraft } = current;
+      const issued = SalesIssuedInvoiceSchema.parse({
+        ...completeDraft,
+        lines: current.lines.map(({ taxResolution: _lineTaxResolution, ...line }) => line),
         status: "ISSUED",
         ...(fiscalOperatorSnapshot ? { fiscalOperatorSnapshot } : {}),
         ...(process.env.STAGE === "dev" && (request.fiscalPreparation || treatment) ? { fiscalPreparationIntent: {
@@ -605,7 +637,7 @@ export class SalesInvoiceService {
         issuedAt,
         version: current.version + 1,
         updatedAt: issuedAt,
-      }) as SalesIssuedInvoice;
+      });
 
       try {
         await SalesInvoiceRepository.issueAtomically({
@@ -681,13 +713,13 @@ export class SalesInvoiceService {
 
   private static withLines(
     current: SalesDraftInvoice,
-    lines: SalesInvoice["lines"],
+    lines: SalesDraftInvoice["lines"],
     timestamp: string,
   ): SalesDraftInvoice {
-    return SalesInvoiceSchema.parse({
+    return SalesDraftInvoiceSchema.parse({
       ...current,
       lines,
-      ...SalesInvoiceCalculator.calculateTotals(
+      ...SalesInvoiceCalculator.calculateDraftTotals(
         current.currency,
         lines,
         assertCalculationBinding(current.calculationBinding, current.currency),
@@ -695,7 +727,7 @@ export class SalesInvoiceService {
       lineCount: lines.length,
       version: current.version + 1,
       updatedAt: timestamp,
-    }) as SalesDraftInvoice;
+    });
   }
 
   private static assertDraftEditable(
