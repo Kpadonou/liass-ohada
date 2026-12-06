@@ -30,7 +30,7 @@ export type SalesInvoiceIssueDialogResult =
   | { kind: 'issued'; invoice: SalesIssuedInvoice; message: string | null }
   | {
       kind: 'refresh';
-      reason: 'version-conflict' | 'already-issued' | 'idempotency-reused' | 'no-lines';
+      reason: 'version-conflict' | 'already-issued' | 'idempotency-reused' | 'no-lines' | 'updated-totals';
     };
 
 @Component({
@@ -82,8 +82,8 @@ export class SalesInvoiceIssueDialogComponent {
   }
   private readonly clientRequestId = createInvoiceIssueRequestId();
 
-  protected money(value: string): string {
-    return formatExactMoney(value, this.invoice.currency, this.transloco.getActiveLang());
+  protected money(value: string | null): string {
+    return value === null ? this.transloco.translate('SALES.COMPOSER.PENDING') : formatExactMoney(value, this.invoice.currency, this.transloco.getActiveLang());
   }
 
   protected updateIssueDate(event: Event): void {
@@ -99,7 +99,8 @@ export class SalesInvoiceIssueDialogComponent {
   protected async submit(): Promise<void> {
     if (this.submitting()) return;
     this.submitted.set(true);
-    if (!this.validDate()) return;
+    if (!this.validDate() || this.invoice.taxResolution === 'PENDING_RULE' || this.invoice.total === null ||
+      (this.declaredFiscalLines.length > 0 && !this.rulesReady())) return;
 
     this.submitting.set(true);
     this.attemptStarted.set(true);
@@ -119,6 +120,8 @@ export class SalesInvoiceIssueDialogComponent {
       const code = salesInvoiceErrorCode(error);
       if (code === 'SALES_INVOICE_VERSION_CONFLICT') {
         this.dialogRef.close({ kind: 'refresh', reason: 'version-conflict' });
+      } else if (code === 'SALES_INVOICE_REVIEW_UPDATED_TOTALS') {
+        this.dialogRef.close({ kind: 'refresh', reason: 'updated-totals' });
       } else if (code === 'SALES_INVOICE_ALREADY_ISSUED') {
         this.dialogRef.close({ kind: 'refresh', reason: 'already-issued' });
       } else if (code === 'SALES_INVOICE_IDEMPOTENCY_KEY_REUSED') {

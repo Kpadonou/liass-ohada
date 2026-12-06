@@ -8,6 +8,7 @@ import type {
   SalesDraftInvoice,
   SalesInvoice,
   SalesInvoiceLine,
+  SalesDraftInvoiceLine,
   SalesIssuedInvoice,
   SalesCreditNoteSummary,
   SalesPaymentMethod,
@@ -150,7 +151,7 @@ export class SalesInvoiceDetailPage {
     });
   }
 
-  protected money(value: string, currency: string): string { return formatExactMoney(value, currency, this.transloco.getActiveLang()); }
+  protected money(value: string | null, currency: string): string { return value === null ? this.transloco.translate('SALES.COMPOSER.PENDING') : formatExactMoney(value, currency, this.transloco.getActiveLang()); }
   protected invoiceDate(value: string): string { return formatInvoiceDate(value, this.transloco.getActiveLang()); }
   protected invoiceTimestamp(value: string): string { return formatInvoiceTimestamp(value, this.transloco.getActiveLang()); }
   protected reference(invoice: SalesInvoice): string { return invoice.id.slice(-8).toUpperCase(); }
@@ -307,13 +308,14 @@ export class SalesInvoiceDetailPage {
     this.openMutationDialog(SalesInvoiceLineDialogComponent, { invoice }, '820px');
   }
 
-  protected openEditLine(line: SalesInvoiceLine): void {
+  protected openEditLine(line: SalesInvoiceLine | SalesDraftInvoiceLine): void {
+    if (line.taxRate === null) return;
     const invoice = this.invoice();
     if (!invoice || invoice.status !== 'DRAFT' || !this.capabilities.canWrite()) return;
     this.openMutationDialog(SalesInvoiceLineDialogComponent, { invoice, line }, '760px');
   }
 
-  protected confirmRemove(line: SalesInvoiceLine): void {
+  protected confirmRemove(line: SalesInvoiceLine | SalesDraftInvoiceLine): void {
     if (this.invoice()?.status !== 'DRAFT' || !this.capabilities.canWrite()) return;
     this.dialog.open(LiassConfirmationDialogComponent, {
       data: { titleKey: 'SALES.INVOICES.REMOVE_LINE.TITLE', descriptionKey: 'SALES.INVOICES.REMOVE_LINE.DESCRIPTION', descriptionParams: { description: line.description }, confirmKey: 'SALES.INVOICES.ACTIONS.REMOVE_LINE', cancelKey: 'COMMON.ACTIONS.CANCEL', tone: 'danger' },
@@ -352,7 +354,7 @@ export class SalesInvoiceDetailPage {
       .afterClosed().pipe(take(1)).subscribe((invoice: SalesInvoice | null | undefined) => { if (invoice) void this.acceptInvoice(invoice); });
   }
 
-  private async removeLine(line: SalesInvoiceLine): Promise<void> {
+  private async removeLine(line: SalesInvoiceLine | SalesDraftInvoiceLine): Promise<void> {
     const invoice = this.invoice();
     if (!invoice || invoice.status !== 'DRAFT') return;
     this.removingLineId.set(line.id);
@@ -422,11 +424,12 @@ export class SalesInvoiceDetailPage {
       'version-conflict': 'SALES.INVOICES.ISSUE.ERRORS.VERSION_CONFLICT',
       'already-issued': 'SALES.INVOICES.ISSUE.ERRORS.ALREADY_ISSUED',
       'idempotency-reused': 'SALES.INVOICES.ISSUE.ERRORS.IDEMPOTENCY_REUSED',
-      'no-lines': 'SALES.INVOICES.ISSUE.ERRORS.NO_LINES'
+      'no-lines': 'SALES.INVOICES.ISSUE.ERRORS.NO_LINES',
+      'updated-totals': 'SALES.COMPOSER.REVIEW_UPDATED_TOTALS'
     }[result.reason];
     const message = this.transloco.translate(key);
     if (result.reason === 'already-issued') this.notification.info(message);
-    else if (result.reason === 'version-conflict' || result.reason === 'no-lines') this.notification.warn(message);
+    else if (result.reason === 'version-conflict' || result.reason === 'no-lines' || result.reason === 'updated-totals') this.notification.warn(message);
     else this.notification.error(message);
   }
 

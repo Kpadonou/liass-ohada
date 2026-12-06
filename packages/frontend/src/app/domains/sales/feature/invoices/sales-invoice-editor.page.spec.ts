@@ -133,16 +133,32 @@ describe('Sales invoice composer', () => {
     expect(page['preview']()).toEqual({ subtotal: '625', taxTotal: '47', total: '672' });
     expect(fixture.nativeElement.querySelector('[formcontrolname="taxRate"]')).toBeNull();
   });
-  it('keeps classification when approval is missing, blocks save and offers guidance', async () => {
+  it('saves the classified 48888 XOF draft with pending tax and restores it', async () => {
     rules.mockResolvedValue({ status: 'UNAVAILABLE', rules: [] });
     const { page, fixture } = await editor();
     fill(page);
+    page['form'].controls.lines.at(0).patchValue({ description: 'LENOVO THINK PAD', quantity: '2', unitPrice: '24444' });
     fixture.detectChanges();
     expect(page['rateMissing'](0)).toBe(true);
     expect(page['form'].controls.lines.at(0).controls.group.value).toBe('B');
+    expect(page['preview']()).toEqual({ subtotal: '48888', taxTotal: null, total: null });
+    const saved: SalesDraftInvoice = { ...draft, customerId: 'C-1', customerSnapshot: { name: 'Client' },
+      taxResolution: 'PENDING_RULE', subtotal: '48888', taxTotal: null, total: null, lineCount: 1,
+      lines: [{ id: 'L-1', position: 1, catalogItemId: item.id, description: 'LENOVO THINK PAD',
+        unit: 'box', quantity: '2', unitPrice: '24444', taxResolution: 'PENDING_RULE',
+        fiscalClassification: { group: 'B', status: 'DECLARED' }, taxRate: null,
+        subtotal: '48888', taxAmount: null, total: null, createdAt: timestamp, updatedAt: timestamp }] };
+    create.mockResolvedValue({ data: saved, message: null });
     await page['save']();
-    expect(create).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ lines: [expect.objectContaining({
+      description: 'LENOVO THINK PAD', quantity: '2', unitPrice: '24444', taxRate: null,
+    })] }));
+    expect(page['saved']()).toEqual(saved);
+    expect(page['preview']()).toEqual({ subtotal: '48888', taxTotal: null, total: null });
     expect(fixture.nativeElement.textContent).toContain('SALES.INVOICES.FISCAL_RATE.MISSING');
+    expect(fixture.nativeElement.querySelector('a[href="/settings/fiscality"]')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.PENDING');
+    expect(fixture.nativeElement.querySelector('button[disabled]')?.textContent).toBeDefined();
   });
   it('previews fractional quantities and two-decimal currencies with exact half-up arithmetic', async () => {
     const { page } = await editor();

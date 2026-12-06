@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { SalesIssuedInvoiceSchema } from '@liass-ohada/shared/sales';
 import type {
   SalesDraftInvoice,
   SalesInvoice,
@@ -432,7 +433,7 @@ function invoice(overrides: Partial<SalesDraftInvoice> = {}): SalesDraftInvoice 
   };
 }
 function issuedInvoice(overrides: Partial<SalesInvoice> = {}): SalesInvoice {
-  return {
+  return SalesIssuedInvoiceSchema.parse({
     ...invoice(),
     status: 'ISSUED',
     invoiceNumber: '00000042',
@@ -440,7 +441,7 @@ function issuedInvoice(overrides: Partial<SalesInvoice> = {}): SalesInvoice {
     issuedAt: '2026-09-08T10:30:00.000Z',
     version: 3,
     ...overrides
-  };
+  });
 }
 function receivable(overrides: Partial<SalesInvoiceReceivable> = {}): SalesInvoiceReceivable {
   return {

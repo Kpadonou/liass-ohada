@@ -4377,6 +4377,8 @@
       "INVOICES": "Consultez et préparez vos factures."
     },
     "COMPOSER": {
+      "REVIEW_UPDATED_TOTALS": "Les montants ont été recalculés selon la règle approuvée. Vérifiez les nouveaux totaux, puis émettez la facture.",
+      "PENDING": "En attente",
       "TITLE": "Nouvelle facture",
       "SUBTITLE": "Composez la facture, enregistrez votre travail puis émettez-la après vérification.",
       "CUSTOMER": "Client",

@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { SalesIssuedInvoiceSchema } from '@liass-ohada/shared/sales';
 import type { SalesDraftInvoice, SalesInvoice } from '@liass-ohada/shared/sales';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 import { vi } from 'vitest';
@@ -74,6 +75,23 @@ describe('SalesInvoiceIssueDialogComponent', () => {
     await vi.waitFor(() => expect(fixture.componentInstance['rulesReady']()).toBe(true));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Approved rules match');
+  });
+
+  it('keeps a pending classified draft out of the issuance command', async () => {
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { ...draft(), currency: 'XOF',
+      taxResolution: 'PENDING_RULE', subtotal: '48888', taxTotal: null, total: null,
+      lines: [{ ...line(), description: 'LENOVO THINK PAD', quantity: '2', unitPrice: '24444',
+        fiscalClassification: { group: 'B', status: 'DECLARED' }, taxResolution: 'PENDING_RULE',
+        subtotal: '48888', taxRate: null, taxAmount: null, total: null }] } });
+    const fixture = TestBed.createComponent(SalesInvoiceIssueDialogComponent);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(fixture.componentInstance['rulesQuery'].isSuccess()).toBe(true));
+    fixture.detectChanges();
+    expect(issueButton(fixture.nativeElement).disabled).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Pending');
+    expect(fixture.nativeElement.querySelector('a[href="/settings/fiscality"]')).not.toBeNull();
+    await fixture.componentInstance['submit']();
+    expect(issue).not.toHaveBeenCalled();
   });
 
   it('submits the current version and server-owned-safe payload, then returns issued data', async () => {
@@ -158,7 +176,8 @@ describe('SalesInvoiceIssueDialogComponent', () => {
     ['SALES_INVOICE_VERSION_CONFLICT', 'version-conflict'],
     ['SALES_INVOICE_ALREADY_ISSUED', 'already-issued'],
     ['SALES_INVOICE_IDEMPOTENCY_KEY_REUSED', 'idempotency-reused'],
-    ['SALES_INVOICE_HAS_NO_LINES', 'no-lines']
+    ['SALES_INVOICE_HAS_NO_LINES', 'no-lines'],
+    ['SALES_INVOICE_REVIEW_UPDATED_TOTALS', 'updated-totals']
   ])('returns a refresh outcome for %s without silently retrying', async (code, reason) => {
     issue.mockRejectedValue(new HttpErrorResponse({ status: 409, error: { message: { code, message: 'Safe' } } }));
     const fixture = TestBed.createComponent(SalesInvoiceIssueDialogComponent);
@@ -188,10 +207,10 @@ function draft(): SalesDraftInvoice {
 }
 
 function issued(): SalesInvoice {
-  return {
+  return SalesIssuedInvoiceSchema.parse({
     ...draft(), status: 'ISSUED', invoiceNumber: '00000042', issueDate: '2026-09-08',
     issuedAt: '2026-09-08T10:00:00.000Z', version: 8
-  };
+  });
 }
 
 function line() {
@@ -210,7 +229,7 @@ async function settle(fixture: { detectChanges(): void }): Promise<void> {
 }
 
 const translations = {
-  SALES: { INVOICES: {
+  SALES: { COMPOSER: { PENDING: 'Pending' }, INVOICES: {
     ACTIONS: { ISSUE: 'Issue invoice' },
     FIELDS: { CUSTOMER: 'Customer', NO_CUSTOMER: 'No customer', CURRENCY: 'Currency', LINES: 'Lines', SUBTOTAL: 'Subtotal', TAX: 'Tax', TOTAL: 'Total', ISSUE_DATE: 'Invoice date' },
     ISSUE: {

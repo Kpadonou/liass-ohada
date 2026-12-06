@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import type { SalesDraftInvoice, SalesInvoice } from '@liass-ohada/shared/sales';
+import { SalesIssuedInvoiceSchema, type SalesDraftInvoice, type SalesInvoice } from '@liass-ohada/shared/sales';
 
 import { environment } from '../../../../environments/environment';
 import { SalesInvoicesApi } from './sales-invoices.api';
@@ -136,7 +136,7 @@ function invoice(overrides: Partial<SalesDraftInvoice> = {}): SalesDraftInvoice 
 }
 
 function issuedInvoice(): SalesInvoice {
-  return {
+  return SalesIssuedInvoiceSchema.parse({
     ...invoice({
       lines: [{
         id: 'L-1', position: 1, description: 'Service', quantity: '1', unitPrice: '0', taxRate: '0',
@@ -149,7 +149,7 @@ function issuedInvoice(): SalesInvoice {
     invoiceNumber: '00000042',
     issueDate: '2026-09-08',
     issuedAt: '2026-09-08T10:00:00.000Z'
-  };
+  });
 }
 
 function documentMetadata() {

@@ -19,9 +19,10 @@ import {
   SalesInvoiceTaxRateSchema,
   CreateSalesInvoiceRequestSchema,
   salesLineAmounts,
+  salesCommercialSubtotal,
   type CreateSalesInvoiceRequest,
   type SalesInvoice,
-  type SalesInvoiceLine,
+  type SalesDraftInvoiceLine,
   type SalesCustomer,
 } from '@liass-ohada/shared/sales';
 import { AuthStore } from '../../../identity/data-access/auth.store';
@@ -161,8 +162,10 @@ export class SalesInvoiceEditorPage {
     this.value();
     try {
       const payload = this.payload();
-      const parsed = CreateSalesInvoiceRequestSchema.safeParse(payload);
-      if (!parsed.success) return null;
+      if (!/^[A-Z]{3}$/.test(payload.currency ?? "")) return null;
+      if (!payload.lines?.length || payload.lines.some(line =>
+        !SalesInvoiceQuantitySchema.safeParse(line.quantity).success ||
+        !SalesInvoiceUnitPriceSchema.safeParse(line.unitPrice).success)) return null;
       const scale =
         this.saved()?.calculationBinding?.minorUnitScale ??
         new Intl.NumberFormat('en', {
@@ -174,9 +177,12 @@ export class SalesInvoiceEditorPage {
         return BigInt(w + f.padEnd(scale, '0'));
       };
       const sum = { subtotal: 0n, taxTotal: 0n, total: 0n };
+      let pending = false;
       for (const line of payload.lines ?? []) {
+        const subtotal = salesCommercialSubtotal(line.quantity, line.unitPrice, scale);
+        sum.subtotal += minor(subtotal);
+        if (line.taxRate === null) { pending = true; continue; }
         const amounts = salesLineAmounts(line.quantity, line.unitPrice, line.taxRate, scale);
-        sum.subtotal += minor(amounts.subtotal);
         sum.taxTotal += minor(amounts.taxAmount);
         sum.total += minor(amounts.total);
       }
@@ -187,8 +193,8 @@ export class SalesInvoiceEditorPage {
       };
       return {
         subtotal: format(sum.subtotal),
-        taxTotal: format(sum.taxTotal),
-        total: format(sum.total),
+        taxTotal: pending ? null : format(sum.taxTotal),
+        total: pending ? null : format(sum.total),
       };
     } catch {
       return null;
@@ -261,7 +267,7 @@ export class SalesInvoiceEditorPage {
     });
   }
 
-  private lineForm(line?: SalesInvoiceLine) {
+  private lineForm(line?: SalesDraftInvoiceLine) {
     const form = this.fb.group({
       id: [line?.id ?? ''],
       catalogItemId: [line?.catalogItemId ?? ''],
@@ -277,8 +283,8 @@ export class SalesInvoiceEditorPage {
         [Validators.required, decimalValidator(SalesInvoiceUnitPriceSchema)],
       ],
       taxRate: [
-        line?.taxRate ?? '0',
-        [Validators.required, decimalValidator(SalesInvoiceTaxRateSchema)],
+        line?.taxResolution === 'PENDING_RULE' ? '' : line?.taxRate ?? '0',
+        this.isBenin ? [] : [Validators.required, decimalValidator(SalesInvoiceTaxRateSchema)],
       ],
     });
     form.controls.group.valueChanges.subscribe((group) => {
@@ -343,8 +349,8 @@ export class SalesInvoiceEditorPage {
       if (line.controls.taxRate.value !== (rate ?? '')) line.controls.taxRate.setValue(rate ?? '');
     }
   }
-  protected money(value: string): string {
-    return formatExactMoney(value, this.form.controls.currency.value, this.i18n.getActiveLang());
+  protected money(value: string | null): string {
+    return value === null ? this.i18n.translate('SALES.COMPOSER.PENDING') : formatExactMoney(value, this.form.controls.currency.value, this.i18n.getActiveLang());
   }
   private payload(): CreateSalesInvoiceRequest {
     const raw = this.form.getRawValue();
@@ -371,7 +377,7 @@ export class SalesInvoiceEditorPage {
             }),
         quantity: line.quantity,
         unitPrice: line.unitPrice,
-        taxRate: line.taxRate,
+        taxRate: this.isBenin && line.group && !line.taxRate ? null : line.taxRate,
       })),
     };
   }
@@ -403,23 +409,15 @@ export class SalesInvoiceEditorPage {
         this.error.set(this.i18n.translate('SALES.COMPOSER.INVALID'));
         return;
       }
-      if (this.isBenin && this.form.getRawValue().lines.some((l) => !!l.group)) {
-        try {
-          const view = await this.rulesQuery.refetch();
-          if (view.isError) throw view.error;
-          for (const line of this.form.controls.lines.controls) {
-            if (
-              line.controls.group.value &&
-              salesApprovedRate(view.data, line.controls.group.value) !==
-                line.controls.taxRate.value
-            ) {
-              this.applyRates();
-              this.error.set(this.i18n.translate('SALES.INVOICES.FISCAL_RATE.CHANGED'));
-              return;
-            }
-          }
-        } catch {
-          this.error.set(this.i18n.translate('SALES.INVOICES.FISCAL_RATE.UNAVAILABLE'));
+      if (this.isBenin && this.form.getRawValue().lines.some(l => !!l.group)) {
+        const view = await this.rulesQuery.refetch().catch(() => null);
+        if (view?.data && !view.isError) this.applyRates();
+        const stale = view?.data?.status === 'APPROVED' && this.form.getRawValue().lines.some(l => {
+          if (!l.group || !l.taxRate) return false;
+          return salesApprovedRate(view.data, l.group) !== l.taxRate;
+        });
+        if (stale) {
+          this.error.set(this.i18n.translate('SALES.INVOICES.FISCAL_RATE.CHANGED'));
           return;
         }
       }
@@ -457,7 +455,7 @@ export class SalesInvoiceEditorPage {
       );
       // Keep the mounted form; reload/deep links now resume the accepted draft.
       if (!this.invoiceId) this.location.replaceState(`/sales/invoices/${result.data.id}/edit`);
-      if (issue && result.data.status === 'DRAFT') await this.issue(result.data);
+      if (issue && result.data.status === 'DRAFT' && result.data.taxResolution !== 'PENDING_RULE') await this.issue(result.data);
     } catch (error) {
       const ambiguous = !(error instanceof HttpErrorResponse) || error.status === 408 || isAmbiguousSalesInvoiceIssueFailure(error);
       const attemptedCreateId = !this.saved() ? this.attempt?.request.clientRequestId : undefined;
@@ -501,6 +499,18 @@ export class SalesInvoiceEditorPage {
       this.leaving = true;
       await this.router.navigate(['/sales/invoices', result.invoice.id]);
     } else if (result?.kind === 'refresh') {
+      if (result.reason === 'updated-totals') {
+        try {
+          const refreshed = await this.api.get(invoice.id);
+          if (refreshed.status === 'DRAFT') {
+            this.hydrate(refreshed);
+            this.cache.setQueryData(this.queries.detailKey(refreshed.id), refreshed);
+            this.locked.set(false);
+            this.error.set(this.i18n.translate('SALES.COMPOSER.REVIEW_UPDATED_TOTALS'));
+            return;
+          }
+        } catch { /* Keep the current draft visible and require a safe reload. */ }
+      }
       this.locked.set(true);
       this.error.set(this.i18n.translate('SALES.INVOICES.ERRORS.CONFLICT'));
     }

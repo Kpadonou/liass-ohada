@@ -41,8 +41,8 @@ export class SalesInvoicesPage {
   protected readonly hasPrevious = computed(() => this.cursorHistory().length > 0);
   protected readonly hasNext = computed(() => !!this.invoicesQuery.data()?.nextCursor);
 
-  protected money(value: string, currency: string): string {
-    return formatExactMoney(value, currency, this.transloco.getActiveLang());
+  protected money(value: string | null, currency: string): string {
+    return value === null ? this.transloco.translate('SALES.COMPOSER.PENDING') : formatExactMoney(value, currency, this.transloco.getActiveLang());
   }
 
   protected reference(invoice: SalesInvoiceSummary): string { return invoice.id.slice(-8).toUpperCase(); }

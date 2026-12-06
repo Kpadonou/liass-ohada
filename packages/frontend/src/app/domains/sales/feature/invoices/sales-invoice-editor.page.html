@@ -258,7 +258,7 @@
           <liass-button
             variant="solid"
             icon="publish"
-            [disabled]="busy() || locked() || !preview()"
+            [disabled]="busy() || locked() || !preview() || preview()?.taxTotal === null"
             (pressed)="save(true)"
             >{{ 'SALES.INVOICES.ACTIONS.ISSUE' | transloco }}</liass-button
           >

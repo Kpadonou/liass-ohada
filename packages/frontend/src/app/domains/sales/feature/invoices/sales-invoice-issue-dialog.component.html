@@ -127,7 +127,7 @@
     variant="solid"
     icon="publish"
     [loading]="submitting()"
-    [disabled]="!validDate()"
+    [disabled]="!validDate() || invoice.taxResolution === 'PENDING_RULE' || invoice.total === null || (declaredFiscalLines.length > 0 && !rulesReady())"
     (pressed)="submit()"
   >
     {{ (ambiguous() ? 'SALES.INVOICES.ISSUE.RETRY' : 'SALES.INVOICES.ACTIONS.ISSUE') | transloco }}

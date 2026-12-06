@@ -4377,6 +4377,8 @@
       "INVOICES": "View and prepare invoices."
     },
     "COMPOSER": {
+      "REVIEW_UPDATED_TOTALS": "Amounts were recalculated under the approved rule. Review the new totals, then issue the invoice.",
+      "PENDING": "Pending",
       "TITLE": "New invoice",
       "SUBTITLE": "Compose your invoice, save your work and issue it after review.",
       "CUSTOMER": "Customer",
