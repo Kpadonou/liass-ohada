@@ -7,8 +7,8 @@ import {
   type TransactWriteItem,
 } from "@aws-sdk/client-dynamodb";
 import { unmarshall } from "@aws-sdk/util-dynamodb";
-import type { WorkspaceSummary } from "@liass-ohada/shared";
-import type { CabinetRole } from "@liass-ohada/shared";
+import type { WorkspaceSummary } from "@liass-ohada/shared/shared";
+import type { CabinetRole } from "@liass-ohada/shared/shared";
 import { AppError } from "../app-error";
 import { config, dynamoClient } from "../dynamo-client";
 import { KeyFactory } from "../key-builder";

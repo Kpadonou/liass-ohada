@@ -9,7 +9,7 @@ import {
   RESTAURANTS_TRANSACTION_PERMISSIONS,
   RESTAURANTS_SERVICE_PERMISSIONS,
 } from "@liass-ohada/shared/shared";
-import type { AccountingAccessMode } from "@liass-ohada/shared";
+import type { AccountingAccessMode } from "@liass-ohada/shared/shared";
 import {
   ACCOUNTING_PRODUCT_MODULE_PERMISSIONS,
   SALES_PERMISSIONS,

@@ -11,7 +11,7 @@ import {
   ListCabinetDossiersRequestSchema,
   Organization,
   WorkspaceSummary,
-} from "@liass-ohada/shared";
+} from "@liass-ohada/shared/shared";
 import { randomUUID } from "crypto";
 import { AppError } from "../app-error";
 import { CabinetDossierRepository } from "../repositories/cabinet-dossier-repository";

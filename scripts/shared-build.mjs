@@ -65,6 +65,20 @@ export function withHeapSize(nodeOptions, heapSize) {
     .join(" ");
 }
 
+export function assertIsolatedEsmOutputs(outputs) {
+  const paths = Object.keys(outputs);
+  const chunks = paths.filter((file) => path.basename(file).startsWith("chunk-"));
+  if (chunks.length > 0) {
+    throw new Error(`Shared ESM output contains cross-entry chunks: ${chunks.join(", ")}`);
+  }
+
+  for (const [file, contents] of Object.entries(outputs)) {
+    if (file.endsWith(".mjs") && /(?:from\s*|import\s*)["'](?:\.\.?\/)*chunk-[^"']+\.mjs["']/.test(contents)) {
+      throw new Error(`Shared ESM entry depends on a cross-entry chunk: ${file}`);
+    }
+  }
+}
+
 export async function fingerprintFiles(root, relativeFiles) {
   const hash = createHash("sha256");
 
@@ -186,6 +200,12 @@ async function verifyDeclaredOutputs() {
       );
     }
   }
+
+  const outputPaths = await listFiles(sharedDist);
+  const outputContents = Object.fromEntries(await Promise.all(
+    outputPaths.map(async (file) => [file, await readFile(file, "utf8")]),
+  ));
+  assertIsolatedEsmOutputs(outputContents);
 
   // These fields once existed in the runtime bundle but disappeared from
   // tsup's bundled declarations. Check the consumer entry and emitted schema.

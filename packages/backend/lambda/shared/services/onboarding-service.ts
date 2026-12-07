@@ -9,7 +9,7 @@ import {
   Organization,
   ProductCode,
   WorkspaceSummary,
-} from "@liass-ohada/shared";
+} from "@liass-ohada/shared/shared";
 import { randomUUID } from "crypto";
 import { AppError } from "../app-error";
 import { OnboardingRepository } from "../repositories/onboarding-repository";

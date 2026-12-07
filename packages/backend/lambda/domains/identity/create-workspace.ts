@@ -1,7 +1,7 @@
 import { createAuthenticatedHandler } from "@/lambda/shared/middleware/handler-wrapper";
 import { OnboardingService } from "@/lambda/shared/services/onboarding-service";
 import { UserProfileService } from "@/lambda/shared/services/user-profile-service";
-import { CreateInitialWorkspaceRequestSchema } from "@liass-ohada/shared";
+import { CreateInitialWorkspaceRequestSchema } from "@liass-ohada/shared/shared";
 
 export const handler = createAuthenticatedHandler(
   CreateInitialWorkspaceRequestSchema,

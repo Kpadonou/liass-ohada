@@ -1,4 +1,4 @@
-import type { CabinetRole } from "@liass-ohada/shared";
+import type { CabinetRole } from "@liass-ohada/shared/shared";
 import { AppError } from "../app-error";
 import {
   CabinetMemberRecord,

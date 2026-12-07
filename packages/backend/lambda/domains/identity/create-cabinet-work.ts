@@ -1,6 +1,6 @@
 import { createCabinetHandler } from "@/lambda/shared/middleware/handler-wrapper";
 import { CabinetOperationsService } from "@/lambda/shared/services/cabinet-operations-service";
-import { CreateAccountingWorkRequestSchema } from "@liass-ohada/shared";
+import { CreateAccountingWorkRequestSchema } from "@liass-ohada/shared/shared";
 
 export const handler = createCabinetHandler(
   CreateAccountingWorkRequestSchema,

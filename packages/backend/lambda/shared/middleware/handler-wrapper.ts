@@ -1,7 +1,7 @@
 import { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
 import { z } from "zod";
-import type { CabinetRole } from "@liass-ohada/shared";
-import type { AccountingAccessMode } from "@liass-ohada/shared";
+import type { CabinetRole } from "@liass-ohada/shared/shared";
+import type { AccountingAccessMode } from "@liass-ohada/shared/shared";
 import type { ProductCode } from "@liass-ohada/shared/shared";
 import { isDomainPermission } from "../authorization/domain-permission";
 import type { DomainPermission } from "../authorization/domain-permission";

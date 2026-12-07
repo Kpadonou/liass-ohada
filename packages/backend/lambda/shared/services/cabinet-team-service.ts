@@ -10,7 +10,7 @@ import {
   ReplaceCabinetMemberAssignmentsRequest,
   UpdateCabinetMemberRoleRequest,
   UpdateCabinetMemberStatusRequest,
-} from "@liass-ohada/shared";
+} from "@liass-ohada/shared/shared";
 import { AppError } from "../app-error";
 import {
   CabinetDossierAssignmentRecord,

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   AuthorityArtifactSchema,
   SalesTimezoneAuthoritySchema,
-} from "@liass-ohada/shared/sales";
+} from "@liass-ohada/shared/sales-issuance-authority";
 import { KeyFactory } from "@/lambda/shared/key-builder";
 import { AppError } from "@/lambda/shared/app-error";
 import { RevisionStore } from "@/lambda/shared/authority/revision-store";

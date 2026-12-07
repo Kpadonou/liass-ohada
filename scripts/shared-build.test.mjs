@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   fingerprintDirectory,
   fingerprintFiles,
+  assertIsolatedEsmOutputs,
   resolveHeapSize,
   withHeapSize,
 } from "./shared-build.mjs";
@@ -35,6 +36,19 @@ test("sets one shared-build heap option while preserving other Node options", ()
     withHeapSize("--trace-warnings --max-old-space-size=1024", 6144),
     "--trace-warnings --max-old-space-size=6144",
   );
+});
+
+test("rejects generated cross-entry ESM chunks", () => {
+  assert.doesNotThrow(() => assertIsolatedEsmOutputs({
+    "dist/sales/index.mjs": "export const sales = true;\n",
+    "dist/restaurants/index.mjs": "export const restaurants = true;\n",
+  }));
+  assert.throws(() => assertIsolatedEsmOutputs({
+    "dist/chunk-ABC123.mjs": "export const shared = true;\n",
+  }), /cross-entry chunks/);
+  assert.throws(() => assertIsolatedEsmOutputs({
+    "dist/sales/index.mjs": 'import "../chunk-ABC123.mjs";\n',
+  }), /depends on a cross-entry chunk/);
 });
 
 test("input and output fingerprints detect source edits and missing output files", async () => {

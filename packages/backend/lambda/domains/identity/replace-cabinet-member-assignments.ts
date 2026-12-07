@@ -1,6 +1,6 @@
 import { createCabinetHandler } from "@/lambda/shared/middleware/handler-wrapper";
 import { CabinetTeamService } from "@/lambda/shared/services/cabinet-team-service";
-import { ReplaceCabinetMemberAssignmentsRequestSchema } from "@liass-ohada/shared";
+import { ReplaceCabinetMemberAssignmentsRequestSchema } from "@liass-ohada/shared/shared";
 import { z } from "zod";
 
 const RequestSchema = ReplaceCabinetMemberAssignmentsRequestSchema.extend({

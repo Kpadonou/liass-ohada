@@ -14,7 +14,7 @@ import {
   OrganizationSchema,
   WorkspaceSummary,
   WorkspaceSummarySchema,
-} from "@liass-ohada/shared";
+} from "@liass-ohada/shared/shared";
 import { z } from "zod";
 import { config, dynamoClient } from "../dynamo-client";
 import { KeyFactory } from "../key-builder";

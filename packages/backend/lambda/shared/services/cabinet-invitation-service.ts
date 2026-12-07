@@ -10,7 +10,7 @@ import {
   ListCabinetInvitationsRequest,
   ListCabinetInvitationsResponseSchema,
   ResendCabinetInvitationResponseSchema,
-} from "@liass-ohada/shared";
+} from "@liass-ohada/shared/shared";
 import { randomUUID } from "crypto";
 import {
   normalizeInvitationEmail as normalizeEmail,

@@ -11,7 +11,7 @@ import type {
   UpdateAccountingWorkStatusRequest,
   UpdateCabinetDeadlineRequest,
   UpdateCabinetDeadlineStatusRequest,
-} from "@liass-ohada/shared";
+} from "@liass-ohada/shared/shared";
 import {
   AccountingWorkSchema,
   CabinetDeadlineSchema,
@@ -25,7 +25,7 @@ import {
   UpdateAccountingWorkStatusRequestSchema,
   UpdateCabinetDeadlineRequestSchema,
   UpdateCabinetDeadlineStatusRequestSchema,
-} from "@liass-ohada/shared";
+} from "@liass-ohada/shared/shared";
 import { randomUUID } from "crypto";
 import { AppError } from "../app-error";
 import { KeyFactory } from "../key-builder";

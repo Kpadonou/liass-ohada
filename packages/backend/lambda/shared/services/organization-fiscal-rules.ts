@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { GetItemCommand, TransactWriteItemsCommand } from "@aws-sdk/client-dynamodb";
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import { z } from "zod";
-import { BeninSalesProjectionScopeSchema } from "@liass-ohada/shared/fiscal-compliance";
+import { BeninSalesProjectionScopeSchema } from "@liass-ohada/shared/fiscal-compliance/sales-projection-scope";
 import { config, dynamoClient } from "../dynamo-client";
 import { KeyFactory as K } from "../key-builder";
 import { TenantAccessService } from "./tenant-access-service";

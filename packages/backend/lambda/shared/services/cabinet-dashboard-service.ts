@@ -1,4 +1,4 @@
-import type { AccountingWorkStatus } from "@liass-ohada/shared";
+import type { AccountingWorkStatus } from "@liass-ohada/shared/shared";
 import type {
   CabinetDashboardResponse,
   CabinetDashboardScope,

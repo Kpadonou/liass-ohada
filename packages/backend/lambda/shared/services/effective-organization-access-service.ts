@@ -1,4 +1,4 @@
-import type { AccountingAccessMode, CabinetRole } from "@liass-ohada/shared";
+import type { AccountingAccessMode, CabinetRole } from "@liass-ohada/shared/shared";
 import type { DomainPermission } from "../authorization/domain-permission";
 import { AppError } from "../app-error";
 import { AccountingAuthorizationRepository } from "../repositories/accounting-authorization-repository";

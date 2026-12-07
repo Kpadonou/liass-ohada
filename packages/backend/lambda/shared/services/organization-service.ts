@@ -1,5 +1,5 @@
 import { TransactWriteItem } from "@aws-sdk/client-dynamodb";
-import { Organization } from "@liass-ohada/shared";
+import { Organization } from "@liass-ohada/shared/shared";
 import { z } from "zod";
 import { OrganizationRepository } from "../repositories/organization-repository";
 

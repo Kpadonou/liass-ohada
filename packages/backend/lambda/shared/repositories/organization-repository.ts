@@ -1,6 +1,6 @@
 import { GetItemCommand, TransactWriteItem } from "@aws-sdk/client-dynamodb";
 import { unmarshall } from "@aws-sdk/util-dynamodb";
-import { Organization, OrganizationSchema } from "@liass-ohada/shared";
+import { Organization, OrganizationSchema } from "@liass-ohada/shared/shared";
 import { config, dynamoClient } from "../dynamo-client";
 import { KeyFactory } from "../key-builder";
 

@@ -3,7 +3,7 @@ import {
   CurrencyCode,
   SalesSettings,
   SalesSettingsSchema,
-} from "@liass-ohada/shared/sales";
+} from "@liass-ohada/shared/sales-settings";
 import { z } from "zod";
 import { SalesSettingsRepository } from "./sales-settings-repository";
 

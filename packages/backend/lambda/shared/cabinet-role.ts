@@ -1,4 +1,4 @@
-import type { CabinetRole } from "@liass-ohada/shared";
+import type { CabinetRole } from "@liass-ohada/shared/shared";
 
 const CABINET_ROLES: readonly CabinetRole[] = [
   "CABINET_ADMIN",

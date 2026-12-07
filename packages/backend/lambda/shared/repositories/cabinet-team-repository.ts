@@ -14,7 +14,7 @@ import type {
   CabinetInvitationStatus,
   CabinetMemberStatus,
   CabinetRole,
-} from "@liass-ohada/shared";
+} from "@liass-ohada/shared/shared";
 import { config, dynamoClient } from "../dynamo-client";
 import { KeyFactory } from "../key-builder";
 import { resolveCabinetRole } from "../cabinet-role";

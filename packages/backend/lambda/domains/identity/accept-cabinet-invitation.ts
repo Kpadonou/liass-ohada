@@ -1,6 +1,6 @@
 import { createAuthenticatedHandler } from "@/lambda/shared/middleware/handler-wrapper";
 import { CabinetInvitationService } from "@/lambda/shared/services/cabinet-invitation-service";
-import { AcceptCabinetInvitationRequestSchema } from "@liass-ohada/shared";
+import { AcceptCabinetInvitationRequestSchema } from "@liass-ohada/shared/shared";
 
 export const handler = createAuthenticatedHandler(
   AcceptCabinetInvitationRequestSchema,

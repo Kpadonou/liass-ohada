@@ -29,6 +29,15 @@
       "fiscal-compliance": [
         "dist/fiscal-compliance/index.d.ts"
       ],
+      "fiscal-compliance/sales-projection-scope": [
+        "dist/fiscal-compliance/sales-projection-scope-entry.d.ts"
+      ],
+      "sales-issuance-authority": [
+        "dist/sales/issuance-authority-entry.d.ts"
+      ],
+      "sales-settings": [
+        "dist/sales/settings-entry.d.ts"
+      ],
       "restaurants": [
         "dist/restaurants/index.d.ts"
       ],
@@ -78,6 +87,21 @@
       "import": "./dist/fiscal-compliance/index.mjs",
       "require": "./dist/fiscal-compliance/index.js"
     },
+    "./fiscal-compliance/sales-projection-scope": {
+      "types": "./dist/fiscal-compliance/sales-projection-scope-entry.d.ts",
+      "import": "./dist/fiscal-compliance/sales-projection-scope-entry.mjs",
+      "require": "./dist/fiscal-compliance/sales-projection-scope-entry.js"
+    },
+    "./sales-issuance-authority": {
+      "types": "./dist/sales/issuance-authority-entry.d.ts",
+      "import": "./dist/sales/issuance-authority-entry.mjs",
+      "require": "./dist/sales/issuance-authority-entry.js"
+    },
+    "./sales-settings": {
+      "types": "./dist/sales/settings-entry.d.ts",
+      "import": "./dist/sales/settings-entry.mjs",
+      "require": "./dist/sales/settings-entry.js"
+    },
     "./restaurants": {
       "types": "./dist/restaurants/index.d.ts",
       "import": "./dist/restaurants/index.mjs",
@@ -94,7 +118,7 @@
   ],
   "scripts": {
     "clean": "rm -rf dist",
-    "build": "node ../../scripts/shared-build.mjs build src/index.ts src/accounting/index.ts src/projects/index.ts src/treasury/index.ts src/sales/index.ts src/fiscal-compliance/index.ts src/restaurants/index.ts src/restaurants/quantity.ts src/shared/index.ts src/backend.ts --format cjs,esm --sourcemap --clean"
+    "build": "node ../../scripts/shared-build.mjs build src/index.ts src/accounting/index.ts src/projects/index.ts src/treasury/index.ts src/sales/index.ts src/fiscal-compliance/index.ts src/fiscal-compliance/sales-projection-scope-entry.ts src/sales/issuance-authority-entry.ts src/sales/settings-entry.ts src/restaurants/index.ts src/restaurants/quantity.ts src/shared/index.ts src/backend.ts --format cjs,esm --sourcemap --no-splitting --clean"
   },
   "dependencies": {
     "zod": "4.6.6"

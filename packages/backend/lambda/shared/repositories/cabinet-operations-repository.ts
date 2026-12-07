@@ -12,7 +12,7 @@ import type {
   AccountingWorkStatus,
   CabinetDeadline,
   CabinetDeadlineStatus,
-} from "@liass-ohada/shared";
+} from "@liass-ohada/shared/shared";
 import { config, dynamoClient } from "../dynamo-client";
 import { KeyFactory } from "../key-builder";
 
