@@ -2,6 +2,7 @@ import { Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
+  ElementRef,
   HostListener,
   QueryList,
   ViewChildren,
@@ -81,6 +82,7 @@ import {
 })
 export class SalesInvoiceEditorPage {
   @ViewChildren('invoiceItemSelect') private invoiceItemSelects!: QueryList<LiassSearchableSelectComponent>;
+  @ViewChildren('invoiceItemRow', { read: ElementRef }) private invoiceItemRows!: QueryList<ElementRef<HTMLElement>>;
   private readonly location = inject(Location);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly auth = inject(AuthStore);
@@ -304,9 +306,12 @@ export class SalesInvoiceEditorPage {
   }
   protected addLine(): void {
     if (!this.busy() && !this.locked() && this.form.controls.lines.length < 100) {
-      this.form.controls.lines.insert(0, this.lineForm());
+      this.form.controls.lines.push(this.lineForm());
       this.form.markAsDirty();
-      window.setTimeout(() => this.invoiceItemSelects?.first?.focusInput({ preventScroll: true }));
+      window.setTimeout(() => {
+        this.invoiceItemRows?.last?.nativeElement.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        this.invoiceItemSelects?.last?.focusInput({ preventScroll: true });
+      });
     }
   }
   protected removeLine(index: number): void {
