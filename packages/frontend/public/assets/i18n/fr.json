@@ -4410,6 +4410,8 @@
       "CUSTOMER": "Client",
       "CUSTOMER_NAME_LOADING": "Chargement du nom du client…",
       "CUSTOMER_NAME_UNAVAILABLE": "Nom du client indisponible. Recherchez puis sélectionnez de nouveau le client.",
+      "TAX_PENDING_INDICATOR": "Taxe en attente",
+      "TAX_RULES_PENDING": "Une règle de taxation approuvée manque pour une ou plusieurs lignes. Les montants HT et taxes restent en attente et l’émission est bloquée jusqu’à l’approbation de la règle.",
       "CREATE_CUSTOMER": "Créer un client",
       "LINES": "Lignes de facture",
       "ITEM": "Article ou prestation",

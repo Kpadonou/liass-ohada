@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { TranslocoTestingModule } from '@ngneat/transloco';
+import { TranslocoService, TranslocoTestingModule } from '@ngneat/transloco';
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { vi } from 'vitest';
 import { of } from 'rxjs';
@@ -184,8 +184,10 @@ describe('Sales invoice composer', () => {
     }] }));
     expect(page['saved']()).toEqual(saved);
     expect(page['preview']()).toEqual({ subtotal: null, taxTotal: null, total: '48888', lineTotals: ['48888'] });
-    expect(fixture.nativeElement.textContent).toContain('SALES.INVOICES.FISCAL_RATE.MISSING');
-    expect(fixture.nativeElement.querySelector('a[href="/settings/fiscality"]')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.TAX_PENDING_INDICATOR');
+    expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.TAX_RULES_PENDING');
+    expect(fixture.nativeElement.textContent).not.toContain('SALES.INVOICES.FISCAL_RATE.MISSING');
+    expect(fixture.nativeElement.querySelectorAll('a[href="/settings/fiscality"]')).toHaveLength(1);
     expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.PENDING');
     expect(fixture.nativeElement.querySelector('button[disabled]')?.textContent).toBeDefined();
   });
@@ -234,6 +236,17 @@ describe('Sales invoice composer', () => {
     page['form'].controls.currency.setValue('EUR'); fill(page);
     page['form'].controls.lines.at(0).patchValue({ quantity: '2.5', unitPrice: '10.01' });
     expect(page['preview']()).toEqual({ subtotal: '23.28', taxTotal: '1.75', total: '25.03', lineTotals: ['25.03'] });
+  });
+  it('formats displayed money with currency grouping and the active language decimal separator', async () => {
+    const { page } = await editor();
+    const i18n = TestBed.inject(TranslocoService);
+
+    expect(page['money']('1234567')).toBe('1 234 567 XOF');
+    page['form'].controls.currency.setValue('EUR');
+    expect(page['money']('24444.50')).toBe('24 444,50 EUR');
+
+    i18n.setActiveLang('en');
+    expect(page['money']('1234567.50')).toBe('1,234,567.50 EUR');
   });
   it('requires explicit entry for incompatible reference currency and does not convert', async () => {
     const { page } = await editor();

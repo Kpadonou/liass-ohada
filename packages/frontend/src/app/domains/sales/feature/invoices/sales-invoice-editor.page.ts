@@ -44,6 +44,7 @@ import { LiassCardComponent } from '../../../../shared/ui/card/card.component';
 import { LiassButtonComponent } from '../../../../shared/ui/button/button.component';
 import { LiassSkeletonComponent } from '../../../../shared/ui/skeleton/skeleton.component';
 import { LiassSearchableSelectComponent } from '../../../../shared/ui/searchable-select/searchable-select.component';
+import { LiassStatusChipComponent } from '../../../../shared/ui/status-chip/status-chip.component';
 import { SalesInvoicesApi } from '../../data-access/sales-invoices.api';
 import { SalesInvoicesQueries } from '../../data-access/sales-invoices.queries';
 import { SalesCustomersQueries } from '../../data-access/sales-customers.queries';
@@ -77,6 +78,7 @@ import {
     LiassButtonComponent,
     LiassSkeletonComponent,
     LiassSearchableSelectComponent,
+    LiassStatusChipComponent,
   ],
   templateUrl: './sales-invoice-editor.page.html',
 })
@@ -383,6 +385,11 @@ export class SalesInvoiceEditorPage {
       (!this.fiscality.current(this.rulesContext) ||
         salesApprovedRate(this.rulesQuery.data(), group) === undefined)
     );
+  }
+  protected hasMissingFiscalRules(): boolean {
+    this.value();
+    this.rulesQuery.data();
+    return this.form.controls.lines.controls.some((_line, index) => this.rateMissing(index));
   }
   protected priceUnavailable(index: number): boolean {
     const line = this.form.controls.lines.at(index).getRawValue();

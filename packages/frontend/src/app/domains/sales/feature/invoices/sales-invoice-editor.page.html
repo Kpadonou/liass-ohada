@@ -71,10 +71,9 @@
                     </div>
                   </div>
                   @if (rateMissing(index)) {
-                    <p class="pl-7 text-xs text-warning-700 dark:text-warning-300" role="alert">
-                      {{ 'SALES.INVOICES.FISCAL_RATE.MISSING' | transloco }}
-                      <a class="underline" routerLink="/settings/fiscality">{{ 'SALES.COMPOSER.CONFIGURE' | transloco }}</a>
-                    </p>
+                    <div class="pl-7" role="status">
+                      <liass-status-chip size="sm" tone="warning" [label]="'SALES.COMPOSER.TAX_PENDING_INDICATOR' | transloco" />
+                    </div>
                   }
                   @if (priceUnavailable(index)) {
                     <p class="pl-7 text-xs text-danger-600" role="alert">{{ 'SALES.COMPOSER.PRICE_CURRENCY_MISMATCH' | transloco }}</p>
@@ -108,7 +107,14 @@
 
         <div class="flex justify-end border-t border-app-border pt-4" aria-live="polite">
           @if (preview(); as totals) {
-            <dl class="w-full space-y-2 text-sm sm:max-w-sm">
+            <div class="w-full space-y-3 sm:max-w-sm">
+              @if (hasMissingFiscalRules()) {
+                <div class="rounded-app-control border border-warning-200 bg-warning-50/70 p-3 text-xs text-warning-800 dark:border-warning-900/70 dark:bg-warning-950/25 dark:text-warning-200" role="alert">
+                  <p>{{ 'SALES.COMPOSER.TAX_RULES_PENDING' | transloco }}</p>
+                  <a class="mt-1 inline-block font-medium underline" routerLink="/settings/fiscality">{{ 'SALES.COMPOSER.CONFIGURE' | transloco }}</a>
+                </div>
+              }
+              <dl class="space-y-2 text-sm">
               @if (totals.provisionalTtcSubtotal !== undefined) {
                 @if (totals.provisionalTtcSubtotal !== null) {
                   <div class="flex justify-between gap-4 border-t border-app-border pt-2 font-semibold">
@@ -130,7 +136,8 @@
               @if (pendingReviewAvailable()) {
                 <p class="text-xs text-app-text-secondary" role="status">{{ 'SALES.COMPOSER.SAVE_TO_REFRESH_RULE' | transloco }}</p>
               }
-            </dl>
+              </dl>
+            </div>
           } @else { <p class="text-sm text-app-text-secondary">{{ 'SALES.COMPOSER.INCOMPLETE' | transloco }}</p> }
         </div>
         @if (error()) { <p role="alert" class="text-sm text-danger-600">{{ error() }}</p> }

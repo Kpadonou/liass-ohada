@@ -4410,6 +4410,8 @@
       "CUSTOMER": "Customer",
       "CUSTOMER_NAME_LOADING": "Loading customer name…",
       "CUSTOMER_NAME_UNAVAILABLE": "Customer name unavailable. Search for and select the customer again.",
+      "TAX_PENDING_INDICATOR": "Tax pending",
+      "TAX_RULES_PENDING": "An approved tax rule is missing for one or more lines. HT and tax amounts remain pending, and issuance is blocked until the rule is approved.",
       "CREATE_CUSTOMER": "Create customer",
       "LINES": "Invoice lines",
       "ITEM": "Product or service",
