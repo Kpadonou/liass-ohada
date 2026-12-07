@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { vi } from 'vitest';
+import { of } from 'rxjs';
 import type { SalesDraftInvoice } from '@liass-ohada/shared/sales';
 import { SalesInvoiceEditorPage } from './sales-invoice-editor.page';
 import { AuthStore } from '../../../identity/data-access/auth.store';
@@ -19,7 +20,6 @@ const timestamp = '2026-12-05T10:00:00.000Z';
 const item = {
   id: 'ITEM-1',
   name: 'Article',
-  description: 'Catalog description',
   unit: 'box',
   itemType: 'PRODUCT' as const,
   isActive: true,
@@ -27,7 +27,7 @@ const item = {
   createdAt: timestamp,
   updatedAt: timestamp,
   fiscalClassification: { group: 'B' as const, status: 'DECLARED' as const },
-  referenceSellingPrice: { amount: '250', currency: 'XOF', taxBasis: 'EXCLUSIVE' as const },
+  referenceSellingPrice: { amount: '250', currency: 'XOF' },
 };
 const draft: SalesDraftInvoice = {
   id: 'INV-1',
@@ -123,14 +123,14 @@ describe('Sales invoice composer', () => {
     fill(page);
     fixture.detectChanges();
     expect(page['form'].controls.lines.at(0).getRawValue()).toMatchObject({
-      description: 'Catalog description',
+      description: 'Article',
       unit: 'box',
       group: 'B',
       unitPrice: '250',
       taxRate: '7.5',
     });
     page['form'].controls.lines.at(0).controls.quantity.setValue('2.5');
-    expect(page['preview']()).toEqual({ subtotal: '625', taxTotal: '47', total: '672' });
+    expect(page['preview']()).toEqual({ subtotal: '581', taxTotal: '44', total: '625', lineTotals: ['625'] });
     expect(fixture.nativeElement.querySelector('[formcontrolname="taxRate"]')).toBeNull();
   });
   it('saves the classified 48888 XOF draft with pending tax and restores it', async () => {
@@ -141,30 +141,46 @@ describe('Sales invoice composer', () => {
     fixture.detectChanges();
     expect(page['rateMissing'](0)).toBe(true);
     expect(page['form'].controls.lines.at(0).controls.group.value).toBe('B');
-    expect(page['preview']()).toEqual({ subtotal: '48888', taxTotal: null, total: null });
+    expect(page['preview']()).toEqual({ subtotal: null, taxTotal: null, total: '48888', lineTotals: ['48888'] });
     const saved: SalesDraftInvoice = { ...draft, customerId: 'C-1', customerSnapshot: { name: 'Client' },
-      taxResolution: 'PENDING_RULE', subtotal: '48888', taxTotal: null, total: null, lineCount: 1,
-      lines: [{ id: 'L-1', position: 1, catalogItemId: item.id, description: 'LENOVO THINK PAD',
-        unit: 'box', quantity: '2', unitPrice: '24444', taxResolution: 'PENDING_RULE',
+      taxResolution: 'PENDING_RULE_TTC', subtotal: null, taxTotal: null, total: '48888', lineCount: 1,
+      lines: [{ id: 'L-1', position: 1, catalogItemId: item.id, catalogItemVersion: 1, description: 'LENOVO THINK PAD',
+        unit: 'box', quantity: '2', unitPrice: '24444', sellingPrice: { amount: '24444', taxBasis: 'INCLUSIVE' }, taxResolution: 'PENDING_RULE_TTC',
         fiscalClassification: { group: 'B', status: 'DECLARED' }, taxRate: null,
-        subtotal: '48888', taxAmount: null, total: null, createdAt: timestamp, updatedAt: timestamp }] };
+        subtotal: null, taxAmount: null, total: '48888', createdAt: timestamp, updatedAt: timestamp }] };
     create.mockResolvedValue({ data: saved, message: null });
     await page['save']();
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ lines: [expect.objectContaining({
-      description: 'LENOVO THINK PAD', quantity: '2', unitPrice: '24444', taxRate: null,
-    })] }));
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ lines: [{
+      catalogItemId: item.id, catalogItemVersion: 1, quantity: '2'
+    }] }));
     expect(page['saved']()).toEqual(saved);
-    expect(page['preview']()).toEqual({ subtotal: '48888', taxTotal: null, total: null });
+    expect(page['preview']()).toEqual({ subtotal: null, taxTotal: null, total: '48888', lineTotals: ['48888'] });
     expect(fixture.nativeElement.textContent).toContain('SALES.INVOICES.FISCAL_RATE.MISSING');
     expect(fixture.nativeElement.querySelector('a[href="/settings/fiscality"]')).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.PENDING');
     expect(fixture.nativeElement.querySelector('button[disabled]')?.textContent).toBeDefined();
   });
+  it('inherits a TTC reference price and keeps the gross amount while tax is pending', async () => {
+    rules.mockResolvedValue({ status: 'UNAVAILABLE', rules: [] });
+    TestBed.overrideProvider(SalesItemsApi, { useValue: { list: async () => ({ items: [{ ...item,
+      name: 'LENOVO THINK PAD', referenceSellingPrice: { amount: '24444', currency: 'XOF' } }] }) } });
+    const { page, fixture } = await editor();
+    fill(page);
+    const line = page['form'].controls.lines.at(0);
+    line.controls.quantity.setValue('2');
+    fixture.detectChanges();
+    expect(line.getRawValue()).toMatchObject({ description: 'LENOVO THINK PAD', group: 'B',
+      unitPrice: '24444' });
+    expect(page['preview']()).toEqual({ subtotal: null, taxTotal: null, total: '48888',
+      lineTotals: ['48888'] });
+    expect(fixture.nativeElement.querySelector('[formcontrolname="unit"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[formcontrolname="taxRate"]')).toBeNull();
+  });
   it('previews fractional quantities and two-decimal currencies with exact half-up arithmetic', async () => {
     const { page } = await editor();
     page['form'].controls.currency.setValue('EUR'); fill(page);
     page['form'].controls.lines.at(0).patchValue({ quantity: '2.5', unitPrice: '10.01' });
-    expect(page['preview']()).toEqual({ subtotal: '25.03', taxTotal: '1.88', total: '26.91' });
+    expect(page['preview']()).toEqual({ subtotal: '23.28', taxTotal: '1.75', total: '25.03', lineTotals: ['25.03'] });
   });
   it('requires explicit entry for incompatible reference currency and does not convert', async () => {
     const { page } = await editor();
@@ -197,14 +213,15 @@ describe('Sales invoice composer', () => {
     );
     await page['save']();
     expect(page['locked']()).toBe(true);
-    expect(page['form'].getRawValue().lines[0].description).toBe('Catalog description');
+    expect(page['form'].getRawValue().lines[0].description).toBe('Article');
     await page['save']();
     expect(update).toHaveBeenCalledTimes(1);
   });
-  it('preserves an existing unclassified draft rate instead of silently changing its financial meaning', async () => {
+  it('locks an older HT draft rather than silently presenting its price as TTC', async () => {
     const { page } = await editor();
     page['hydrate']({ ...draft, lineCount: 1, lines: [{ id: 'L-1', position: 1, description: 'Legacy line', quantity: '1', unitPrice: '100', taxRate: '7.5', subtotal: '100', taxAmount: '8', total: '108', createdAt: timestamp, updatedAt: timestamp }] });
-    expect(page['form'].controls.lines.at(0).controls.taxRate.value).toBe('7.5');
+    expect(page['locked']()).toBe(true);
+    expect(page['error']()).toBeTruthy();
   });
   it('does not send a command if tenant changes during approval refresh', async () => {
     const { page } = await editor(); fill(page);
@@ -221,20 +238,83 @@ describe('Sales invoice composer', () => {
     create.mockResolvedValueOnce({ data: draft }); await page['save']();
     expect(create.mock.calls[1][0]).toEqual(create.mock.calls[0][0]);
   });
-  it('saves deliberate free-form unclassified lines commercially without fetching approvals', async () => {
+  it('does not save a free-form line without a catalog item', async () => {
     const { page } = await editor();
-    const calls = rules.mock.calls.length;
     page['form'].controls.customerId.setValue('C-1');
     page['form'].controls.lines
       .at(0)
       .patchValue({ description: 'Free service', unitPrice: '100', quantity: '2' });
-    create.mockResolvedValue({ data: draft });
     await page['save']();
-    expect(create.mock.calls[0][0].lines[0]).toMatchObject({
-      fiscalClassification: null,
-      taxRate: '0',
-      quantity: '2',
+    expect(create).not.toHaveBeenCalled();
+  });
+  it('keeps other rows while adding and selecting a newly created item', async () => {
+    const { page } = await editor();
+    fill(page);
+    page['addLine']();
+    const created = { ...item, id: 'ITEM-NEW', name: 'New service', version: 4,
+      referenceSellingPrice: { amount: '500', currency: 'XOF' } };
+    vi.spyOn(page['dialog'], 'open').mockReturnValue({ afterClosed: () => of(created) } as never);
+    await page['createItem'](1);
+    expect(page['form'].controls.lines.at(0).controls.catalogItemId.value).toBe(item.id);
+    expect(page['form'].controls.lines.at(1).getRawValue()).toMatchObject({
+      catalogItemId: 'ITEM-NEW', catalogItemVersion: 4, description: 'New service', unitPrice: '500'
     });
-    expect(rules.mock.calls.length).toBe(calls);
+    expect(page['itemOptions']()).toContainEqual({ value: 'ITEM-NEW', label: 'New service (B)' });
+    expect(page['preview']()?.total).toBe('750');
+    page['removeLine'](0);
+    expect(page['form'].controls.lines.length).toBe(1);
+    expect(page['form'].controls.lines.at(0).controls.catalogItemId.value).toBe('ITEM-NEW');
+  });
+  it('keeps a selected item readable when the catalog page changes', async () => {
+    const { page } = await editor();
+    fill(page);
+    page['itemCursor'].set('another-page');
+    expect(page['itemOptions']()).toContainEqual({ value: item.id, label: 'Article (B)' });
+    expect(page['form'].controls.lines.at(0).controls.unitPrice.value).toBe('250');
+  });
+  it('selects a newly created customer without changing the item row', async () => {
+    const { page } = await editor();
+    fill(page);
+    const created = { id: 'C-NEW', name: 'New customer', isActive: true };
+    vi.spyOn(page['dialog'], 'open').mockReturnValue({ afterClosed: () => of(created) } as never);
+    await page['createCustomer']();
+    expect(page['form'].controls.customerId.value).toBe('C-NEW');
+    expect(page['customerOptions']()).toContainEqual({ value: 'C-NEW', label: 'New customer' });
+    expect(page['form'].controls.lines.at(0).controls.catalogItemId.value).toBe(item.id);
+  });
+  it('leaves invoice selections unchanged when creation is canceled', async () => {
+    const { page } = await editor();
+    fill(page);
+    vi.spyOn(page['dialog'], 'open').mockReturnValue({ afterClosed: () => of(null) } as never);
+    await page['createCustomer']();
+    await page['createItem'](0);
+    expect(page['form'].controls.customerId.value).toBe('C-1');
+    expect(page['form'].controls.lines.at(0).controls.catalogItemId.value).toBe(item.id);
+  });
+  it('renders a saved commercial snapshot even if the current item has changed', async () => {
+    const { page, fixture } = await editor();
+    const saved: SalesDraftInvoice = { ...draft, lineCount: 1, customerId: 'C-1', customerSnapshot: { name: 'Client' },
+      total: '48888', subtotal: null, taxTotal: null, taxResolution: 'PENDING_RULE_TTC',
+      lines: [{ id: 'L-1', position: 1, catalogItemId: item.id, catalogItemVersion: 1,
+        description: 'LENOVO THINK PAD', unit: 'UNITE', quantity: '2', unitPrice: '24444',
+        sellingPrice: { amount: '24444', taxBasis: 'INCLUSIVE' }, taxResolution: 'PENDING_RULE_TTC',
+        fiscalClassification: { group: 'B', status: 'DECLARED' }, taxRate: null,
+        subtotal: null, taxAmount: null, total: '48888', createdAt: timestamp, updatedAt: timestamp }] };
+    page['hydrate'](saved);
+    fixture.detectChanges();
+    expect(page['preview']()).toEqual({ subtotal: null, taxTotal: null, total: '48888', lineTotals: ['48888'] });
+    expect(page['itemOptions']()).toContainEqual({ value: item.id, label: 'LENOVO THINK PAD (B)' });
+    expect(fixture.nativeElement.textContent).toContain('48');
+  });
+  it('explains a stale catalog version without replacing the selected price', async () => {
+    const { page } = await editor();
+    fill(page);
+    create.mockRejectedValue(new HttpErrorResponse({
+      status: 409, error: { code: 'SALES_ITEM_VERSION_CONFLICT' }
+    }));
+    await page['save']();
+    expect(page['error']()).toContain('SALES.COMPOSER.STALE_ITEM');
+    expect(page['form'].controls.lines.at(0).controls.unitPrice.value).toBe('250');
+    expect(page['locked']()).toBe(false);
   });
 });

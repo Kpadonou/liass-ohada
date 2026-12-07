@@ -30,6 +30,12 @@
 } @else {
   <mat-form-field appearance="outline" class="w-full">
     <mat-label>{{ labelKey() | transloco }}</mat-label>
+    @if (createIcon() && createLabelKey(); as createLabel) {
+      <button mat-icon-button matPrefix type="button" [disabled]="disabled()"
+        [attr.aria-label]="createLabel | transloco" (click)="requestCreate()">
+        <mat-icon>{{ createIcon() }}</mat-icon>
+      </button>
+    }
     @if (icon(); as iconName) {
       <mat-icon matPrefix>{{ iconName }}</mat-icon>
     }
@@ -37,6 +43,7 @@
       matInput
       type="text"
       autocomplete="off"
+      aria-haspopup="listbox"
       [disabled]="disabled() || loading()"
       [matAutocomplete]="selectAutocomplete"
       [placeholder]="searchPlaceholderKey() | transloco"
@@ -46,6 +53,8 @@
     />
     @if (loading()) {
       <mat-spinner matSuffix diameter="18" />
+    } @else {
+      <mat-icon matSuffix aria-hidden="true">arrow_drop_down</mat-icon>
     }
     <mat-autocomplete #selectAutocomplete="matAutocomplete" (optionSelected)="selectOption($event)">
       @for (option of filteredOptions(); track option.value) {

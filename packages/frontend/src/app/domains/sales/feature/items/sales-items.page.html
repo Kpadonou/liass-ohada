@@ -60,7 +60,6 @@
                 <tr class="bg-app-surface transition hover:bg-brand-50/55 dark:hover:bg-brand-950/20" [class.opacity-70]="!item.isActive">
                   <td class="px-4 py-3">
                     <p class="max-w-xl break-words font-semibold text-app-text">{{ item.name }}</p>
-                    @if (item.description) { <p class="mt-1 max-w-xl truncate text-xs text-app-text-secondary" [title]="item.description">{{ item.description }}</p> }
                   </td>
                   <td class="px-4 py-3 text-sm text-app-text-secondary">{{ typeKey(item) | transloco }}</td>
                   <td class="px-4 py-3 text-sm text-app-text-secondary">{{ item.unit || ('COMMON.EMPTY_VALUE' | transloco) }}</td>
@@ -90,7 +89,6 @@
                 </div>
                 <liass-status-chip size="sm" [tone]="item.isActive ? 'success' : 'neutral'" [label]="statusKey(item) | transloco" />
               </div>
-              @if (item.description) { <p class="mt-3 break-words text-sm leading-6 text-app-text-secondary">{{ item.description }}</p> }
               <dl class="mt-4 grid gap-2 text-sm text-app-text-secondary">
                 <div class="flex justify-between gap-4"><dt>{{ 'SALES.ITEMS.TABLE.UNIT' | transloco }}</dt><dd class="break-words text-right">{{ item.unit || ('COMMON.EMPTY_VALUE' | transloco) }}</dd></div>
               </dl>

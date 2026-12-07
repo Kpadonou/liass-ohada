@@ -169,7 +169,7 @@ async function settle(fixture: { detectChanges(): void }): Promise<void> {
 
 function item(overrides: Partial<SalesCatalogItem> = {}): SalesCatalogItem {
   return {
-    id: 'SI-1', itemType: 'SERVICE', name: 'Advisory', description: 'Business support', unit: 'Hour',
+    id: 'SI-1', itemType: 'SERVICE', name: 'Advisory', unit: 'Hour',
     isActive: true, version: 7, createdAt: '2026-08-01T10:00:00.000Z', updatedAt: '2026-08-01T10:00:00.000Z', ...overrides
   };
 }

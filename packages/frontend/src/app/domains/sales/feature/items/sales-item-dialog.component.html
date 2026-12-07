@@ -33,11 +33,6 @@
       @if (form.controls.name.hasError('maxlength')) { <mat-error>{{ 'SALES.ITEMS.FORM.MAX_LENGTH' | transloco: { count: 160 } }}</mat-error> }
     </mat-form-field>
     <mat-form-field appearance="outline" class="sm:col-span-2">
-      <mat-label>{{ 'SALES.ITEMS.FORM.DESCRIPTION' | transloco }}</mat-label>
-      <textarea matInput formControlName="description" rows="4"></textarea>
-      @if (form.controls.description.hasError('maxlength')) { <mat-error>{{ 'SALES.ITEMS.FORM.MAX_LENGTH' | transloco: { count: 2000 } }}</mat-error> }
-    </mat-form-field>
-    <mat-form-field appearance="outline" class="sm:col-span-2">
       <mat-label>{{ 'SALES.ITEMS.FORM.UNIT' | transloco }}</mat-label>
       <input matInput formControlName="unit" [placeholder]="'SALES.ITEMS.FORM.UNIT_PLACEHOLDER' | transloco" autocomplete="off" />
       <mat-hint>{{ 'SALES.ITEMS.FORM.UNIT_HINT' | transloco }}</mat-hint>

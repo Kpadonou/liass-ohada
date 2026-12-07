@@ -7,9 +7,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
-import { MatDatepickerIntl, MatDatepickerModule } from '@angular/material/datepicker';
-import { DateAdapter, provideNativeDateAdapter } from '@angular/material/core';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { firstValueFrom } from 'rxjs';
@@ -18,12 +15,13 @@ import {
   SalesInvoiceUnitPriceSchema,
   SalesInvoiceTaxRateSchema,
   CreateSalesInvoiceRequestSchema,
-  salesLineAmounts,
   salesCommercialSubtotal,
+  salesInclusiveLineAmounts,
   type CreateSalesInvoiceRequest,
   type SalesInvoice,
   type SalesDraftInvoiceLine,
   type SalesCustomer,
+  type SalesCatalogItem,
 } from '@liass-ohada/shared/sales';
 import { AuthStore } from '../../../identity/data-access/auth.store';
 import { FiscalityApi, fiscalityKey } from '../../../identity/data-access/fiscality.api';
@@ -43,13 +41,13 @@ import { SalesItemsQueries } from '../../data-access/sales-items.queries';
 import { SalesCapabilities } from '../../data-access/sales-capabilities';
 import { salesApprovedRate } from '../../utils/sales-approved-rate';
 import { formatExactMoney } from '../../utils/exact-money-display';
-import { localCalendarDate } from '../../utils/sales-invoice-dates';
 import {
   salesInvoiceErrorCode,
   isAmbiguousSalesInvoiceIssueFailure,
   isSalesInvoiceVersionConflict,
 } from '../../utils/sales-invoice-errors';
 import { SalesCustomerDialogComponent } from '../customers/sales-customer-dialog.component';
+import { SalesItemDialogComponent } from '../items/sales-item-dialog.component';
 import {
   SalesInvoiceIssueDialogComponent,
   type SalesInvoiceIssueDialogResult,
@@ -64,20 +62,15 @@ import {
     RouterLink,
     MatFormFieldModule,
     MatInputModule,
-    MatSelectModule,
-    MatDatepickerModule,
     LiassPageHeaderComponent,
     LiassCardComponent,
     LiassButtonComponent,
     LiassSkeletonComponent,
     LiassSearchableSelectComponent,
   ],
-  providers: [provideNativeDateAdapter(), MatDatepickerIntl],
   templateUrl: './sales-invoice-editor.page.html',
 })
 export class SalesInvoiceEditorPage {
-  private readonly calendarIntl = inject(MatDatepickerIntl);
-  private readonly dateAdapter = inject(DateAdapter);
   private readonly location = inject(Location);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly auth = inject(AuthStore);
@@ -117,6 +110,9 @@ export class SalesInvoiceEditorPage {
   protected readonly error = signal<string | null>(null);
   protected readonly customerCursor = signal<string | undefined>(undefined);
   protected readonly itemCursor = signal<string | undefined>(undefined);
+  private readonly createdCustomers = signal<SalesCustomer[]>([]);
+  private readonly createdItems = signal<SalesCatalogItem[]>([]);
+  private readonly selectedItems = signal<SalesCatalogItem[]>([]);
   protected readonly customersQuery = injectQuery(() =>
     this.customers.list({ limit: 50, cursor: this.customerCursor() }, this.allowed()),
   );
@@ -134,7 +130,6 @@ export class SalesInvoiceEditorPage {
   protected readonly form = this.fb.group({
     customerId: ['', Validators.required],
     currency: ['XOF', [Validators.required, Validators.pattern(/^[A-Z]{3}$/)]],
-    issueDate: [new Date(localCalendarDate() + 'T12:00:00'), Validators.required],
     lines: this.fb.array([this.lineForm()]),
   });
   private readonly value = toSignal(this.form.valueChanges, {
@@ -145,7 +140,7 @@ export class SalesInvoiceEditorPage {
   );
   protected readonly customerOptions = computed(() => {
     const values = new Map(
-      (this.customersQuery.data()?.items ?? [])
+      [...(this.customersQuery.data()?.items ?? []), ...this.createdCustomers()]
         .filter((c) => c.isActive)
         .map((c) => [c.id, { value: c.id, label: c.name }]),
     );
@@ -154,18 +149,29 @@ export class SalesInvoiceEditorPage {
     return [...values.values()];
   });
   protected readonly itemOptions = computed(() =>
-    (this.itemsQuery.data()?.items ?? [])
-      .filter((i) => i.isActive)
-      .map((i) => ({ value: i.id, label: i.name })),
+    [...new Map([
+      ...(this.itemsQuery.data()?.items ?? []).filter(i => i.isActive).map(i => [i.id, { value: i.id, label: i.name + (i.fiscalClassification ? ` (${i.fiscalClassification.group})` : '') }] as const),
+      ...(this.saved()?.lines ?? []).flatMap(l => l.catalogItemId ? [[l.catalogItemId, { value: l.catalogItemId, label: l.description + (l.fiscalClassification ? ` (${l.fiscalClassification.group})` : '') }] as const] : []),
+      ...this.selectedItems().map(i => [i.id, { value: i.id, label: i.name + (i.fiscalClassification ? ` (${i.fiscalClassification.group})` : '') }] as const),
+      ...this.createdItems().map(i => [i.id, { value: i.id, label: i.name + (i.fiscalClassification ? ` (${i.fiscalClassification.group})` : '') }] as const),
+    ]).values()],
   );
   protected readonly preview = computed(() => {
     this.value();
+    const saved = this.saved();
+    if (saved?.status === 'DRAFT' && this.form.pristine &&
+      saved.lines.length === this.form.controls.lines.length &&
+      saved.lines.every((line, index) => {
+        const row = this.form.controls.lines.at(index).getRawValue();
+        return row.id === line.id && row.catalogItemId === line.catalogItemId &&
+          row.catalogItemVersion === line.catalogItemVersion && row.quantity === line.quantity;
+      })) return { subtotal: saved.subtotal, taxTotal: saved.taxTotal, total: saved.total,
+        lineTotals: saved.lines.map(line => line.total) };
     try {
       const payload = this.payload();
       if (!/^[A-Z]{3}$/.test(payload.currency ?? "")) return null;
       if (!payload.lines?.length || payload.lines.some(line =>
-        !SalesInvoiceQuantitySchema.safeParse(line.quantity).success ||
-        !SalesInvoiceUnitPriceSchema.safeParse(line.unitPrice).success)) return null;
+        !SalesInvoiceQuantitySchema.safeParse(line.quantity).success)) return null;
       const scale =
         this.saved()?.calculationBinding?.minorUnitScale ??
         new Intl.NumberFormat('en', {
@@ -177,14 +183,23 @@ export class SalesInvoiceEditorPage {
         return BigInt(w + f.padEnd(scale, '0'));
       };
       const sum = { subtotal: 0n, taxTotal: 0n, total: 0n };
-      let pending = false;
-      for (const line of payload.lines ?? []) {
-        const subtotal = salesCommercialSubtotal(line.quantity, line.unitPrice, scale);
-        sum.subtotal += minor(subtotal);
-        if (line.taxRate === null) { pending = true; continue; }
-        const amounts = salesLineAmounts(line.quantity, line.unitPrice, line.taxRate, scale);
+      let pendingHT = false;
+      const lineTotals: Array<string | null> = [];
+      for (const [index, line] of (payload.lines ?? []).entries()) {
+        const raw = this.form.controls.lines.at(index).getRawValue();
+        if (!raw.catalogItemId || !raw.catalogItemVersion || !SalesInvoiceUnitPriceSchema.safeParse(raw.unitPrice).success) return null;
+        const price = raw.unitPrice;
+        const rate = raw.group && this.isBenin ? (raw.taxRate || null) : '0';
+        if (rate === null) {
+          const total = salesCommercialSubtotal(line.quantity, price, scale);
+          sum.total += minor(total); lineTotals.push(total); pendingHT = true;
+          continue;
+        }
+        const amounts = salesInclusiveLineAmounts(line.quantity, price, rate, scale);
+        sum.subtotal += minor(amounts.subtotal);
         sum.taxTotal += minor(amounts.taxAmount);
         sum.total += minor(amounts.total);
+        lineTotals.push(amounts.total);
       }
       const format = (v: bigint) => {
         if (!scale) return v.toString();
@@ -192,9 +207,10 @@ export class SalesInvoiceEditorPage {
         return `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
       };
       return {
-        subtotal: format(sum.subtotal),
-        taxTotal: pending ? null : format(sum.taxTotal),
-        total: pending ? null : format(sum.total),
+        subtotal: pendingHT ? null : format(sum.subtotal),
+        taxTotal: pendingHT ? null : format(sum.taxTotal),
+        total: format(sum.total),
+        lineTotals,
       };
     } catch {
       return null;
@@ -204,27 +220,6 @@ export class SalesInvoiceEditorPage {
   private hydrated = false;
 
   constructor() {
-    const localizeCalendar = (lang: string) => {
-      this.dateAdapter.setLocale(lang);
-      for (const key of [
-        'calendarLabel',
-        'openCalendarLabel',
-        'closeCalendarLabel',
-        'prevMonthLabel',
-        'nextMonthLabel',
-        'prevYearLabel',
-        'nextYearLabel',
-        'prevMultiYearLabel',
-        'nextMultiYearLabel',
-        'switchToMonthViewLabel',
-        'switchToMultiYearViewLabel',
-      ] as const) {
-        this.calendarIntl[key] = this.i18n.translate(`SALES.COMPOSER.CALENDAR.${key}`);
-      }
-      this.calendarIntl.changes.next();
-    };
-    this.dateAdapter.setLocale(this.i18n.getActiveLang());
-    this.i18n.selectTranslation().pipe(takeUntilDestroyed()).subscribe(() => localizeCalendar(this.i18n.getActiveLang()));
     effect(() => {
       const invoice = this.invoiceQuery.data();
       if (invoice && !this.hydrated) {
@@ -260,7 +255,7 @@ export class SalesInvoiceEditorPage {
               (item) => item.id === line.controls.catalogItemId.value,
             )?.referenceSellingPrice;
           line.controls.unitPrice.setValue(
-            price?.currency === currency && price.taxBasis === 'EXCLUSIVE' ? price.amount : '',
+            price?.currency === currency ? price.amount : '',
           );
         }
       }
@@ -270,7 +265,8 @@ export class SalesInvoiceEditorPage {
   private lineForm(line?: SalesDraftInvoiceLine) {
     const form = this.fb.group({
       id: [line?.id ?? ''],
-      catalogItemId: [line?.catalogItemId ?? ''],
+      catalogItemId: [line?.catalogItemId ?? '', Validators.required],
+      catalogItemVersion: [line?.catalogItemVersion ?? 0],
       description: [line?.description ?? '', [Validators.required, Validators.maxLength(2000)]],
       unit: [line?.unit ?? '', Validators.maxLength(80)],
       group: [line?.fiscalClassification?.group ?? ''],
@@ -279,11 +275,11 @@ export class SalesInvoiceEditorPage {
         [Validators.required, decimalValidator(SalesInvoiceQuantitySchema)],
       ],
       unitPrice: [
-        line?.unitPrice ?? '',
+        line?.sellingPrice?.amount ?? line?.unitPrice ?? '',
         [Validators.required, decimalValidator(SalesInvoiceUnitPriceSchema)],
       ],
       taxRate: [
-        line?.taxResolution === 'PENDING_RULE' ? '' : line?.taxRate ?? '0',
+        line?.taxResolution === 'PENDING_RULE' || line?.taxResolution === 'PENDING_RULE_TTC' ? '' : line?.taxRate ?? '0',
         this.isBenin ? [] : [Validators.required, decimalValidator(SalesInvoiceTaxRateSchema)],
       ],
     });
@@ -310,19 +306,20 @@ export class SalesInvoiceEditorPage {
   }
   protected selectItem(index: number): void {
     const form = this.form.controls.lines.at(index);
-    const item = this.itemsQuery
-      .data()
-      ?.items.find((i) => i.id === form.controls.catalogItemId.value);
-    if (!item) return;
+    const item = [...(this.itemsQuery.data()?.items ?? []), ...this.createdItems(), ...this.selectedItems()]
+      .find((i) => i.id === form.controls.catalogItemId.value);
+    if (!item) {
+      form.patchValue({ catalogItemVersion: 0, description: '', unit: '', group: '', unitPrice: '', taxRate: '' }, { emitEvent: false });
+      return;
+    }
+    this.selectedItems.update(values => [...values.filter(value => value.id !== item.id), item]);
     const price = item.referenceSellingPrice;
     form.patchValue({
-      description: item.description ?? item.name,
+      description: item.name,
+      catalogItemVersion: item.version,
       unit: item.unit ?? '',
       group: item.fiscalClassification?.group ?? '',
-      unitPrice:
-        price?.currency === this.form.controls.currency.value && price.taxBasis === 'EXCLUSIVE'
-          ? price.amount
-          : '',
+      unitPrice: price?.currency === this.form.controls.currency.value ? price.amount : '',
       taxRate: '0',
     });
   }
@@ -336,6 +333,18 @@ export class SalesInvoiceEditorPage {
       (!this.fiscality.current(this.rulesContext) ||
         salesApprovedRate(this.rulesQuery.data(), group) === undefined)
     );
+  }
+  protected priceUnavailable(index: number): boolean {
+    const line = this.form.controls.lines.at(index).getRawValue();
+    return !!line.catalogItemId && !line.unitPrice;
+  }
+  protected pendingReviewAvailable(): boolean {
+    this.rulesQuery.data();
+    const invoice = this.saved();
+    return invoice?.status === 'DRAFT' && invoice.taxResolution === 'PENDING_RULE_TTC' &&
+      invoice.lines.some(line => line.fiscalClassification?.status === 'DECLARED') &&
+      invoice.lines.every(line => !line.fiscalClassification ||
+        salesApprovedRate(this.rulesQuery.data(), line.fiscalClassification.group) !== undefined);
   }
   private applyRates(): void {
     if (!this.isBenin) return;
@@ -354,39 +363,27 @@ export class SalesInvoiceEditorPage {
   }
   private payload(): CreateSalesInvoiceRequest {
     const raw = this.form.getRawValue();
-    const date = raw.issueDate;
-    const draftIssueDate =
-      date instanceof Date && !Number.isNaN(date.getTime())
-        ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-        : '';
     return {
       customerId: raw.customerId,
       currency: raw.currency,
-      draftIssueDate,
       lines: raw.lines.map((line) => ({
         ...(line.id ? { id: line.id } : {}),
-        ...(line.catalogItemId ? { catalogItemId: line.catalogItemId } : {}),
-        description: line.description.trim(),
-        ...(line.unit.trim() ? { unit: line.unit.trim() } : {}),
-        ...(!line.id && line.catalogItemId
-          ? {}
-          : {
-              fiscalClassification: line.group
-                ? { group: line.group as 'A' | 'B', status: 'DECLARED' as const }
-                : null,
-            }),
+        catalogItemId: line.catalogItemId,
+        catalogItemVersion: line.catalogItemVersion,
         quantity: line.quantity,
-        unitPrice: line.unitPrice,
-        taxRate: this.isBenin && line.group && !line.taxRate ? null : line.taxRate,
       })),
     };
   }
   private hydrate(invoice: SalesInvoice): void {
+    if (invoice.lines.some(line => !line.sellingPrice)) {
+      this.locked.set(true);
+      this.error.set(this.i18n.translate('SALES.COMPOSER.LEGACY_PRICE_REQUIRES_MIGRATION'));
+    }
+    this.selectedItems.set([]);
     this.saved.set(invoice);
     this.form.patchValue({
       customerId: invoice.customerId ?? '',
       currency: invoice.currency,
-      issueDate: new Date((invoice.draftIssueDate ?? localCalendarDate()) + 'T12:00:00'),
     });
     this.form.controls.lines.clear();
     if (!invoice.lines.length) this.form.controls.lines.push(this.lineForm());
@@ -455,7 +452,7 @@ export class SalesInvoiceEditorPage {
       );
       // Keep the mounted form; reload/deep links now resume the accepted draft.
       if (!this.invoiceId) this.location.replaceState(`/sales/invoices/${result.data.id}/edit`);
-      if (issue && result.data.status === 'DRAFT' && result.data.taxResolution !== 'PENDING_RULE') await this.issue(result.data);
+      if (issue && result.data.status === 'DRAFT' && result.data.taxResolution !== 'PENDING_RULE' && result.data.taxResolution !== 'PENDING_RULE_TTC') await this.issue(result.data);
     } catch (error) {
       const ambiguous = !(error instanceof HttpErrorResponse) || error.status === 408 || isAmbiguousSalesInvoiceIssueFailure(error);
       const attemptedCreateId = !this.saved() ? this.attempt?.request.clientRequestId : undefined;
@@ -463,6 +460,8 @@ export class SalesInvoiceEditorPage {
       const conflict =
         isSalesInvoiceVersionConflict(error) ||
         salesInvoiceErrorCode(error) === 'SALES_INVOICE_CREATE_CONFLICT';
+      const staleCatalog = salesInvoiceErrorCode(error) === 'SALES_ITEM_VERSION_CONFLICT';
+      if (staleCatalog) void this.itemsQuery.refetch();
       this.locked.set(ambiguous || conflict);
       if (attemptedCreateId && (ambiguous || conflict))
         this.location.replaceState(`/sales/invoices/SINV-${attemptedCreateId}/edit`);
@@ -472,6 +471,8 @@ export class SalesInvoiceEditorPage {
             ? 'SALES.COMPOSER.AMBIGUOUS'
             : conflict
               ? 'SALES.INVOICES.ERRORS.CONFLICT'
+              : staleCatalog
+                ? 'SALES.COMPOSER.STALE_ITEM'
               : 'SALES.COMPOSER.SAVE_FAILED',
         ) +
           ' ' +
@@ -537,9 +538,28 @@ export class SalesInvoiceEditorPage {
         .afterClosed(),
     )) as SalesCustomer | null;
     if (result && this.allowed()) {
+      this.createdCustomers.update(values => [...values.filter(value => value.id !== result.id), result]);
       this.cache.setQueryData(this.customers.detailKey(result.id), result);
       this.form.controls.customerId.setValue(result.id);
       void this.customersQuery.refetch();
+    }
+  }
+  protected async createItem(index: number): Promise<void> {
+    const result = (await firstValueFrom(
+      this.dialog.open(SalesItemDialogComponent, {
+        data: { mode: 'create', currency: this.form.controls.currency.value }, disableClose: true, panelClass: 'liass-dialog-panel',
+        width: '720px', maxWidth: 'calc(100vw - 24px)',
+      }).afterClosed(),
+    )) as SalesCatalogItem | null;
+    if (result && this.allowed()) {
+      this.createdItems.update(values => [...values.filter(value => value.id !== result.id), result]);
+      if (result.referenceSellingPrice?.currency !== this.form.controls.currency.value) {
+        this.error.set(this.i18n.translate('SALES.COMPOSER.PRICE_CURRENCY_MISMATCH'));
+        return;
+      }
+      this.form.controls.lines.at(index).controls.catalogItemId.setValue(result.id);
+      this.selectItem(index);
+      void this.itemsQuery.refetch();
     }
   }
   protected back(): void {

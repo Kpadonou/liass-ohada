@@ -51,14 +51,14 @@ describe('SalesItemDialogComponent', () => {
   it('submits only catalog mutable fields with the authoritative expectedVersion', async () => {
     api.update.mockResolvedValue({ data: item({ name: 'Conseil premium', version: 8 }), message: null });
     const fixture = TestBed.createComponent(SalesItemDialogComponent);
-    fixture.componentInstance['form'].patchValue({ name: '  Conseil premium  ', description: '', unit: ' Heure ' });
+    fixture.componentInstance['form'].patchValue({ name: '  Conseil premium  ', unit: ' Heure ' });
 
     await fixture.componentInstance['submit']();
 
     expect(api.update).toHaveBeenCalledWith('SI-1', {
       expectedVersion: 7,
       fiscalClassification: null,
-      referenceSellingPrice: null,
+      referenceSellingPrice: { amount: '100', currency: 'XOF' },
       itemType: 'SERVICE',
       name: 'Conseil premium',
       unit: 'Heure'
@@ -100,11 +100,24 @@ describe('SalesItemDialogComponent', () => {
     await fixture.componentInstance['submit']();
     expect(api.update).toHaveBeenLastCalledWith('SI-1', expect.objectContaining({ expectedVersion: 8 }));
   });
+  it('creates a TTC-priced catalog item and returns the authoritative record', async () => {
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { mode: 'create', currency: 'XOF' } });
+    api.create.mockResolvedValue({ data: item({ id: 'SI-NEW', version: 1 }), message: null });
+    const fixture = TestBed.createComponent(SalesItemDialogComponent);
+    fixture.componentInstance['form'].patchValue({ name: 'New service', unit: 'hour', referencePrice: '24444' });
+    await fixture.componentInstance['submit']();
+    expect(api.create).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'New service', unit: 'hour',
+      referenceSellingPrice: { amount: '24444', currency: 'XOF' }
+    }));
+    expect(dialogRef.close).toHaveBeenCalledWith(expect.objectContaining({ id: 'SI-NEW' }));
+  });
 });
 
 function item(overrides: Partial<SalesCatalogItem> = {}): SalesCatalogItem {
   return {
-    id: 'SI-1', itemType: 'SERVICE', name: 'Conseil', description: 'Appui', unit: 'Heure',
+    id: 'SI-1', itemType: 'SERVICE', name: 'Conseil', unit: 'Heure',
+    referenceSellingPrice: { amount: '100', currency: 'XOF' },
     isActive: true, version: 7, createdAt: '2026-08-01T10:00:00.000Z', updatedAt: '2026-08-01T10:00:00.000Z',
     ...overrides
   };

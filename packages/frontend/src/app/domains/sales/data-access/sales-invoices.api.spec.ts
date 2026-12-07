@@ -45,19 +45,15 @@ describe('SalesInvoicesApi', () => {
     headerRequest.flush({ data: invoice({ version: 2 }) });
     await update;
 
-    const add = api.addLine('INV/1', { expectedVersion: 2, description: 'Travel', quantity: '1.5', unitPrice: '19.99', taxRate: '18' });
+    const add = api.addLine('INV/1', { expectedVersion: 2, catalogItemId: 'SI-1', catalogItemVersion: 1, quantity: '1.5' });
     const addRequest = http.expectOne(`${baseUrl}/INV%2F1/lines`);
-    expect(addRequest.request.body).toEqual({ expectedVersion: 2, description: 'Travel', quantity: '1.5', unitPrice: '19.99', taxRate: '18' });
+    expect(addRequest.request.body).toEqual({ expectedVersion: 2, catalogItemId: 'SI-1', catalogItemVersion: 1, quantity: '1.5' });
     addRequest.flush({ data: invoice({ version: 3 }) });
     await add;
   });
 
-  it('updates the exact line route and preserves omitted, null, and replacement unit payloads', async () => {
-    for (const payload of [
-      { expectedVersion: 3, quantity: '2' },
-      { expectedVersion: 3, quantity: '2', unit: null },
-      { expectedVersion: 3, quantity: '2', unit: 'day' }
-    ] as const) {
+  it('updates the exact line route with quantity only', async () => {
+    for (const payload of [{ expectedVersion: 3, quantity: '2' }] as const) {
       const promise = api.updateLine('INV/1', 'LINE/1', payload);
       const request = http.expectOne(`${baseUrl}/INV%2F1/lines/LINE%2F1`);
       expect(request.request.method).toBe('PATCH');

@@ -30,10 +30,10 @@ describe('SalesItemsApi', () => {
   });
 
   it('creates only the shared Catalog fields without tenant or deferred fields', async () => {
-    const promise = api.create({ itemType: 'SERVICE', name: 'Conseil', description: 'Appui', unit: 'Heure' });
+    const promise = api.create({ itemType: 'SERVICE', name: 'Conseil', unit: 'Heure', referenceSellingPrice: { amount: '100', currency: 'XOF' } });
     const request = http.expectOne(`${baseUrl}/sales/items`);
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ itemType: 'SERVICE', name: 'Conseil', description: 'Appui', unit: 'Heure' });
+    expect(request.request.body).toEqual({ itemType: 'SERVICE', name: 'Conseil', unit: 'Heure', referenceSellingPrice: { amount: '100', currency: 'XOF' } });
     for (const excluded of ['orgId', 'userId', 'id', 'isActive', 'version', 'price', 'currency', 'taxRate', 'stock', 'sku', 'barcode', 'customerId']) {
       expect(request.request.body).not.toHaveProperty(excluded);
     }
@@ -75,7 +75,7 @@ describe('SalesItemsApi', () => {
 
 function item(overrides: Partial<SalesCatalogItem> = {}): SalesCatalogItem {
   return {
-    id: 'SI-1', itemType: 'SERVICE', name: 'Conseil', description: 'Appui', unit: 'Heure',
+    id: 'SI-1', itemType: 'SERVICE', name: 'Conseil', unit: 'Heure',
     isActive: true, version: 7, createdAt: '2026-08-01T10:00:00.000Z', updatedAt: '2026-08-01T10:00:00.000Z',
     ...overrides
   };

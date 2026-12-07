@@ -14,6 +14,7 @@ const translations = {
       SELECT: {
         NO_RESULTS: 'No results',
         SEARCH_PLACEHOLDER: 'Search...',
+        CREATE: 'Create record',
       },
     },
     IDENTITY: {
@@ -43,6 +44,9 @@ const translations = {
       [unresolvedLabelKey]="unresolvedLabelKey"
       [options]="options"
       [searchPlaceholderKey]="'COMMON.SELECT.SEARCH_PLACEHOLDER'"
+      [createIcon]="createIcon"
+      createLabelKey="COMMON.SELECT.CREATE"
+      (createRequested)="created = created + 1"
       [formControl]="control"
     />
   `,
@@ -51,6 +55,8 @@ class SearchableSelectHostComponent {
   controlType: 'autocomplete' | 'select' = 'autocomplete';
   control = new FormControl<string | null>('BJ');
   loading = false;
+  createIcon: string | null = null;
+  created = 0;
   unresolvedLabelKey: string | null = null;
   options: LiassSearchableSelectOption[] = [
     { value: 'BJ', labelKey: 'IDENTITY.ONBOARDING.COUNTRIES.BENIN' },
@@ -210,6 +216,20 @@ describe('LiassSearchableSelectComponent', () => {
 
     expect(inputElement().disabled).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Country');
+  });
+  it('places an accessible create action inside the field and preserves selection', () => {
+    host.createIcon = 'add';
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('button[aria-label="Create record"]') as HTMLButtonElement;
+    expect(button).toBeTruthy();
+    button.click();
+    fixture.detectChanges();
+    expect(host.created).toBe(1);
+    expect(host.control.value).toBe('BJ');
+    host.control.disable();
+    fixture.detectChanges();
+    expect(button.disabled).toBe(true);
   });
 
   function inputElement(): HTMLInputElement {

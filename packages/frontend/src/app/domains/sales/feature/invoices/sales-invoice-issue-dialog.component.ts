@@ -4,7 +4,6 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import {
-  SalesInvoiceIssueDateSchema,
   type SalesDraftInvoice,
   type SalesIssuedInvoice
 } from '@liass-ohada/shared/sales';
@@ -18,8 +17,7 @@ import { LiassButtonComponent } from '../../../../shared/ui/button/button.compon
 import { SalesInvoicesApi } from '../../data-access/sales-invoices.api';
 import { formatExactMoney } from '../../utils/exact-money-display';
 import {
-  createInvoiceIssueRequestId,
-  localCalendarDate
+  createInvoiceIssueRequestId
 } from '../../utils/sales-invoice-dates';
 import {
   isAmbiguousSalesInvoiceIssueFailure,
@@ -55,15 +53,11 @@ export class SalesInvoiceIssueDialogComponent {
   private readonly transloco = inject(TranslocoService);
   private readonly fiscality = inject(FiscalityApi);
 
-  protected readonly issueDate = signal(this.invoice.draftIssueDate ?? localCalendarDate());
   protected readonly submitting = signal(false);
   protected readonly submitted = signal(false);
   protected readonly attemptStarted = signal(false);
   protected readonly ambiguous = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
-  protected readonly validDate = computed(() =>
-    SalesInvoiceIssueDateSchema.safeParse(this.issueDate()).success
-  );
   protected readonly declaredFiscalLines = this.invoice.lines.filter((line) => line.fiscalClassification?.status === 'DECLARED');
   private readonly rulesContext = this.fiscality.context();
   protected readonly rulesQuery = injectQuery(() => ({
@@ -86,12 +80,6 @@ export class SalesInvoiceIssueDialogComponent {
     return value === null ? this.transloco.translate('SALES.COMPOSER.PENDING') : formatExactMoney(value, this.invoice.currency, this.transloco.getActiveLang());
   }
 
-  protected updateIssueDate(event: Event): void {
-    this.issueDate.set((event.target as HTMLInputElement).value);
-    this.submitted.set(false);
-    this.errorMessage.set(null);
-  }
-
   protected cancel(): void {
     if (!this.submitting()) this.dialogRef.close(null);
   }
@@ -99,7 +87,7 @@ export class SalesInvoiceIssueDialogComponent {
   protected async submit(): Promise<void> {
     if (this.submitting()) return;
     this.submitted.set(true);
-    if (!this.validDate() || this.invoice.taxResolution === 'PENDING_RULE' || this.invoice.total === null ||
+    if (this.invoice.taxResolution === 'PENDING_RULE' || this.invoice.total === null ||
       (this.declaredFiscalLines.length > 0 && !this.rulesReady())) return;
 
     this.submitting.set(true);
@@ -108,8 +96,7 @@ export class SalesInvoiceIssueDialogComponent {
     try {
       const result = await this.api.issueInvoice(this.invoice.id, {
         expectedVersion: this.invoice.version,
-        clientRequestId: this.clientRequestId,
-        issueDate: this.issueDate()
+        clientRequestId: this.clientRequestId
       });
       if (result.data.status !== 'ISSUED') {
         this.errorMessage.set(this.transloco.translate('SALES.INVOICES.ISSUE.ERRORS.FAILED'));

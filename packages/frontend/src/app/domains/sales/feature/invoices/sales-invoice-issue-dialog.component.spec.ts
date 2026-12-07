@@ -42,7 +42,7 @@ describe('SalesInvoiceIssueDialogComponent', () => {
     }).compileComponents();
   });
 
-  it('reviews authoritative customer, currency and exact totals with editable local date', () => {
+  it('reviews authoritative customer, currency and exact totals without a client date', () => {
     const fixture = TestBed.createComponent(SalesInvoiceIssueDialogComponent);
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent;
@@ -50,7 +50,7 @@ describe('SalesInvoiceIssueDialogComponent', () => {
     expect(text).toContain('EUR');
     expect(text).toContain('35.39 EUR');
     expect(text).toContain('can no longer be changed');
-    expect(fixture.nativeElement.querySelector('input[type="date"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('input[type="date"]')).toBeNull();
     expect(text).not.toMatch(/000000\d{2}/);
     expect(text).not.toMatch(/certif|fiscal|DGI|e-MECeF/i);
   });
@@ -98,16 +98,11 @@ describe('SalesInvoiceIssueDialogComponent', () => {
     issue.mockResolvedValue({ data: issued(), message: 'Issued by server' });
     const fixture = TestBed.createComponent(SalesInvoiceIssueDialogComponent);
     fixture.detectChanges();
-    const date = fixture.nativeElement.querySelector('input[type="date"]') as HTMLInputElement;
-    date.value = '2026-09-08';
-    date.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
     issueButton(fixture.nativeElement).click();
     await settle(fixture);
     expect(issue).toHaveBeenCalledWith('INV-1', {
       expectedVersion: 7,
-      clientRequestId: requestId,
-      issueDate: '2026-09-08'
+      clientRequestId: requestId
     });
     expect(close).toHaveBeenCalledWith(expect.objectContaining({
       kind: 'issued',

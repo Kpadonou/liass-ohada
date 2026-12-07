@@ -1,4 +1,4 @@
-import { Component, computed, effect, forwardRef, input, signal, inject } from '@angular/core';
+import { Component, computed, effect, forwardRef, input, output, signal, inject } from '@angular/core';
 import {
   ControlValueAccessor,
   NG_VALUE_ACCESSOR,
@@ -15,6 +15,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatButtonModule } from '@angular/material/button';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 
 export interface LiassSearchableSelectOption {
@@ -36,6 +37,7 @@ export interface LiassSearchableSelectOption {
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    MatButtonModule,
     TranslocoModule,
   ],
   providers: [
@@ -62,6 +64,9 @@ export class LiassSearchableSelectComponent implements ControlValueAccessor {
   readonly emptyResultLabelKey = input('COMMON.SELECT.NO_RESULTS');
   readonly errorKey = input<string | null>(null);
   readonly icon = input<string | null>(null);
+  readonly createIcon = input<string | null>(null);
+  readonly createLabelKey = input<string | null>(null);
+  readonly createRequested = output<void>();
   readonly labelKey = input.required<string>();
   readonly unresolvedLabelKey = input<string | null>(null);
   readonly loading = input(false);
@@ -147,7 +152,12 @@ export class LiassSearchableSelectComponent implements ControlValueAccessor {
     this.searching.set(false);
     this.selectedValue.set(value);
     this.onChange(value);
+    this.onTouched();
     this.syncInputToSelectedValue();
+  }
+
+  protected requestCreate(): void {
+    if (!this.disabled()) this.createRequested.emit();
   }
 
   protected optionLabel(option: LiassSearchableSelectOption): string {

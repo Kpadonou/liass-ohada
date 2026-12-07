@@ -24,6 +24,7 @@ import { SalesItemsQueries } from '../../data-access/sales-items.queries';
 export interface SalesItemDialogData {
   mode: 'create' | 'edit';
   item?: SalesCatalogItem;
+  currency?: string;
 }
 
 @Component({
@@ -47,13 +48,12 @@ export class SalesItemDialogComponent {
   protected readonly isEdit = this.data.mode === 'edit';
   private readonly authoritativeItem = signal(this.data.item);
   protected readonly form = this.formBuilder.nonNullable.group({
-    referencePrice: [this.data.item?.referenceSellingPrice?.amount ?? '', Validators.pattern(/^(0|[1-9]\d{0,17})(\.\d{1,6})?$/)],
-    referenceCurrency: [this.data.item?.referenceSellingPrice?.currency ?? 'XOF', Validators.pattern(/^[A-Z]{3}$/)],
+    referencePrice: [this.data.item?.referenceSellingPrice?.amount ?? '', [Validators.required, Validators.pattern(/^(0|[1-9]\d{0,17})(\.\d{1,6})?$/)]],
+    referenceCurrency: [this.data.item?.referenceSellingPrice?.currency ?? this.data.currency ?? 'XOF', Validators.pattern(/^[A-Z]{3}$/)],
     fiscalGroup: [this.data.item?.fiscalClassification?.group ?? ''],
     itemType: [this.data.item?.itemType ?? 'PRODUCT', Validators.required],
     name: [this.data.item?.name ?? '', [Validators.required, Validators.maxLength(160)]],
-    description: [this.data.item?.description ?? '', Validators.maxLength(2000)],
-    unit: [this.data.item?.unit ?? '', Validators.maxLength(80)]
+    unit: [this.data.item?.unit ?? '', [Validators.required, Validators.maxLength(80)]]
   });
 
   protected async submit(): Promise<void> {
@@ -91,11 +91,10 @@ export class SalesItemDialogComponent {
     const raw = this.form.getRawValue();
     return {
       itemType: raw.itemType as SalesCatalogItemType,
-      referenceSellingPrice: raw.referencePrice ? { amount: raw.referencePrice, currency: raw.referenceCurrency, taxBasis: 'EXCLUSIVE' } : null,
+      referenceSellingPrice: { amount: raw.referencePrice, currency: raw.referenceCurrency },
       fiscalClassification: raw.fiscalGroup ? { group: raw.fiscalGroup as 'A' | 'B', status: 'DECLARED' } : null,
       name: raw.name.trim(),
-      ...optional('description', raw.description),
-      ...optional('unit', raw.unit)
+      unit: raw.unit.trim()
     };
   }
 
@@ -115,16 +114,10 @@ export class SalesItemDialogComponent {
         fiscalGroup: current.fiscalClassification?.group ?? '',
         itemType: current.itemType,
         name: current.name,
-        description: current.description ?? '',
         unit: current.unit ?? ''
       });
     } catch {
       // The conflict remains visible and the dialog stays open if refresh also fails.
     }
   }
-}
-
-function optional<K extends 'description' | 'unit'>(key: K, value: string): Partial<Record<K, string>> {
-  const normalized = value.trim();
-  return normalized ? { [key]: normalized } as Record<K, string> : {};
 }

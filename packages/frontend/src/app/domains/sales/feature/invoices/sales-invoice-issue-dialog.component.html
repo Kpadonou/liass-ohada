@@ -81,24 +81,6 @@
       </div>
     }
 
-    <mat-form-field appearance="outline" class="w-full">
-      <mat-label>{{ 'SALES.INVOICES.FIELDS.ISSUE_DATE' | transloco }}</mat-label>
-      <input
-        matInput
-        type="date"
-        [value]="issueDate()"
-        [disabled]="attemptStarted()"
-        [attr.aria-describedby]="submitted() && !validDate() ? 'invoice-issue-date-error' : null"
-        (input)="updateIssueDate($event)"
-      />
-      <mat-hint>{{ 'SALES.INVOICES.ISSUE.DATE_HINT' | transloco }}</mat-hint>
-      @if (submitted() && !validDate()) {
-        <mat-error id="invoice-issue-date-error">
-          {{ 'SALES.INVOICES.ISSUE.ERRORS.INVALID_DATE' | transloco }}
-        </mat-error>
-      }
-    </mat-form-field>
-
     @if (errorMessage()) {
       <div
         class="rounded-app-card border p-4 text-sm leading-6"
@@ -127,7 +109,7 @@
     variant="solid"
     icon="publish"
     [loading]="submitting()"
-    [disabled]="!validDate() || invoice.taxResolution === 'PENDING_RULE' || invoice.total === null || (declaredFiscalLines.length > 0 && !rulesReady())"
+    [disabled]="invoice.taxResolution === 'PENDING_RULE' || invoice.total === null || (declaredFiscalLines.length > 0 && !rulesReady())"
     (pressed)="submit()"
   >
     {{ (ambiguous() ? 'SALES.INVOICES.ISSUE.RETRY' : 'SALES.INVOICES.ACTIONS.ISSUE') | transloco }}
