@@ -38,7 +38,12 @@
         </div>
 
         <section formArrayName="lines" [attr.aria-label]="'SALES.COMPOSER.LINES' | transloco">
-          <h2 class="mb-3 text-base font-semibold text-app-text">{{ 'SALES.COMPOSER.LINES' | transloco }}</h2>
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-app-border pb-3">
+            <h2 class="text-base font-semibold text-app-text">{{ 'SALES.COMPOSER.LINES' | transloco }}</h2>
+            <liass-button variant="solid" tone="brand" icon="add" [disabled]="busy() || locked() || form.controls.lines.length >= 100" (pressed)="addLine()">
+              {{ 'SALES.INVOICES.ACTIONS.ADD_LINE' | transloco }}
+            </liass-button>
+          </div>
           @if (itemsQuery.isPending()) { <p role="status" class="text-sm">{{ 'SALES.COMPOSER.LOADING_ITEMS' | transloco }}</p> }
           @if (itemsQuery.isError()) { <p role="alert" class="text-sm text-danger-600">{{ 'SALES.COMPOSER.REFERENCES_FAILED' | transloco }}</p> }
           <div class="hidden border-b border-app-border bg-app-surface-muted px-3 py-2 text-xs font-semibold uppercase tracking-wide text-app-text-secondary md:grid md:grid-cols-[minmax(0,1fr)_7rem_10rem_10rem_2.5rem] md:gap-3">
@@ -56,7 +61,7 @@
                   <div class="flex items-center gap-2">
                     <span class="w-5 shrink-0 text-xs tabular-nums text-app-text-secondary">{{ index + 1 }}</span>
                     <div class="min-w-0 flex-1">
-                      <liass-searchable-select formControlName="catalogItemId" labelKey="SALES.COMPOSER.ITEM"
+                      <liass-searchable-select #invoiceItemSelect formControlName="catalogItemId" labelKey="SALES.COMPOSER.ITEM"
                         createIcon="add_circle_outline" createLabelKey="SALES.COMPOSER.CREATE_ITEM"
                         (createRequested)="createItem(index)" [options]="itemOptions()" [loading]="itemsQuery.isPending()" />
                     </div>
@@ -95,9 +100,6 @@
           @if (itemsQuery.data()?.nextCursor || itemCursor()) {
             <liass-button variant="ghost" (pressed)="nextItems()">{{ (itemsQuery.data()?.nextCursor ? 'COMMON.ACTIONS.NEXT' : 'SALES.COMPOSER.FIRST_PAGE') | transloco }}</liass-button>
           }
-          <div class="mt-2"><liass-button variant="outline" icon="add" [disabled]="busy() || locked() || form.controls.lines.length >= 100" (pressed)="addLine()">
-            {{ 'SALES.INVOICES.ACTIONS.ADD_LINE' | transloco }}
-          </liass-button></div>
         </section>
 
         <div class="flex justify-end border-t border-app-border pt-4" aria-live="polite">

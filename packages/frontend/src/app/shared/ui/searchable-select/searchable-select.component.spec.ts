@@ -1,6 +1,8 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { MatAutocompleteTrigger } from '@angular/material/autocomplete';
+import { By } from '@angular/platform-browser';
 import { TranslocoTestingModule } from '@ngneat/transloco';
 
 import {
@@ -230,6 +232,29 @@ describe('LiassSearchableSelectComponent', () => {
     host.control.disable();
     fixture.detectChanges();
     expect(button.disabled).toBe(true);
+  });
+
+  it('closes the option panel before requesting contextual creation and can restore input focus', async () => {
+    host.createIcon = 'add';
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    const input = inputElement();
+    input.focus();
+    input.value = 's';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const trigger = fixture.debugElement.query(By.directive(MatAutocompleteTrigger)).injector.get(MatAutocompleteTrigger);
+    expect(trigger.panelOpen).toBe(true);
+
+    (fixture.nativeElement.querySelector('button[aria-label="Create record"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(trigger.panelOpen).toBe(false);
+    expect(host.created).toBe(1);
+    expect(host.control.value).toBe('BJ');
+    fixture.debugElement.query(By.directive(LiassSearchableSelectComponent)).componentInstance.focusInput();
+    expect(document.activeElement).toBe(input);
   });
 
   function inputElement(): HTMLInputElement {

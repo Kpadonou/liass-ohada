@@ -43,6 +43,28 @@ const draft: SalesDraftInvoice = {
   updatedAt: timestamp,
 };
 
+function pendingDraftLine(id: string, position: number, quantity: string): SalesDraftInvoice['lines'][number] {
+  return {
+    id,
+    position,
+    catalogItemId: item.id,
+    catalogItemVersion: item.version,
+    description: item.name,
+    unit: item.unit,
+    quantity,
+    unitPrice: item.referenceSellingPrice.amount,
+    sellingPrice: { amount: item.referenceSellingPrice.amount, taxBasis: 'INCLUSIVE' },
+    fiscalClassification: { group: 'B', status: 'DECLARED' },
+    taxResolution: 'PENDING_RULE_TTC',
+    taxRate: null,
+    subtotal: null,
+    taxAmount: null,
+    total: String(Number(quantity) * Number(item.referenceSellingPrice.amount)),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+}
+
 describe('Sales invoice composer', () => {
   const create = vi.fn(),
     update = vi.fn();
@@ -254,16 +276,96 @@ describe('Sales invoice composer', () => {
     const created = { ...item, id: 'ITEM-NEW', name: 'New service', version: 4,
       referenceSellingPrice: { amount: '500', currency: 'XOF' } };
     vi.spyOn(page['dialog'], 'open').mockReturnValue({ afterClosed: () => of(created) } as never);
-    await page['createItem'](1);
-    expect(page['form'].controls.lines.at(0).controls.catalogItemId.value).toBe(item.id);
-    expect(page['form'].controls.lines.at(1).getRawValue()).toMatchObject({
+    await page['createItem'](0);
+    expect(page['form'].controls.lines.at(0).getRawValue()).toMatchObject({
       catalogItemId: 'ITEM-NEW', catalogItemVersion: 4, description: 'New service', unitPrice: '500'
     });
+    expect(page['form'].controls.lines.at(1).controls.catalogItemId.value).toBe(item.id);
     expect(page['itemOptions']()).toContainEqual({ value: 'ITEM-NEW', label: 'New service (B)' });
     expect(page['preview']()?.total).toBe('750');
-    page['removeLine'](0);
+    page['removeLine'](1);
     expect(page['form'].controls.lines.length).toBe(1);
     expect(page['form'].controls.lines.at(0).controls.catalogItemId.value).toBe('ITEM-NEW');
+  });
+  it('inserts repeated additions at the top, preserves existing line state, and focuses without scrolling', async () => {
+    const { page, fixture } = await editor();
+    const section = fixture.nativeElement.querySelector('section[formarrayname="lines"]') as HTMLElement;
+    expect(section.querySelector('h2')?.parentElement?.querySelector('liass-button')).toBeTruthy();
+    expect(section.querySelectorAll('liass-button').length).toBe(2); // Add Line and the single row action.
+    fill(page);
+    const originalLine = page['form'].controls.lines.at(0);
+    originalLine.controls.quantity.setValue('2');
+    const originalScrollY = window.scrollY;
+
+    page['addLine']();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    expect(page['form'].controls.lines.at(1)).toBe(originalLine);
+    expect(document.activeElement).toBe(section.querySelector('liass-searchable-select input'));
+    expect(window.scrollY).toBe(originalScrollY);
+
+    page['form'].controls.lines.at(0).controls.quantity.setValue('5');
+    page['addLine']();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 1));
+
+    const selectors = Array.from(section.querySelectorAll('liass-searchable-select input'));
+    expect(selectors).toHaveLength(3);
+    expect(document.activeElement).toBe(selectors[0]);
+    expect(page['form'].controls.lines.at(1).controls.quantity.value).toBe('5');
+    expect(page['form'].controls.lines.at(2)).toBe(originalLine);
+    expect(originalLine.controls.quantity.value).toBe('2');
+    expect(window.scrollY).toBe(originalScrollY);
+
+    page['removeLine'](1);
+    expect(page['form'].controls.lines.length).toBe(2);
+    expect(page['form'].controls.lines.at(1)).toBe(originalLine);
+    expect(originalLine.controls.quantity.value).toBe('2');
+  });
+  it('saves top-inserted line order and restores that order from the saved draft', async () => {
+    rules.mockResolvedValue({ status: 'UNAVAILABLE', rules: [] });
+    const { page, fixture } = await editor();
+    const saved: SalesDraftInvoice = {
+      ...draft,
+      customerId: 'C-1',
+      customerSnapshot: { name: 'Client' },
+      lineCount: 2,
+      taxResolution: 'PENDING_RULE_TTC',
+      subtotal: null,
+      taxTotal: null,
+      total: '750',
+      lines: [pendingDraftLine('L-1', 1, '2'), pendingDraftLine('L-2', 2, '1')],
+    };
+    page['hydrate'](saved);
+    page['addLine']();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    page['form'].controls.lines.at(0).controls.catalogItemId.setValue(item.id);
+    page['form'].controls.lines.at(0).controls.quantity.setValue('3');
+
+    const updated: SalesDraftInvoice = {
+      ...saved,
+      version: 2,
+      lineCount: 3,
+      total: '1500',
+      lines: [pendingDraftLine('L-NEW', 1, '3'), pendingDraftLine('L-1', 2, '2'), pendingDraftLine('L-2', 3, '1')],
+    };
+    update.mockResolvedValue({ data: updated, message: null });
+    await page['save']();
+
+    expect(update).toHaveBeenCalledWith('INV-1', expect.objectContaining({
+      expectedVersion: saved.version,
+      lines: [
+        { catalogItemId: item.id, catalogItemVersion: item.version, quantity: '3' },
+        { id: 'L-1', catalogItemId: item.id, catalogItemVersion: item.version, quantity: '2' },
+        { id: 'L-2', catalogItemId: item.id, catalogItemVersion: item.version, quantity: '1' },
+      ],
+    }));
+    expect(page['saved']()?.lines.map((line) => line.id)).toEqual(['L-NEW', 'L-1', 'L-2']);
+
+    page['hydrate'](updated);
+    expect(page['form'].controls.lines.controls.map((line) => line.controls.id.value)).toEqual(['L-NEW', 'L-1', 'L-2']);
+    expect(page['form'].controls.lines.controls.map((line) => line.controls.quantity.value)).toEqual(['3', '2', '1']);
   });
   it('keeps a selected item readable when the catalog page changes', async () => {
     const { page } = await editor();

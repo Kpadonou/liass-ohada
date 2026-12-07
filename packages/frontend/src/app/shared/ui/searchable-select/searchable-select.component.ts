@@ -1,4 +1,15 @@
-import { Component, computed, effect, forwardRef, input, output, signal, inject } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  computed,
+  effect,
+  forwardRef,
+  inject,
+  input,
+  output,
+  signal,
+  ViewChild,
+} from '@angular/core';
 import {
   ControlValueAccessor,
   NG_VALUE_ACCESSOR,
@@ -10,6 +21,7 @@ import { MatSelectModule } from '@angular/material/select';
 import {
   MatAutocompleteModule,
   MatAutocompleteSelectedEvent,
+  MatAutocompleteTrigger,
 } from '@angular/material/autocomplete';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -50,6 +62,8 @@ export interface LiassSearchableSelectOption {
   templateUrl: './searchable-select.component.html',
 })
 export class LiassSearchableSelectComponent implements ControlValueAccessor {
+  @ViewChild('searchInput') private searchInput?: ElementRef<HTMLInputElement>;
+  @ViewChild(MatAutocompleteTrigger) private autocompleteTrigger?: MatAutocompleteTrigger;
   readonly controlType = input<'autocomplete' | 'select'>('autocomplete');
   readonly filter = new FormControl('', { nonNullable: true });
   private readonly filterText = toSignal(this.filter.valueChanges, { initialValue: '' });
@@ -157,7 +171,13 @@ export class LiassSearchableSelectComponent implements ControlValueAccessor {
   }
 
   protected requestCreate(): void {
-    if (!this.disabled()) this.createRequested.emit();
+    if (this.disabled()) return;
+    this.autocompleteTrigger?.closePanel();
+    this.createRequested.emit();
+  }
+
+  focusInput(options?: FocusOptions): void {
+    if (!this.disabled()) this.searchInput?.nativeElement.focus(options);
   }
 
   protected optionLabel(option: LiassSearchableSelectOption): string {

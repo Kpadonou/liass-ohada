@@ -32,12 +32,14 @@
       @if (form.controls.name.hasError('required')) { <mat-error>{{ 'COMMON.VALIDATION.REQUIRED' | transloco }}</mat-error> }
       @if (form.controls.name.hasError('maxlength')) { <mat-error>{{ 'SALES.ITEMS.FORM.MAX_LENGTH' | transloco: { count: 160 } }}</mat-error> }
     </mat-form-field>
-    <mat-form-field appearance="outline" class="sm:col-span-2">
-      <mat-label>{{ 'SALES.ITEMS.FORM.UNIT' | transloco }}</mat-label>
-      <input matInput formControlName="unit" [placeholder]="'SALES.ITEMS.FORM.UNIT_PLACEHOLDER' | transloco" autocomplete="off" />
-      <mat-hint>{{ 'SALES.ITEMS.FORM.UNIT_HINT' | transloco }}</mat-hint>
-      @if (form.controls.unit.hasError('maxlength')) { <mat-error>{{ 'SALES.ITEMS.FORM.MAX_LENGTH' | transloco: { count: 80 } }}</mat-error> }
-    </mat-form-field>
+    <div class="sm:col-span-2">
+      <liass-searchable-select formControlName="unit" [options]="unitOptions()"
+        labelKey="SALES.ITEMS.FORM.UNIT" searchPlaceholderKey="SALES.ITEMS.FORM.UNIT_PLACEHOLDER" />
+      <p class="-mt-4 px-3 text-xs text-app-text-secondary">{{ 'SALES.ITEMS.FORM.UNIT_HINT' | transloco }}</p>
+      @if (form.controls.unit.touched && form.controls.unit.hasError('required')) {
+        <p class="mt-1 px-3 text-xs text-danger-600" role="alert">{{ 'COMMON.VALIDATION.REQUIRED' | transloco }}</p>
+      }
+    </div>
     <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'SALES.COMPOSER.REFERENCE_PRICE' | transloco }}</mat-label><input matInput formControlName="referencePrice" inputmode="decimal" /><mat-hint>{{ 'SALES.COMPOSER.REFERENCE_HINT' | transloco }}</mat-hint><mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error></mat-form-field>
     <mat-form-field><mat-label>{{ 'SALES.INVOICES.FIELDS.CURRENCY' | transloco }}</mat-label><input matInput formControlName="referenceCurrency" maxlength="3" /><mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error></mat-form-field>
     @if (errorMessage()) {

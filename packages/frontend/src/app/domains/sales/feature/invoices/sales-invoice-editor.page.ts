@@ -1,6 +1,15 @@
 import { Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
+import {
+  Component,
+  HostListener,
+  QueryList,
+  ViewChildren,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators, type ValidatorFn } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -71,6 +80,7 @@ import {
   templateUrl: './sales-invoice-editor.page.html',
 })
 export class SalesInvoiceEditorPage {
+  @ViewChildren('invoiceItemSelect') private invoiceItemSelects!: QueryList<LiassSearchableSelectComponent>;
   private readonly location = inject(Location);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly auth = inject(AuthStore);
@@ -294,8 +304,9 @@ export class SalesInvoiceEditorPage {
   }
   protected addLine(): void {
     if (!this.busy() && !this.locked() && this.form.controls.lines.length < 100) {
-      this.form.controls.lines.push(this.lineForm());
+      this.form.controls.lines.insert(0, this.lineForm());
       this.form.markAsDirty();
+      window.setTimeout(() => this.invoiceItemSelects?.first?.focusInput({ preventScroll: true }));
     }
   }
   protected removeLine(index: number): void {

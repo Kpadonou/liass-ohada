@@ -32,7 +32,8 @@
     <mat-label>{{ labelKey() | transloco }}</mat-label>
     @if (createIcon() && createLabelKey(); as createLabel) {
       <button mat-icon-button matPrefix type="button" [disabled]="disabled()"
-        [attr.aria-label]="createLabel | transloco" (click)="requestCreate()">
+        [attr.aria-label]="createLabel | transloco" [attr.aria-haspopup]="'dialog'"
+        (mousedown)="$event.preventDefault()" (click)="$event.stopPropagation(); requestCreate()">
         <mat-icon>{{ createIcon() }}</mat-icon>
       </button>
     }
@@ -40,6 +41,7 @@
       <mat-icon matPrefix>{{ iconName }}</mat-icon>
     }
     <input
+      #searchInput
       matInput
       type="text"
       autocomplete="off"

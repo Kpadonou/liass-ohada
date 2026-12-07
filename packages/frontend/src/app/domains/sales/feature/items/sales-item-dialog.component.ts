@@ -1,6 +1,6 @@
 import { AuthStore } from '../../../identity/data-access/auth.store';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -18,6 +18,10 @@ import { QueryClient } from '@tanstack/angular-query-experimental';
 import { safeMessageFromError } from '../../../../core/notifications/notification-message';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { LiassButtonComponent } from '../../../../shared/ui/button/button.component';
+import {
+  LiassSearchableSelectComponent,
+  type LiassSearchableSelectOption,
+} from '../../../../shared/ui/searchable-select/searchable-select.component';
 import { SalesItemsApi } from '../../data-access/sales-items.api';
 import { SalesItemsQueries } from '../../data-access/sales-items.queries';
 
@@ -29,7 +33,7 @@ export interface SalesItemDialogData {
 
 @Component({
   selector: 'liass-sales-item-dialog',
-  imports: [LiassButtonComponent, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, ReactiveFormsModule, TranslocoModule],
+  imports: [LiassButtonComponent, LiassSearchableSelectComponent, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, ReactiveFormsModule, TranslocoModule],
   templateUrl: './sales-item-dialog.component.html'
 })
 export class SalesItemDialogComponent {
@@ -46,6 +50,24 @@ export class SalesItemDialogComponent {
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly submitting = signal(false);
   protected readonly isEdit = this.data.mode === 'edit';
+  private readonly unitCodes = [
+    'UNIT', 'PIECE', 'PACK', 'BOX', 'KG', 'G', 'TON', 'L', 'ML', 'M', 'M2', 'M3',
+    'HOUR', 'DAY', 'MONTH', 'SERVICE', 'SESSION', 'TRIP',
+  ] as const;
+  protected readonly unitOptions = computed<LiassSearchableSelectOption[]>(() => {
+    const options: LiassSearchableSelectOption[] = this.unitCodes.map((unit) => ({
+      value: unit,
+      labelKey: `SALES.ITEMS.UNITS.${unit}`,
+    }));
+    const current = this.data.item?.unit;
+    if (current && !this.unitCodes.some((unit) => unit === current)) {
+      options.unshift({
+        value: current,
+        label: `${current} · ${this.transloco.translate('SALES.ITEMS.FORM.EXISTING_UNIT')}`,
+      });
+    }
+    return options;
+  });
   private readonly authoritativeItem = signal(this.data.item);
   protected readonly form = this.formBuilder.nonNullable.group({
     referencePrice: [this.data.item?.referenceSellingPrice?.amount ?? '', [Validators.required, Validators.pattern(/^(0|[1-9]\d{0,17})(\.\d{1,6})?$/)]],

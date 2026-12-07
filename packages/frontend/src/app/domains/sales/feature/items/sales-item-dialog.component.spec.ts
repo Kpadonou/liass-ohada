@@ -72,7 +72,8 @@ describe('SalesItemDialogComponent', () => {
 
   it('keeps invalid required or overlong input in the dialog', async () => {
     const fixture = TestBed.createComponent(SalesItemDialogComponent);
-    fixture.componentInstance['form'].patchValue({ name: '', unit: 'x'.repeat(81) });
+    fixture.componentInstance['form'].patchValue({ name: '', unit: '' });
+    fixture.componentInstance['form'].controls.unit.markAsTouched();
     fixture.detectChanges();
 
     await fixture.componentInstance['submit']();
@@ -80,7 +81,18 @@ describe('SalesItemDialogComponent', () => {
 
     expect(api.update).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain('Required.');
-    expect(fixture.nativeElement.textContent).toContain('Maximum length exceeded.');
+    expect(fixture.nativeElement.querySelector('liass-searchable-select[formcontrolname="unit"]')).toBeTruthy();
+  });
+
+  it('offers searchable standard units and retains an unlisted existing value without free-text editing', () => {
+    const fixture = TestBed.createComponent(SalesItemDialogComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(component['unitOptions']().some((option) => option.value === 'HOUR')).toBe(true);
+    expect(component['unitOptions']().find((option) => option.value === 'Heure')?.label).toContain('current unit');
+    expect(fixture.nativeElement.querySelector('liass-searchable-select[formcontrolname="unit"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('input[formcontrolname="unit"]')).toBeNull();
   });
 
   it('reloads authoritative data after 409 and retries with its latest version', async () => {
@@ -104,10 +116,10 @@ describe('SalesItemDialogComponent', () => {
     TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { mode: 'create', currency: 'XOF' } });
     api.create.mockResolvedValue({ data: item({ id: 'SI-NEW', version: 1 }), message: null });
     const fixture = TestBed.createComponent(SalesItemDialogComponent);
-    fixture.componentInstance['form'].patchValue({ name: 'New service', unit: 'hour', referencePrice: '24444' });
+    fixture.componentInstance['form'].patchValue({ name: 'New service', unit: 'HOUR', referencePrice: '24444' });
     await fixture.componentInstance['submit']();
     expect(api.create).toHaveBeenCalledWith(expect.objectContaining({
-      name: 'New service', unit: 'hour',
+      name: 'New service', unit: 'HOUR',
       referenceSellingPrice: { amount: '24444', currency: 'XOF' }
     }));
     expect(dialogRef.close).toHaveBeenCalledWith(expect.objectContaining({ id: 'SI-NEW' }));
@@ -130,8 +142,9 @@ const translations = {
     ERRORS: { CONFLICT: 'Item changed. Latest data reloaded.', CREATE_FAILED: 'Create failed.', UPDATE_FAILED: 'Update failed.' },
     FORM: {
       DESCRIPTION: 'Description', TYPE: 'Type', MAX_LENGTH: 'Maximum length exceeded.', NAME: 'Name',
-      UNIT: 'Unit', UNIT_HINT: 'Free-text business unit.', UNIT_PLACEHOLDER: 'Hour'
+      UNIT: 'Unit', UNIT_HINT: 'Choose a standard unit.', UNIT_PLACEHOLDER: 'Search for a unit', EXISTING_UNIT: 'current unit'
     },
+    UNITS: { UNIT: 'Unit', PIECE: 'Piece', PACK: 'Pack', BOX: 'Box', KG: 'Kilogram', G: 'Gram', TON: 'Tonne', L: 'Litre', ML: 'Millilitre', M: 'Metre', M2: 'Square metre', M3: 'Cubic metre', HOUR: 'Hour', DAY: 'Day', MONTH: 'Month', SERVICE: 'Service', SESSION: 'Session', TRIP: 'Trip' },
     NOTIFICATIONS: { CREATED: 'Item created.', UPDATED: 'Item updated.' },
     TYPES: { PRODUCT: 'Article', SERVICE: 'Service' }
   } }
