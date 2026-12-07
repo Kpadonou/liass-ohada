@@ -136,6 +136,20 @@ describe("SalesInvoiceRepository", () => {
     dynamoMock.on(GetItemCommand).resolves({ Item: marshall(item) });
     expect(await SalesInvoiceRepository.get("org-123", pending.id)).toEqual(pending);
   });
+  test("round-trips a TTC-first pending draft with known gross and unknown net", async () => {
+    const pending = SalesDraftInvoiceSchema.parse({ ...invoice, currency: "XOF",
+      lines: [{ ...invoice.lines[0], description: "LENOVO THINK PAD", quantity: "2",
+        unitPrice: "24444", sellingPrice: { amount: "24444", taxBasis: "INCLUSIVE" },
+        fiscalClassification: { group: "B", status: "DECLARED" },
+        taxResolution: "PENDING_RULE_TTC", taxRate: null, subtotal: null,
+        taxAmount: null, total: "48888" }],
+      subtotal: null, taxResolution: "PENDING_RULE_TTC", taxTotal: null, total: "48888" });
+    const item = SalesInvoiceRepository.buildItem("org-123", pending);
+    expect(item).toMatchObject({ subtotalMinor: null, taxTotalMinor: null, totalMinor: "48888",
+      lines: [{ subtotalMinor: null, taxAmountMinor: null, totalMinor: "48888" }] });
+    dynamoMock.on(GetItemCommand).resolves({ Item: marshall(item) });
+    expect(await SalesInvoiceRepository.get("org-123", pending.id)).toEqual(pending);
+  });
 
   test("hides wrong-organization persistence data", async () => {
     const item = SalesInvoiceRepository.buildItem("org-123", invoice);

@@ -9,19 +9,19 @@ import {
 const timestamp = "2026-08-28T10:00:00.000Z";
 
 describe("SALES Catalog Item shared contracts", () => {
-  test("reference price is optional, explicitly tax-exclusive and currency-bound", () => {
-    const base = { name: "Article", itemType: "PRODUCT" };
+  test("reference price is required, canonically TTC and currency-bound", () => {
+    const base = { name: "Article", itemType: "PRODUCT", unit: "piece", referenceSellingPrice: { amount: "250", currency: "XOF" } };
     expect(CreateSalesCatalogItemRequestSchema.safeParse(base).success).toBe(true);
-    const referenceSellingPrice = { amount: "250.125", currency: "XOF", taxBasis: "EXCLUSIVE" };
+    const referenceSellingPrice = { amount: "250.125", currency: "XOF" };
     expect(CreateSalesCatalogItemRequestSchema.parse({ ...base, referenceSellingPrice }).referenceSellingPrice).toEqual(referenceSellingPrice);
-    for (const invalid of [{ ...referenceSellingPrice, currency: undefined }, { ...referenceSellingPrice, taxBasis: "INCLUSIVE" }, { ...referenceSellingPrice, amount: 250 }, { ...referenceSellingPrice, amount: "-1" }]) {
+    for (const invalid of [{ ...referenceSellingPrice, currency: undefined }, { ...referenceSellingPrice, taxBasis: "EXCLUSIVE" }, { ...referenceSellingPrice, amount: 250 }, { ...referenceSellingPrice, amount: "-1" }]) {
       expect(CreateSalesCatalogItemRequestSchema.safeParse({ ...base, referenceSellingPrice: invalid }).success).toBe(false);
     }
     expect(UpdateSalesCatalogItemRequestSchema.parse({ expectedVersion: 1, referenceSellingPrice: null }).referenceSellingPrice).toBeNull();
   });
   test.each(["A", "B"])("accepts declared group %s without approval", group => {
     const fiscalClassification = { group, status: "DECLARED" };
-    expect(CreateSalesCatalogItemRequestSchema.parse({ itemType: "PRODUCT", name: "Article", fiscalClassification }).fiscalClassification).toEqual(fiscalClassification);
+    expect(CreateSalesCatalogItemRequestSchema.parse({ itemType: "PRODUCT", name: "Article", unit: "piece", referenceSellingPrice: { amount: "10", currency: "XOF" }, fiscalClassification }).fiscalClassification).toEqual(fiscalClassification);
     expect(UpdateSalesCatalogItemRequestSchema.parse({ expectedVersion: 1, fiscalClassification: null }).fiscalClassification).toBeNull();
     expect(CreateSalesCatalogItemRequestSchema.safeParse({ itemType: "PRODUCT", name: "Article", fiscalClassification: { group, status: "APPROVED" } }).success).toBe(false);
   });
@@ -32,14 +32,14 @@ describe("SALES Catalog Item shared contracts", () => {
         CreateSalesCatalogItemRequestSchema.parse({
           itemType,
           name: "  Formation  ",
-          description: "  Formation pratique  ",
           unit: "  Jour  ",
+          referenceSellingPrice: { amount: "10", currency: "XOF" },
         }),
       ).toEqual({
         itemType,
         name: "Formation",
-        description: "Formation pratique",
         unit: "Jour",
+        referenceSellingPrice: { amount: "10", currency: "XOF" },
       });
     },
   );
@@ -60,8 +60,7 @@ describe("SALES Catalog Item shared contracts", () => {
     expect(() =>
       CreateSalesCatalogItemRequestSchema.parse({
         itemType: "SERVICE",
-        name: "Conseil",
-        description: "x".repeat(2001),
+        name: "x".repeat(2001),
       }),
     ).toThrow();
     expect(() =>
@@ -98,10 +97,9 @@ describe("SALES Catalog Item shared contracts", () => {
     expect(
       UpdateSalesCatalogItemRequestSchema.parse({
         expectedVersion: 2,
-        description: " ",
         unit: " Heure ",
       }),
-    ).toEqual({ expectedVersion: 2, description: undefined, unit: "Heure" });
+    ).toEqual({ expectedVersion: 2, unit: "Heure" });
     expect(() =>
       UpdateSalesCatalogItemRequestSchema.parse({ expectedVersion: 2 }),
     ).toThrow();

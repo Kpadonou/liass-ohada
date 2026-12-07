@@ -122,21 +122,26 @@ export async function realSources() {
     itemType: "PRODUCT",
     name: "Synthetic café ☕",
     unit: "piece",
+    referenceSellingPrice: { amount: "12.34", currency: "EUR" },
   });
   const service = await Catalog.create(orgId, "reviewer", {
     itemType: "SERVICE",
     name: "Synthetic conseil — 😀",
     unit: "hour",
+    referenceSellingPrice: { amount: "7.20", currency: "EUR" },
+  });
+  const simpleItem = await Catalog.create(orgId, "reviewer", {
+    itemType: "SERVICE", name: "Synthetic simple", unit: "hour",
+    referenceSellingPrice: { amount: "10", currency: "EUR" },
   });
   const simpleDraft = await Invoices.create(orgId, "reviewer", {
     currency: "EUR",
   });
   const simpleLine = await Invoices.addLine(orgId, "reviewer", simpleDraft.id, {
     expectedVersion: simpleDraft.version,
-    description: "Synthetic simple",
+    catalogItemId: simpleItem.id,
+    catalogItemVersion: simpleItem.version,
     quantity: "1",
-    unitPrice: "10",
-    taxRate: "0",
   });
   const simple = await Invoices.issue(orgId, "reviewer", simpleLine.id, {
     expectedVersion: simpleLine.version,
@@ -150,16 +155,14 @@ export async function realSources() {
   mixedDraft = await Invoices.addLine(orgId, "reviewer", mixedDraft.id, {
     expectedVersion: mixedDraft.version,
     catalogItemId: product.id,
+    catalogItemVersion: product.version,
     quantity: "2",
-    unitPrice: "12.34",
-    taxRate: "18",
   });
   mixedDraft = await Invoices.addLine(orgId, "reviewer", mixedDraft.id, {
     expectedVersion: mixedDraft.version,
     catalogItemId: service.id,
+    catalogItemVersion: service.version,
     quantity: "1.25",
-    unitPrice: "7.20",
-    taxRate: "0",
   });
   const mixed = await Invoices.issue(orgId, "reviewer", mixedDraft.id, {
     expectedVersion: mixedDraft.version,

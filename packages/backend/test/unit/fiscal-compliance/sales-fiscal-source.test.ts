@@ -25,6 +25,17 @@ test("drafts and wrong-organization missing sources cannot become fiscalizable",
   jest.mocked(SalesInvoiceRepository.get).mockResolvedValue(undefined);
   await expect(SalesFiscalSourceService.getIssuedDocument({ ...input, orgId: "other-org" })).rejects.toMatchObject({ messageCode: "FISCAL_SOURCE_NOT_FOUND" });
 });
+test("TTC selling price remains explicit in an issued fiscal source without changing its net facts", async () => {
+  jest.spyOn(SalesInvoiceRepository, "get").mockResolvedValue({ ...commercialInvoice,
+    currency: "XOF", subtotal: "41431", taxTotal: "7457", total: "48888",
+    lines: [{ ...commercialInvoice.lines[0], quantity: "2", unitPrice: "20715.5",
+      sellingPrice: { amount: "24444", taxBasis: "INCLUSIVE" },
+      subtotal: "41431", taxAmount: "7457", total: "48888" }] });
+  const value = await SalesFiscalSourceService.getIssuedDocument({ orgId: "org-1",
+    sourceDocumentId: "invoice-1", sourceDocumentType: "INVOICE" });
+  expect(value).toMatchObject({ subtotalMinor: "41431", taxTotalMinor: "7457", totalMinor: "48888",
+    lines: [{ sellingPrice: { amount: "24444", taxBasis: "INCLUSIVE" }, totalMinor: "48888" }] });
+});
 test("issued credit contract preserves original commercial references, reason and line identity without a fiscal code", async () => {
   const { invoiceNumber, customerId, ...facts } = commercialInvoice;
   jest.spyOn(SalesCreditNoteRepository, "get").mockResolvedValue({ ...facts, id: "credit-1", creditNoteNumber: "5",

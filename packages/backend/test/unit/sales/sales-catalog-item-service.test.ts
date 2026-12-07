@@ -9,7 +9,6 @@ const catalogItem = {
   id: "SI-1",
   itemType: "SERVICE" as const,
   name: "Conseil",
-  description: "Conseil opérationnel",
   unit: "Heure",
   isActive: true,
   version: 1,
@@ -36,6 +35,7 @@ describe("SalesCatalogItemService", () => {
           itemType,
           name: "  Conseil ",
           unit: " Heure ",
+          referenceSellingPrice: { amount: "100", currency: "XOF" },
         },
       );
       expect(result).toMatchObject({
@@ -74,7 +74,7 @@ describe("SalesCatalogItemService", () => {
       "org-123",
       "user-1",
       "SI-1",
-      { expectedVersion: 1, name: " Changed ", description: " " },
+      { expectedVersion: 1, name: " Changed ", unit: " " },
     );
     expect(result).toMatchObject({
       id: "SI-1",
@@ -166,17 +166,18 @@ describe("SalesCatalogItemService", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  test("logs mutation metadata without catalog description", async () => {
+  test("logs mutation metadata without catalog designation", async () => {
     const info = jest.spyOn(console, "info").mockImplementation(() => undefined);
     jest.spyOn(SalesCatalogItemRepository, "create").mockResolvedValue();
     await SalesCatalogItemService.create("org-123", "user-1", {
       itemType: "SERVICE",
       name: "Conseil",
-      description: "Confidential business text",
+      unit: "Heure",
+      referenceSellingPrice: { amount: "100", currency: "XOF" },
     });
     expect(info).toHaveBeenCalledWith(
       "[SALES_ITEM_AUDIT]",
-      expect.not.objectContaining({ description: expect.anything() }),
+      expect.not.objectContaining({ name: expect.anything() }),
     );
   });
 });

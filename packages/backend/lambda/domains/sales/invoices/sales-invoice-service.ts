@@ -302,7 +302,7 @@ export class SalesInvoiceService {
   /** Complete draft save: resolve catalog provenance, calculate, then conditionally persist once. */
   private static async composeLines(
     orgId: string, invoice: SalesDraftInvoice,
-    inputs: NonNullable<CreateSalesInvoiceRequest["lines"]>, now: string,
+    inputs: Array<{ id?: string; catalogItemId?: string; catalogItemVersion?: number; quantity: string }>, now: string,
   ): Promise<SalesDraftInvoiceLine[]> {
     assertCalculationBinding(invoice.calculationBinding, invoice.currency);
     const benin = invoice.currency === "XOF" &&
@@ -315,23 +315,39 @@ export class SalesInvoiceService {
       if (input.id && (!existing || seen.has(input.id))) throw new AppError(400, "ERROR_INVALID_INPUT");
       if (input.id) seen.add(input.id);
       if (existing && existing.catalogItemId !== input.catalogItemId) throw new AppError(400, "ERROR_INVALID_INPUT");
-      let classification = input.fiscalClassification;
+      let classification = existing?.fiscalClassification;
       let source = existing?.fiscalClassificationSource;
-      let unit = input.unit;
+      let unit = existing?.unit;
+      let description = existing?.description;
+      let sellingUnitPrice = existing?.sellingPrice?.amount;
+      let catalogItemVersion = existing?.catalogItemVersion;
       if (input.catalogItemId && !existing) {
         const item = await SalesCatalogItemService.get(orgId, input.catalogItemId);
         if (!item.isActive) throw new AppError(409, "SALES_ITEM_INACTIVE");
-        unit ??= item.unit;
-        if (classification === undefined) classification = item.fiscalClassification;
+        if (input.catalogItemVersion !== undefined && item.version !== input.catalogItemVersion)
+          throw new AppError(409, "SALES_ITEM_VERSION_CONFLICT");
+        if (!item.referenceSellingPrice || item.referenceSellingPrice.currency !== invoice.currency)
+          throw new AppError(409, "SALES_ITEM_TTC_PRICE_REQUIRED");
+        unit = item.unit;
+        description = item.name;
+        sellingUnitPrice = item.referenceSellingPrice.amount;
+        catalogItemVersion = item.version;
+        classification = item.fiscalClassification;
         if (item.fiscalClassification) source = { catalogItemId: item.id, catalogItemVersion: item.version, group: item.fiscalClassification.group };
       }
-      if (existing && classification === undefined) classification = existing.fiscalClassification;
+      if (!input.catalogItemId || !description || !sellingUnitPrice || !catalogItemVersion)
+        throw new AppError(409, "SALES_ITEM_TTC_PRICE_REQUIRED");
+      if (existing && input.catalogItemVersion !== catalogItemVersion)
+        throw new AppError(409, "SALES_ITEM_VERSION_CONFLICT");
       if (source && classification?.group !== source.group) throw new AppError(409, "SALES_TREATMENT_DECLARATION_MISMATCH");
+      if (existing && !existing.sellingPrice)
+        throw new AppError(409, "SALES_LEGACY_DRAFT_PRICE_REQUIRES_MIGRATION");
+      const sellingPrice = { amount: sellingUnitPrice, taxBasis: "INCLUSIVE" as const };
       const metadata = {
         id: existing?.id ?? `SIL-${randomUUID()}`, position: index + 1,
-        catalogItemId: input.catalogItemId, fiscalClassification: classification,
-        fiscalClassificationSource: source, description: input.description, unit,
-        quantity: input.quantity, unitPrice: input.unitPrice,
+        catalogItemId: input.catalogItemId, catalogItemVersion, fiscalClassification: classification,
+        fiscalClassificationSource: source, description, unit,
+        quantity: input.quantity, unitPrice: sellingUnitPrice,
         createdAt: existing?.createdAt ?? now, updatedAt: now,
       };
       if (benin && classification?.status === "DECLARED") {
@@ -348,20 +364,19 @@ export class SalesInvoiceService {
         });
         if (candidates.length > 1) throw new AppError(409, "SALES_ORGANIZATION_RULE_SELECTION_AMBIGUOUS");
         if (candidates.length === 0) {
-          lines.push({ ...metadata, fiscalClassification: classification,
-            taxResolution: "PENDING_RULE", taxRate: null, taxAmount: null, total: null,
-            subtotal: SalesInvoiceCalculator.calculateCommercialSubtotal(invoice.currency, input.quantity, input.unitPrice, invoice.calculationBinding) });
+          lines.push({ ...metadata, sellingPrice, fiscalClassification: classification,
+            taxResolution: "PENDING_RULE_TTC", taxRate: null, subtotal: null, taxAmount: null,
+            total: SalesInvoiceCalculator.calculateCommercialSubtotal(invoice.currency, input.quantity, sellingUnitPrice, invoice.calculationBinding) });
           continue;
         }
         const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(candidates[0].bytes));
-        lines.push({ ...SalesInvoiceCalculator.calculateLine(invoice.currency, {
-          ...metadata, taxRate: scope.commercialTreatment.ratePercent,
+        lines.push({ ...SalesInvoiceCalculator.calculateInclusiveLine(invoice.currency, {
+          ...metadata, sellingUnitPrice, taxRate: scope.commercialTreatment.ratePercent,
         }, invoice.calculationBinding), taxResolution: "RESOLVED" });
         continue;
       }
-      if (input.taxRate === null) throw new AppError(400, "ERROR_INVALID_INPUT");
-      lines.push({ ...SalesInvoiceCalculator.calculateLine(invoice.currency, {
-        ...metadata, taxRate: input.taxRate,
+      lines.push({ ...SalesInvoiceCalculator.calculateInclusiveLine(invoice.currency, {
+        ...metadata, sellingUnitPrice, taxRate: "0",
       }, invoice.calculationBinding), taxResolution: "RESOLVED" });
     }
     return lines;
@@ -383,35 +398,13 @@ export class SalesInvoiceService {
       throw new AppError(409, "MAX_INVOICE_LINES_EXCEEDED");
     }
 
-    let description = request.description;
-    let unit = request.unit;
-    let fiscalClassification = request.fiscalClassification;
-    let fiscalClassificationSource: SalesInvoiceLine["fiscalClassificationSource"];
-    if (request.catalogItemId) {
-      const item = await SalesCatalogItemService.get(
-        tenantId,
-        request.catalogItemId,
-      );
-      if (!item.isActive) throw new AppError(409, "SALES_ITEM_INACTIVE");
-      description ??= item.name;
-      unit ??= item.unit;
-      if (item.fiscalClassification) {
-        fiscalClassificationSource = { catalogItemId: item.id, catalogItemVersion: item.version, group: item.fiscalClassification.group };
-        if (fiscalClassification === undefined) fiscalClassification = item.fiscalClassification;
-      }
-    }
-    if (!description) throw new AppError(400, "ERROR_INVALID_INPUT");
-
     const now = new Date().toISOString();
     assertCalculationBinding(current.calculationBinding, current.currency);
-    const inputs: NonNullable<CreateSalesInvoiceRequest["lines"]> = current.lines.map(line => ({
-      id: line.id, catalogItemId: line.catalogItemId, fiscalClassification: line.fiscalClassification,
-      description: line.description, unit: line.unit, quantity: line.quantity,
-      unitPrice: line.unitPrice, taxRate: line.taxRate,
+    const inputs: Parameters<typeof SalesInvoiceService.composeLines>[2] = current.lines.map(line => ({
+      id: line.id, catalogItemId: line.catalogItemId, catalogItemVersion: line.catalogItemVersion, quantity: line.quantity,
     }));
-    inputs.push({ catalogItemId: request.catalogItemId, fiscalClassification,
-      description, unit, quantity: request.quantity, unitPrice: request.unitPrice,
-      taxRate: request.taxRate ?? (fiscalClassification ? null : "0") });
+    inputs.push({ catalogItemId: request.catalogItemId, catalogItemVersion: request.catalogItemVersion,
+      quantity: request.quantity });
     const lines = await this.composeLines(tenantId, current, inputs, now);
     const line = lines[lines.length - 1];
     const next = this.withLines(current, lines, now);
@@ -449,16 +442,9 @@ export class SalesInvoiceService {
 
     const now = new Date().toISOString();
     assertCalculationBinding(current.calculationBinding, current.currency);
-    const inputs: NonNullable<CreateSalesInvoiceRequest["lines"]> = current.lines.map(line => ({
-      id: line.id, catalogItemId: line.catalogItemId,
-      fiscalClassification: line.id === targetLineId
-        ? request.fiscalClassification === undefined ? line.fiscalClassification : request.fiscalClassification
-        : line.fiscalClassification,
-      description: line.id === targetLineId ? request.description ?? line.description : line.description,
-      unit: line.id === targetLineId ? request.unit === null ? undefined : request.unit ?? line.unit : line.unit,
+    const inputs: Parameters<typeof SalesInvoiceService.composeLines>[2] = current.lines.map(line => ({
+      id: line.id, catalogItemId: line.catalogItemId, catalogItemVersion: line.catalogItemVersion,
       quantity: line.id === targetLineId ? request.quantity ?? line.quantity : line.quantity,
-      unitPrice: line.id === targetLineId ? request.unitPrice ?? line.unitPrice : line.unitPrice,
-      taxRate: line.id === targetLineId ? request.taxRate ?? line.taxRate : line.taxRate,
     }));
     const lines = await this.composeLines(tenantId, current, inputs, now);
     const updated = lines.find(line => line.id === targetLineId);
@@ -554,9 +540,7 @@ export class SalesInvoiceService {
       const beninJurisdiction = (await OrganizationRepository.getOrganization(tenantId))?.country === "BJ";
       if (beninJurisdiction && current.lines.some(line => line.fiscalClassification?.status === "DECLARED")) {
         const refreshed = await this.composeLines(tenantId, current, current.lines.map(line => ({
-          id: line.id, catalogItemId: line.catalogItemId, fiscalClassification: line.fiscalClassification,
-          description: line.description, unit: line.unit, quantity: line.quantity,
-          unitPrice: line.unitPrice, taxRate: line.taxRate,
+          id: line.id, catalogItemId: line.catalogItemId, catalogItemVersion: line.catalogItemVersion, quantity: line.quantity,
         })), new Date().toISOString());
         const totals = SalesInvoiceCalculator.calculateDraftTotals(current.currency, refreshed, current.calculationBinding);
         const changed = refreshed.some((line, index) =>
@@ -570,9 +554,9 @@ export class SalesInvoiceService {
           throw new AppError(409, "SALES_INVOICE_REVIEW_UPDATED_TOTALS");
         }
       }
-      if (current.taxResolution === "PENDING_RULE" || current.lines.some(line => line.taxResolution === "PENDING_RULE"))
+      if (current.taxResolution === "PENDING_RULE" || current.taxResolution === "PENDING_RULE_TTC" || current.lines.some(line => line.taxResolution === "PENDING_RULE" || line.taxResolution === "PENDING_RULE_TTC"))
         throw new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE");
-      if (current.taxTotal === null || current.total === null || current.lines.some(line => line.taxRate === null || line.taxAmount === null || line.total === null))
+      if (current.subtotal === null || current.taxTotal === null || current.total === null || current.lines.some(line => line.subtotal === null || line.taxRate === null || line.taxAmount === null || line.total === null))
         throw new AppError(409, "SALES_INVOICE_REVIEW_UPDATED_TOTALS");
 
       const sequence = await SalesInvoiceRepository.getSequence(tenantId);
@@ -587,10 +571,10 @@ export class SalesInvoiceService {
         documentId: id,
         issuedSourceVersion: current.version + 1,
         issuedAt,
-        issueDate: request.issueDate,
         currency: current.currency,
         calculationBinding: current.calculationBinding,
       });
+      const issueDate = authority.issuanceAuthoritySnapshot.issueDate;
       const hasFiscalDeclaration = beninJurisdiction && current.lines.some((line) => line.fiscalClassification?.status === "DECLARED");
       if (request.fiscalPreparation && !hasFiscalDeclaration)
         throw new AppError(409, "SALES_TREATMENT_DECLARATION_REQUIRED");
@@ -633,7 +617,7 @@ export class SalesInvoiceService {
             }
           : {}),
         invoiceNumber,
-        issueDate: request.issueDate,
+        issueDate,
         issuedAt,
         version: current.version + 1,
         updatedAt: issuedAt,
@@ -658,7 +642,7 @@ export class SalesInvoiceService {
           currency: issued.currency,
           invoiceId: id,
           invoiceNumber,
-          issueDate: request.issueDate,
+          issueDate,
           lineCount: issued.lineCount,
           orgId: tenantId,
           resultingVersion: issued.version,
@@ -746,7 +730,6 @@ export class SalesInvoiceService {
   ): Promise<SalesIssuedInvoice> {
     if (
       record.invoiceId !== invoiceId ||
-      record.issueDate !== request.issueDate ||
       record.originalExpectedVersion !== request.expectedVersion ||
       (request.treatmentReviewReference !== undefined && record.treatmentReviewReference !== request.treatmentReviewReference)
     ) {

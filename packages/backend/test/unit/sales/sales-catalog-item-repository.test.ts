@@ -37,7 +37,7 @@ describe("SalesCatalogItemRepository", () => {
   beforeEach(() => dynamoMock.reset());
 
   test("reference price survives existing-item persistence without a key migration", async () => {
-    const referenceSellingPrice = { amount: "250.125", currency: "XOF", taxBasis: "EXCLUSIVE" as const };
+    const referenceSellingPrice = { amount: "250.125", currency: "XOF" };
     dynamoMock.on(GetItemCommand).resolves({ Item: marshall({ ...persistenceItem, referenceSellingPrice }) });
     expect((await SalesCatalogItemRepository.get("org-123", "SI-1"))?.referenceSellingPrice).toEqual(referenceSellingPrice);
   });

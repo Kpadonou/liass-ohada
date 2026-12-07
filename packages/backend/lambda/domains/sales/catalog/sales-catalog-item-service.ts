@@ -110,7 +110,7 @@ export class SalesCatalogItemService {
     this.assertVersion(current, request.expectedVersion);
 
     const mutable = { ...current } as Record<string, unknown>;
-    for (const field of ["itemType", "name", "description", "unit", "fiscalClassification", "referenceSellingPrice"] as const) {
+    for (const field of ["itemType", "name", "unit", "fiscalClassification", "referenceSellingPrice"] as const) {
       if (!Object.prototype.hasOwnProperty.call(request, field)) continue;
       const value = request[field];
       if (value === undefined) delete mutable[field];

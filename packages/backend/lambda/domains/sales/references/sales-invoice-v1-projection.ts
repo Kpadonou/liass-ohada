@@ -327,9 +327,9 @@ export async function projectSalesInvoiceV1(input: {
         description: l.description,
         unit: l.unit,
         quantity: normalized(l.quantity),
-        unitPrice: normalized(l.unitPrice),
-        priceBasis: "EXCLUDING_TAX",
-        discount: { basis: "EXCLUDING_TAX", amountMinor: "0" },
+        unitPrice: normalized(l.sellingPrice?.amount ?? l.unitPrice),
+        priceBasis: l.sellingPrice ? "INCLUDING_TAX" : "EXCLUDING_TAX",
+        discount: { basis: l.sellingPrice ? "INCLUDING_TAX" : "EXCLUDING_TAX", amountMinor: "0" },
         netMinor: minor(l.subtotal),
         taxes: [
           {

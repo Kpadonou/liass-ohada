@@ -96,9 +96,11 @@ export const SalesInvoiceCustomerSnapshotSchema = z
 
 export const SalesInvoiceLineSchema = z
   .object({
+    sellingPrice: z.object({ amount: SalesInvoiceUnitPriceSchema, taxBasis: z.literal("INCLUSIVE") }).strict().optional(),
     id: z.string().min(1),
     position: z.number().int().positive(),
     catalogItemId: z.string().min(1).optional(),
+    catalogItemVersion: z.number().int().positive().optional(),
     fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
     fiscalClassificationSource: z.object({ catalogItemId: z.string().min(1), catalogItemVersion: z.number().int().positive(), group: z.enum(["A", "B"]) }).strict().optional(),
     description: z.string().trim().min(1).max(2000),
@@ -134,8 +136,14 @@ export const SalesPendingRuleDraftLineSchema = draftLineMetadata.extend({
   taxAmount: z.null(),
   total: z.null(),
 }).strict();
+export const SalesPendingInclusiveDraftLineSchema = draftLineMetadata.extend({
+  taxResolution: z.literal("PENDING_RULE_TTC"),
+  sellingPrice: z.object({ amount: SalesInvoiceUnitPriceSchema, taxBasis: z.literal("INCLUSIVE") }).strict(),
+  fiscalClassification: SalesCatalogFiscalClassificationSchema,
+  taxRate: z.null(), subtotal: z.null(), taxAmount: z.null(), total: SalesInvoiceMoneySchema,
+}).strict();
 export const SalesDraftInvoiceLineSchema = z.union([
-  SalesResolvedDraftLineSchema, SalesPendingRuleDraftLineSchema,
+  SalesResolvedDraftLineSchema, SalesPendingRuleDraftLineSchema, SalesPendingInclusiveDraftLineSchema,
 ]);
 
 export const SalesFiscalStatusSchema = z.object({ status: z.enum(["PENDING", "PREPARED", "BLOCKED", "CONFIRMED"]), diagnostics: z.array(z.enum(["PAYMENT_REQUIRED", "BUYER_REQUIRED", "OPERATOR_REQUIRED", "SETTINGS_REQUIRED", "RETRY_REQUIRED", "PROVIDER_DISABLED", "EVIDENCE_INVALID"])), environment: z.literal("TEST") }).strict();
@@ -180,7 +188,8 @@ const customerSnapshotMatches = (invoice: {
 
 export const SalesDraftInvoiceSchema = SalesInvoiceBaseSchema.extend({
   status: z.literal("DRAFT"),
-  taxResolution: z.enum(["RESOLVED", "PENDING_RULE"]).optional(),
+  taxResolution: z.enum(["RESOLVED", "PENDING_RULE", "PENDING_RULE_TTC"]).optional(),
+  subtotal: SalesInvoiceMoneySchema.nullable(),
   taxTotal: SalesInvoiceMoneySchema.nullable(),
   total: SalesInvoiceMoneySchema.nullable(),
   lines: z.array(SalesDraftInvoiceLineSchema).max(100),
@@ -194,8 +203,8 @@ export const SalesDraftInvoiceSchema = SalesInvoiceBaseSchema.extend({
     message: "Customer id and snapshot must be present together",
     path: ["customerSnapshot"],
   })
-  .refine((invoice) => (invoice.taxResolution ?? "RESOLVED") === (invoice.lines.some(line => line.taxResolution === "PENDING_RULE") ? "PENDING_RULE" : "RESOLVED") &&
-    (invoice.taxResolution === "PENDING_RULE" ? invoice.taxTotal === null && invoice.total === null : invoice.taxTotal !== null && invoice.total !== null), {
+  .refine((invoice) => (invoice.taxResolution ?? "RESOLVED") === (invoice.lines.some(line => line.taxResolution === "PENDING_RULE_TTC") ? "PENDING_RULE_TTC" : invoice.lines.some(line => line.taxResolution === "PENDING_RULE") ? "PENDING_RULE" : "RESOLVED") &&
+    (invoice.taxResolution === "PENDING_RULE_TTC" ? invoice.subtotal === null && invoice.taxTotal === null : invoice.taxResolution === "PENDING_RULE" ? invoice.taxTotal === null && invoice.total === null : invoice.subtotal !== null && invoice.taxTotal !== null && invoice.total !== null), {
     message: "Draft tax resolution and totals must agree", path: ["taxResolution"],
   });
 
@@ -234,8 +243,8 @@ const SalesInvoiceSummaryBaseSchema = z
 
 export const SalesDraftInvoiceSummarySchema =
   SalesInvoiceSummaryBaseSchema.extend({ status: z.literal("DRAFT"),
-    taxResolution: z.enum(["RESOLVED", "PENDING_RULE"]).optional(),
-    taxTotal: SalesInvoiceMoneySchema.nullable(), total: SalesInvoiceMoneySchema.nullable(),
+    taxResolution: z.enum(["RESOLVED", "PENDING_RULE", "PENDING_RULE_TTC"]).optional(),
+    subtotal: SalesInvoiceMoneySchema.nullable(), taxTotal: SalesInvoiceMoneySchema.nullable(), total: SalesInvoiceMoneySchema.nullable(),
   }).strict();
 
 export const SalesIssuedInvoiceSummarySchema =
@@ -257,13 +266,9 @@ export const SalesInvoiceSummarySchema = z.discriminatedUnion("status", [
 
 export const SalesDraftLineInputSchema = z.object({
   id: z.string().min(1).max(200).optional(),
-  catalogItemId: z.string().min(1).max(200).optional(),
-  fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
-  description: z.string().trim().min(1).max(2000),
-  unit: optionalTrimmedString(80),
+  catalogItemId: z.string().min(1).max(200),
+  catalogItemVersion: z.number().int().positive(),
   quantity: SalesInvoiceQuantitySchema,
-  unitPrice: SalesInvoiceUnitPriceSchema,
-  taxRate: SalesInvoiceTaxRateSchema.nullable(),
 }).strict();
 const draftComposerFields = {
   clientRequestId: z.string().uuid().optional(),
@@ -296,34 +301,16 @@ export const UpdateSalesInvoiceRequestSchema = z
 export const AddSalesInvoiceLineRequestSchema = z
   .object({
     expectedVersion: z.number().int().positive(),
-    catalogItemId: z.string().trim().min(1).max(200).optional(),
-    fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
-    description: optionalTrimmedString(2000),
-    unit: optionalTrimmedString(80),
+    catalogItemId: z.string().trim().min(1).max(200),
+    catalogItemVersion: z.number().int().positive(),
     quantity: SalesInvoiceQuantitySchema,
-    unitPrice: SalesInvoiceUnitPriceSchema,
-    taxRate: SalesInvoiceTaxRateSchema.optional(),
   })
-  .strict()
-  .superRefine((request, context) => {
-    if (!request.catalogItemId && !request.description) {
-      context.addIssue({
-        code: "custom",
-        message: "Description is required for a free-form line",
-        path: ["description"],
-      });
-    }
-  });
+  .strict();
 
 export const UpdateSalesInvoiceLineRequestSchema = z
   .object({
-    fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
     expectedVersion: z.number().int().positive(),
-    description: z.string().trim().min(1).max(2000).optional(),
-    unit: optionalTrimmedString(80).nullable(),
     quantity: SalesInvoiceQuantitySchema.optional(),
-    unitPrice: SalesInvoiceUnitPriceSchema.optional(),
-    taxRate: SalesInvoiceTaxRateSchema.optional(),
   })
   .strict()
   .refine(
@@ -342,7 +329,8 @@ export const IssueSalesInvoiceRequestSchema = z
     expectedVersion: z.number().int().positive(),
     clientRequestId: z.string().uuid(),
     treatmentReviewReference: z.string().uuid().optional(),
-    issueDate: SalesInvoiceIssueDateSchema,
+    /** Accepted for older callers; never authoritative for a new issuance. */
+    issueDate: SalesInvoiceIssueDateSchema.optional(),
   })
   .strict();
 

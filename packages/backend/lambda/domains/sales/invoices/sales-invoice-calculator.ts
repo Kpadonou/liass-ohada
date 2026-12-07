@@ -1,4 +1,4 @@
-import { salesLineAmounts, salesCommercialSubtotal } from "@liass-ohada/shared/sales";
+import { salesLineAmounts, salesCommercialSubtotal, salesInclusiveLineAmounts } from "@liass-ohada/shared/sales";
 import { SalesCalculationBinding } from "@liass-ohada/shared/sales";
 import {
   SalesInvoiceLine,
@@ -9,6 +9,7 @@ import {
   SalesDraftFinancialStateSchema,
 } from "@liass-ohada/shared/sales";
 import { resolveSalesCurrency } from "./sales-currency";
+import { AppError } from "@/lambda/shared/app-error";
 
 interface DecimalValue {
   coefficient: bigint;
@@ -63,6 +64,26 @@ export interface CalculateSalesInvoiceLineInput {
 }
 
 export class SalesInvoiceCalculator {
+  static calculateInclusiveLine(currency: string, input: Omit<CalculateSalesInvoiceLineInput, "taxRate"> & {
+    sellingUnitPrice: string; taxRate: string;
+  }, binding?: SalesCalculationBinding): SalesInvoiceLine {
+    const { minorUnits } = resolveSalesCurrency(currency, binding);
+    const quantity = normalizeDecimal(SalesInvoiceQuantitySchema.parse(input.quantity));
+    const sellingUnitPrice = normalizeDecimal(SalesInvoiceUnitPriceSchema.parse(input.sellingUnitPrice));
+    const taxRate = normalizeDecimal(SalesInvoiceTaxRateSchema.parse(input.taxRate));
+    const amounts = salesInclusiveLineAmounts(quantity, sellingUnitPrice, taxRate, minorUnits);
+    const q = parseDecimal(quantity);
+    const netMinor = moneyToMinorUnits(amounts.subtotal, minorUnits);
+    const exponent = 6 + q.scale - minorUnits;
+    const numerator = exponent >= 0 ? netMinor * powerOfTen(exponent) : netMinor / powerOfTen(-exponent);
+    const coefficient = numerator / q.coefficient + ((numerator % q.coefficient) * 2n >= q.coefficient ? 1n : 0n);
+    const unitPrice = formatMinorUnits(coefficient, 6);
+    if (salesCommercialSubtotal(quantity, unitPrice, minorUnits) !== amounts.subtotal)
+      throw new AppError(422, "SALES_INCLUSIVE_PRICE_PRECISION_UNSUPPORTED");
+    const { sellingUnitPrice: _sellingUnitPrice, ...attributes } = input;
+    return { ...attributes, sellingPrice: { amount: sellingUnitPrice, taxBasis: "INCLUSIVE" },
+      quantity, unitPrice, taxRate, ...amounts };
+  }
   static calculateCommercialSubtotal(
     currency: string, quantity: string, unitPrice: string,
     binding?: SalesCalculationBinding,
@@ -77,19 +98,31 @@ export class SalesInvoiceCalculator {
   static calculateDraftTotals(
     currency: string, lines: readonly SalesDraftInvoiceLine[],
     binding?: SalesCalculationBinding,
-  ): { subtotal: string; taxTotal: string | null; total: string | null; taxResolution: "RESOLVED" | "PENDING_RULE" } {
+  ): { subtotal: string | null; taxTotal: string | null; total: string | null; taxResolution: "RESOLVED" | "PENDING_RULE" | "PENDING_RULE_TTC" } {
     const { minorUnits } = resolveSalesCurrency(currency, binding);
     for (const line of lines) {
       SalesDraftFinancialStateSchema.parse({
         description: line.description, quantity: line.quantity, unitPrice: line.unitPrice,
         currency, subtotal: line.subtotal,
         status: line.taxResolution ?? "RESOLVED",
-        ...(line.taxResolution === "PENDING_RULE" ? { fiscalClassification: line.fiscalClassification } : {}),
+        ...(line.taxResolution === "PENDING_RULE" || line.taxResolution === "PENDING_RULE_TTC" ? { fiscalClassification: line.fiscalClassification } : {}),
         taxRate: line.taxRate, taxAmount: line.taxAmount, total: line.total,
       });
     }
-    const subtotal = lines.reduce((sum, line) => sum + moneyToMinorUnits(line.subtotal, minorUnits), 0n);
-    if (lines.some(line => line.taxResolution === "PENDING_RULE"))
+    const inclusivePending = lines.some(line => line.taxResolution === "PENDING_RULE_TTC");
+    const exclusivePending = lines.some(line => line.taxResolution === "PENDING_RULE");
+    if (inclusivePending) return {
+      subtotal: null, taxTotal: null, taxResolution: "PENDING_RULE_TTC",
+      total: exclusivePending ? null : formatMinorUnits(lines.reduce((sum, line) => {
+        if (line.total === null) throw new Error("Known TTC line total required");
+        return sum + moneyToMinorUnits(line.total, minorUnits);
+      }, 0n), minorUnits),
+    };
+    const subtotal = lines.reduce((sum, line) => {
+      if (line.subtotal === null) throw new Error("Known HT line subtotal required");
+      return sum + moneyToMinorUnits(line.subtotal, minorUnits);
+    }, 0n);
+    if (exclusivePending)
       return { subtotal: formatMinorUnits(subtotal, minorUnits), taxTotal: null, total: null, taxResolution: "PENDING_RULE" };
     const taxTotal = lines.reduce((sum, line) => {
       if (line.taxAmount === null) throw new Error("Resolved draft has missing tax amount");

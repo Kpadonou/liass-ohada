@@ -101,14 +101,14 @@ describe("SALES Catalog Item route authorization", () => {
   test("uses SALES_WRITE for creation without Accounting or Customer coupling", async () => {
     const response = await createHandler(
       event("POST /sales/items", {
-        body: { itemType: "SERVICE", name: "Conseil" },
+        body: { itemType: "SERVICE", name: "Conseil", unit: "hour", referenceSellingPrice: { amount: "100", currency: "XOF" } },
       }) as any,
     );
     expect(response.statusCode).toBe(200);
     expect(SalesCatalogItemService.create).toHaveBeenCalledWith(
       "org-123",
       "user-123",
-      { itemType: "SERVICE", name: "Conseil" },
+      { itemType: "SERVICE", name: "Conseil", unit: "hour", referenceSellingPrice: { amount: "100", currency: "XOF" } },
     );
   });
 
@@ -122,7 +122,7 @@ describe("SALES Catalog Item route authorization", () => {
     });
     const response = await createHandler(
       event("POST /sales/items", {
-        body: { itemType: "SERVICE", name: "Conseil" },
+        body: { itemType: "SERVICE", name: "Conseil", unit: "hour", referenceSellingPrice: { amount: "100", currency: "XOF" } },
       }) as any,
     );
     expect(response.statusCode).toBe(403);

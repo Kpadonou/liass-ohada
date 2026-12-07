@@ -47,7 +47,16 @@ export class SalesCreditNoteCalculator {
     if (this.compareQuantity(input.quantity, input.originalLine.quantity) > 0) {
       throw new AppError(409, "SALES_CREDIT_NOTE_QUANTITY_EXCEEDS_SOURCE");
     }
-    const calculated = SalesInvoiceCalculator.calculateLine(
+    const calculated = input.originalLine.sellingPrice
+      ? SalesInvoiceCalculator.calculateInclusiveLine(input.currency, {
+        id: input.id, position: input.position, description: input.originalLine.description,
+        unit: input.originalLine.unit, quantity: input.quantity,
+        unitPrice: input.originalLine.unitPrice,
+        sellingUnitPrice: input.originalLine.sellingPrice.amount,
+        taxRate: input.originalLine.taxRate,
+        createdAt: input.timestamp, updatedAt: input.timestamp,
+      }, input.calculationBinding)
+      : SalesInvoiceCalculator.calculateLine(
       input.currency,
       {
         id: input.id,
@@ -62,8 +71,9 @@ export class SalesCreditNoteCalculator {
       },
       input.calculationBinding,
     );
+    const { sellingPrice: _sellingPrice, ...creditAmounts } = calculated;
     return SalesCreditNoteLineSchema.parse({
-      ...calculated,
+      ...creditAmounts,
       originalInvoiceLineId: input.originalLine.id,
     });
   }

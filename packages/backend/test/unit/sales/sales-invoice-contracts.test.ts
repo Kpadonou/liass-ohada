@@ -15,12 +15,11 @@ import {
 } from "@liass-ohada/shared/sales";
 
 const timestamp = "2026-08-28T10:00:00.000Z";
-test("draft classification accepts declared A/B corrections and rejects supplied provenance or approval", () => {
+test("line edits accept quantity only and reject forged catalog or fiscal terms", () => {
+  expect(UpdateSalesInvoiceLineRequestSchema.parse({ expectedVersion: 1, quantity: "2" })).toEqual({ expectedVersion: 1, quantity: "2" });
   for (const group of ["A", "B"]) {
-    expect(UpdateSalesInvoiceLineRequestSchema.parse({ expectedVersion: 1, fiscalClassification: { group, status: "DECLARED" } }).fiscalClassification?.group).toBe(group);
-    expect(UpdateSalesInvoiceLineRequestSchema.safeParse({ expectedVersion: 1, fiscalClassification: { group, status: "APPROVED" } }).success).toBe(false);
+    expect(UpdateSalesInvoiceLineRequestSchema.safeParse({ expectedVersion: 1, fiscalClassification: { group, status: "DECLARED" } }).success).toBe(false);
   }
-  expect(UpdateSalesInvoiceLineRequestSchema.parse({ expectedVersion: 1, fiscalClassification: null }).fiscalClassification).toBeNull();
   expect(UpdateSalesInvoiceLineRequestSchema.safeParse({ expectedVersion: 1, fiscalClassificationSource: { catalogItemId: "forged", catalogItemVersion: 1, group: "A" } }).success).toBe(false);
 });
 const draft = {
@@ -81,14 +80,14 @@ describe("SALES Invoice shared contracts", () => {
     }
   });
 
-  test("accepts only the three client-owned Issue fields", () => {
+  test("accepts version and command identity for issuance", () => {
     const request = {
       expectedVersion: 1,
       clientRequestId: "243dc17a-6c2b-4e2d-87b8-2ad2ae9f12da",
       issueDate: "2026-09-08",
     };
     expect(IssueSalesInvoiceRequestSchema.parse(request)).toEqual(request);
-    for (const field of ["expectedVersion", "clientRequestId", "issueDate"] as const) {
+    for (const field of ["expectedVersion", "clientRequestId"] as const) {
       const invalid = { ...request } as Record<string, unknown>;
       delete invalid[field];
       expect(IssueSalesInvoiceRequestSchema.safeParse(invalid).success).toBe(false);
@@ -133,30 +132,25 @@ describe("SALES Invoice shared contracts", () => {
       expect(SalesInvoiceTaxRateSchema.safeParse(rate).success).toBe(false);
   });
 
-  test("enforces free-form and catalog-backed line semantics", () => {
-    expect(
-      AddSalesInvoiceLineRequestSchema.parse({
-        expectedVersion: 1,
-        description: "Déplacement",
-        quantity: "1",
-        unitPrice: "100",
-      }),
-    ).toMatchObject({ description: "Déplacement" });
+  test("requires catalog identity and rejects client-authored commercial terms", () => {
     expect(
       AddSalesInvoiceLineRequestSchema.parse({
         expectedVersion: 1,
         catalogItemId: "SI-1",
+        catalogItemVersion: 1,
         quantity: "1",
-        unitPrice: "100",
       }),
-    ).toMatchObject({ catalogItemId: "SI-1" });
+    ).toMatchObject({ catalogItemId: "SI-1", catalogItemVersion: 1 });
     expect(
       AddSalesInvoiceLineRequestSchema.safeParse({
         expectedVersion: 1,
-        quantity: "1",
-        unitPrice: "100",
+        description: "Forged", quantity: "1", unitPrice: "100",
       }).success,
     ).toBe(false);
+    expect(AddSalesInvoiceLineRequestSchema.safeParse({
+      expectedVersion: 1, catalogItemId: "SI-1", catalogItemVersion: 1,
+      quantity: "1", fiscalClassification: { group: "B", status: "DECLARED" }
+    }).success).toBe(false);
   });
 
   test("update contracts distinguish customer clearing and reject line source/calculated fields", () => {
@@ -175,13 +169,7 @@ describe("SALES Invoice shared contracts", () => {
         quantity: "2",
       }),
     ).toEqual({ expectedVersion: 1, quantity: "2" });
-    expect(
-      UpdateSalesInvoiceLineRequestSchema.parse({
-        expectedVersion: 1,
-        unit: null,
-      }),
-    ).toEqual({ expectedVersion: 1, unit: null });
-    for (const field of ["catalogItemId", "position", "subtotal", "taxAmount", "total"]) {
+    for (const field of ["catalogItemId", "unit", "unitPrice", "taxRate", "position", "subtotal", "taxAmount", "total"]) {
       expect(
         UpdateSalesInvoiceLineRequestSchema.safeParse({
           expectedVersion: 1,

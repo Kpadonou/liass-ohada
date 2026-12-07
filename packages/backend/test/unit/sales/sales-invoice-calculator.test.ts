@@ -18,6 +18,25 @@ const line = (
   });
 
 describe("SalesInvoiceCalculator", () => {
+  test("TTC-first lines preserve selling amount with exact inverse tax decomposition", () => {
+    const result = SalesInvoiceCalculator.calculateInclusiveLine("XOF", {
+      id: "SIL-TTC", position: 1, description: "LENOVO THINK PAD", quantity: "2",
+      unitPrice: "24444", sellingUnitPrice: "24444", taxRate: "18",
+      createdAt: "2026-12-06T10:00:00.000Z", updatedAt: "2026-12-06T10:00:00.000Z",
+    });
+    expect(result).toMatchObject({ sellingPrice: { amount: "24444", taxBasis: "INCLUSIVE" },
+      subtotal: "41431", taxAmount: "7457", total: "48888" });
+    expect(result).not.toHaveProperty("sellingUnitPrice");
+  });
+  test("rounds fractional TTC selling amounts once per line and preserves their total", () => {
+    const result = SalesInvoiceCalculator.calculateInclusiveLine("EUR", {
+      id: "SIL-FRACTIONAL", position: 1, description: "Service", quantity: "2.5",
+      unitPrice: "10.01", sellingUnitPrice: "10.01", taxRate: "7.5",
+      createdAt: "2026-12-06T10:00:00.000Z", updatedAt: "2026-12-06T10:00:00.000Z",
+    });
+    expect(result).toMatchObject({ subtotal: "23.28", taxAmount: "1.75", total: "25.03" });
+    expect(SalesInvoiceCalculator.calculateCommercialSubtotal("EUR", "2.5", result.sellingPrice?.amount ?? "")).toBe("25.03");
+  });
   test.each(["XOF", "XAF"])("uses zero-decimal HALF_UP rules for %s", (currency) => {
     expect(line(currency, "2", "25000", "18")).toMatchObject({
       quantity: "2",

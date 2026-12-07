@@ -533,5 +533,8 @@
   "SALES_CUSTOMER_IFU_FORMAT_INVALID": "Enter exactly 13 digits for the customer IFU.",
   "SALES_ORGANIZATION_REQUIRED": "Reload your organization before saving.",
   "SALES_TREATMENT_DECLARATION_INCOMPLETE": "Classify every invoice line as A or B and use XOF before fiscal issuance.",
-  "SALES_TIMEZONE_SETUP_REQUIRED": "The owner must confirm the invoice time zone in Settings → Organization."
+  "SALES_TIMEZONE_SETUP_REQUIRED": "The owner must confirm the invoice time zone in Settings → Organization.",
+  "SALES_LEGACY_DRAFT_PRICE_REQUIRES_MIGRATION": "This draft uses an older price basis. It needs a controlled conversion before editing or issuing.",
+  "SALES_INCLUSIVE_PRICE_PRECISION_UNSUPPORTED": "This TTC price and quantity cannot be decomposed at the supported financial precision. Adjust the price or quantity slightly.",
+  "SALES_ITEM_TTC_PRICE_REQUIRED": "This item needs a TTC price in the invoice currency. Complete its catalog record before adding it."
 }

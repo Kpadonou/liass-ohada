@@ -50,7 +50,6 @@ const draft = () =>
 const request = {
   expectedVersion: 2,
   clientRequestId: "22222222-2222-4222-8222-222222222222",
-  issueDate: "2026-10-01",
 };
 beforeEach(() => {
   jest.restoreAllMocks();
@@ -66,7 +65,18 @@ beforeEach(() => {
     .mockResolvedValue({ exists: true, lastValue: "8" });
   jest.spyOn(SalesInvoiceRepository, "issueAtomically").mockResolvedValue();
 });
-test("issuance freezes authority/policy and backdated date; replay uses receipt and original evidence only", async () => {
+test("new issuance derives its date from the confirmed organization timezone", async () => {
+  jest.useFakeTimers().setSystemTime(new Date("2026-11-04T23:30:00.000Z"));
+  try {
+    const issued = await SalesInvoiceService.issue("org-123", "actor", "SINV-1", {
+      expectedVersion: 2, clientRequestId: "33333333-3333-4333-8333-333333333333",
+    });
+    expect(issued.issueDate).toBe("2026-11-05");
+    expect(issued.issuedAt).toBe("2026-11-04T23:30:00.000Z");
+    expect(issued.issuanceAuthoritySnapshot?.issueDate).toBe("2026-11-05");
+  } finally { jest.useRealTimers(); }
+});
+test("issuance freezes authority/policy and server date; replay uses receipt and original evidence only", async () => {
   const issued = await SalesInvoiceService.issue(
     "org-123",
     "actor",
@@ -75,12 +85,13 @@ test("issuance freezes authority/policy and backdated date; replay uses receipt 
   );
   expect(issued.status).toBe("ISSUED");
   if (issued.status !== "ISSUED") throw Error();
-  expect(issued.issueDate).toBe("2026-10-01");
+  const serverDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Porto-Novo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(issued.issuedAt));
+  expect(issued.issueDate).toBe(serverDate);
   expect(issued.issuanceAuthoritySnapshot).toMatchObject({
     orgId: "org-123",
     documentId: "SINV-1",
     issuedSourceVersion: 3,
-    issueDate: "2026-10-01",
+    issueDate: serverDate,
     sellerAuthority: { seller: { name: "Synthetic seller" } },
     timezoneAuthority: { timezone: "Africa/Porto-Novo" },
     calculationBinding: calculationBinding("EUR"),
@@ -174,7 +185,7 @@ test("legacy issued sources remain unmodified and ineligible; tampered receipts/
     ...draft(),
     status: "ISSUED" as const,
     invoiceNumber: "1",
-    issueDate: request.issueDate,
+    issueDate: "2026-10-01",
     issuedAt: timestamp,
   });
   expect(() => verifyIssuedAuthority(legacy, "org-123")).toThrow();
@@ -205,7 +216,7 @@ test("credit gets its own publication evidence, preserves original references an
     ...draft(),
     status: "ISSUED",
     invoiceNumber: "1",
-    issueDate: request.issueDate,
+    issueDate: "2026-10-01",
     issuedAt: timestamp,
   }));
   const input = {

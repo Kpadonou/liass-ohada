@@ -46,3 +46,27 @@ export function salesCommercialSubtotal(quantity: string, unitPrice: string, sca
   const fraction = digits.slice(-scale).replace(/0+$/, '');
   return digits.slice(0, -scale) + (fraction ? '.' + fraction : '');
 }
+
+/** TTC-first line: preserves the rounded selling total and decomposes it using an approved rate. */
+export function salesInclusiveLineAmounts(quantity: string, sellingUnitPrice: string, rate: string, scale: number) {
+  const parse = (value: string) => {
+    const [whole, fraction = ''] = value.split('.');
+    return { n: BigInt(whole + fraction), scale: fraction.length };
+  };
+  const format = (minor: bigint) => {
+    if (!scale) return minor.toString();
+    const digits = minor.toString().padStart(scale + 1, '0');
+    const fraction = digits.slice(-scale).replace(/0+$/, '');
+    return digits.slice(0, -scale) + (fraction ? '.' + fraction : '');
+  };
+  const q = parse(quantity), p = parse(sellingUnitPrice), r = parse(rate);
+  const product = q.n * p.n, from = q.scale + p.scale;
+  const total = from <= scale ? product * 10n ** BigInt(scale - from) : (() => {
+    const divisor = 10n ** BigInt(from - scale);
+    return product / divisor + ((product % divisor) * 2n >= divisor ? 1n : 0n);
+  })();
+  const denominator = 100n * 10n ** BigInt(r.scale) + r.n;
+  const numerator = total * 100n * 10n ** BigInt(r.scale);
+  const subtotal = numerator / denominator + ((numerator % denominator) * 2n >= denominator ? 1n : 0n);
+  return { subtotal: format(subtotal), taxAmount: format(total - subtotal), total: format(total) };
+}

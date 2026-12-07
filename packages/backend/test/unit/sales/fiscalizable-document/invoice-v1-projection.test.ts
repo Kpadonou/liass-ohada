@@ -37,6 +37,7 @@ import type {
 import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { SalesCustomerService as Customers } from "@/lambda/domains/sales/customers/sales-customer-service";
+import { SalesCatalogItemService as Catalog } from "@/lambda/domains/sales/catalog/sales-catalog-item-service";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import {
@@ -195,8 +196,6 @@ async function setup() {
     evidenceArtifacts: [proof, approval],
   });
   await Legal.activate(orgId, "reviewer", id, 0);
-  await Timezone.createRevision(orgId, "reviewer", timezone());
-  await Timezone.activate(orgId, "reviewer", id, 0);
   const member = {
     PK: K.orgKey(orgId),
     SK: K.orgUserAccessSK("reviewer"),
@@ -209,6 +208,8 @@ async function setup() {
     accessSource: "DIRECT",
   };
   records.set(key(member), member);
+  await Timezone.createRevision(orgId, "reviewer", timezone());
+  await Timezone.activate(orgId, "reviewer", id, 0);
   jest.mocked(TenantAccessService.assertUserCanAccessOrg).mockRestore();
   process.env.SALES_FISCAL_REVIEW_AUTHORITIES = JSON.stringify([
     {
@@ -230,6 +231,9 @@ async function issue(
   identified = false,
   automaticReview = false,
 ) {
+  const actualRules = withAib ? [rule("A", "A"), rule("B", "A")] : rules;
+  if (!withAib) await OrganizationFiscalRules.approve(orgId, "reviewer", { expectedVersion: 0,
+    legalReference: "Synthetic reference", justification: "Isolated test", rules: actualRules });
   const customer = identified
     ? await Customers.create(orgId, "issuer", {
         customerType: "BUSINESS",
@@ -247,16 +251,21 @@ async function issue(
     currency: "XOF",
     ...(customer ? { customerId: customer.id } : {}),
   });
-  for (const [i, g] of groups.entries())
+  for (const [i, g] of groups.entries()) {
+    const item = await Catalog.create(orgId, "issuer", {
+      itemType: "SERVICE", name: `Synthetic café 😀 漢字 ${g} line`,
+      unit: "piece", referenceSellingPrice: {
+        amount: i === 0 ? "1000" : "2000", currency: "XOF",
+      },
+      fiscalClassification: { group: g, status: "DECLARED" as const },
+    });
     d = await Invoices.addLine(orgId, "issuer", d.id, {
       expectedVersion: d.version,
-      description: `Synthetic café 😀 漢字 ${g}\nline`,
+      catalogItemId: item.id,
+      catalogItemVersion: item.version,
       quantity: i === 0 ? "2.500000" : "3.250000",
-      unitPrice: i === 0 ? "1000.000000" : "2000",
-      taxRate: g === "A" ? "0.0000" : "18.0000",
-      ...(automaticReview ? { fiscalClassification: { group: g, status: "DECLARED" as const } } : {}),
     });
-  const actualRules = withAib ? [rule("A", "A"), rule("B", "A")] : rules;
+  }
   if (withAib) {
     const g = JSON.parse(process.env.SALES_FISCAL_REVIEW_AUTHORITIES!);
     g[0].rules = actualRules.map((r) => ({
@@ -310,20 +319,26 @@ test("normal issuance automatically captures the selected approved review for de
 beforeEach(setup);
 test("single-owner organization approval produces an immutable Sales source", async () => {
   let draft = await Invoices.create(orgId, "reviewer", { currency: "XOF" });
-  draft = await Invoices.addLine(orgId, "reviewer", draft.id, { expectedVersion: draft.version,
-    description: "Synthetic owner case", quantity: "2", unitPrice: "1000", taxRate: "0",
+  const ownerItem = await Catalog.create(orgId, "reviewer", { itemType: "SERVICE",
+    name: "Synthetic owner case", unit: "piece",
+    referenceSellingPrice: { amount: "1000", currency: "XOF" },
     fiscalClassification: { group: "A", status: "DECLARED" } });
+  draft = await Invoices.addLine(orgId, "reviewer", draft.id, { expectedVersion: draft.version,
+    catalogItemId: ownerItem.id, catalogItemVersion: ownerItem.version, quantity: "2" });
   if (draft.status !== "DRAFT") throw Error("Expected draft");
   await OrganizationFiscalRules.approve(orgId, "reviewer", { expectedVersion: 0,
     legalReference: "Synthetic reference", justification: "Isolated test", rules: [rules[0]] });
   const commandId = uuid();
-  const invoice = await Invoices.issue(orgId, "reviewer", draft.id, { expectedVersion: draft.version,
+  await expect(Invoices.issue(orgId, "reviewer", draft.id, { expectedVersion: draft.version,
+    clientRequestId: uuid() })).rejects.toThrow("SALES_INVOICE_REVIEW_UPDATED_TOTALS");
+  const reviewedDraft = await Invoices.get(orgId, draft.id);
+  const invoice = await Invoices.issue(orgId, "reviewer", draft.id, { expectedVersion: reviewedDraft.version,
     clientRequestId: commandId, issueDate: "2026-10-01" });
   const result = await project({ invoice, commandId });
   expect(result.evidence.classifications[0].declaredGroup).toBe("A");
   expect(invoice.treatmentReviewReference).toBeDefined();
   await OrganizationFiscalRules.revoke(orgId, "reviewer", 1);
-  await expect(Invoices.issue(orgId, "reviewer", draft.id, { expectedVersion: draft.version,
+  await expect(Invoices.issue(orgId, "reviewer", draft.id, { expectedVersion: reviewedDraft.version,
     clientRequestId: commandId, issueDate: "2026-10-01" })).resolves.toEqual(invoice);
 });
 afterEach(() => {
@@ -445,11 +460,11 @@ test("Sales real TEST composition requires a binding and remains disabled indepe
   }
 });
 
-test("Sales maps stored A/B HT invoices to exact provider TTC and completes the shared offline lifecycle", async () => {
+test("Sales maps TTC invoices to the shared offline lifecycle", async () => {
   const source = await issue(["A", "B"]), base = await durableInput(source);
   const request = { ...base, preparation: { ...base.preparation, paymentDeclaration: [
     { method: "VIREMENT" as const, amountMinor: "2500" },
-    { method: "CARTEBANCAIRE" as const, amountMinor: "7670" },
+    { method: "CARTEBANCAIRE" as const, amountMinor: "6500" },
   ] } };
   process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
   process.env.FISCAL_SYNTHETIC_STORAGE = "1";
@@ -465,10 +480,10 @@ test("Sales maps stored A/B HT invoices to exact provider TTC and completes the 
   const payload = prepared.payload as { invoice: { items: Array<{ price: number; quantity: number; taxGroup: string }>; payment: Array<{ amount: number }> };
     expected: { itemTotals: number[]; total: number } };
   expect(payload.invoice.items.map(v => [v.price, v.quantity, v.taxGroup])).toEqual([
-    [1000, 2.5, "A"], [2360, 3.25, "B"]]);
-  expect(payload.expected).toEqual({ itemTotals: [2500, 7670], total: 10170 });
+    [1000, 2.5, "A"], [2000, 3.25, "B"]]);
+  expect(payload.expected).toEqual({ itemTotals: [2500, 6500], total: 9000 });
   expect(payload.invoice.payment).toEqual([
-    { name: "VIREMENT", amount: 2500 }, { name: "CARTEBANCAIRE", amount: 7670 }]);
+    { name: "VIREMENT", amount: 2500 }, { name: "CARTEBANCAIRE", amount: 6500 }]);
   expect(prepared.sourceDigest).toBe(durable.sourceDigest);
   const calls: string[] = [];
   const security = { dateTime: "synthetic-date", qrCode: "synthetic-qr", codeMECeFDGI: "synthetic-code",
@@ -522,8 +537,11 @@ test("Sales provider mapping rejects authentic unrepresentable TTC prices before
 
 test("Sales provider mapping rejects authentic sub-milli quantities before reservation", async () => {
   let draft = await Invoices.create(orgId, "issuer", { currency: "XOF" });
+  const tinyItem = await Catalog.create(orgId, "issuer", { itemType: "SERVICE",
+    name: "Synthetic tiny quantity", unit: "piece",
+    referenceSellingPrice: { amount: "1000000", currency: "XOF" } });
   draft = await Invoices.addLine(orgId, "issuer", draft.id, { expectedVersion: draft.version,
-    description: "Synthetic tiny quantity", quantity: "0.000001", unitPrice: "1000000", taxRate: "0" });
+    catalogItemId: tinyItem.id, catalogItemVersion: tinyItem.version, quantity: "0.000001" });
   if (draft.status !== "DRAFT") throw Error("Expected synthetic draft");
   const review = await SalesTreatmentService.review(orgId, "reviewer", draft.id, reviewRequest(draft));
   const source = await issueReviewed(draft, review.reviewReference);
@@ -695,7 +713,7 @@ test.each([["A"], ["B"], ["A", "B"]] as Array<Array<"A" | "B">>)(
       "LIASS-SALES-ISSUED-SOURCE-2",
     );
     expect(result.document.projectionVersion).toBe("LIASS-SALES-FDV1-2");
-    expect(result.document.issueDate).toBe("2026-10-01");
+    expect(result.document.issueDate).toBe("2026-11-04");
     expect(result.document.issuedAt.slice(0, 10)).toBe("2026-11-04");
     expect(result.document.lines.map((l) => l.quantity)).toEqual(
       groups.length === 1 ? ["2.5"] : ["2.5", "3.25"],
@@ -816,8 +834,7 @@ test.each([
   await expect(project(s)).rejects.toThrow();
 });
 test("AIB-bearing pinned rules remain ineligible", async () => {
-  const s = await issue(["A", "B"], true);
-  await expect(project(s)).rejects.toThrow();
+  await expect(issue(["A", "B"], true)).rejects.toThrow();
 });
 test("no review or wrong tenant/receipt never manufactures a document", async () => {
   const d = await Invoices.create(orgId, "issuer", { currency: "XOF" });
@@ -881,16 +898,18 @@ test("shared contract rejects economic and structural inconsistencies", async ()
 async function draftFor(count: number, largeNumbers = false) {
   let d = await Invoices.create(orgId, "issuer", { currency: "XOF" });
   for (let i = 0; i < count; i++) {
+    const item = await Catalog.create(orgId, "issuer", {
+      itemType: "SERVICE", name: `Representative ${i}: café 😀 漢字 quoted line`,
+      unit: "piece", referenceSellingPrice: { amount: largeNumbers
+        ? "999999999999999999.999999" : ["1000.2", "2000.01", "500000.5"][i % 3], currency: "XOF" },
+    });
     d = await Invoices.addLine(orgId, "issuer", d.id, {
       expectedVersion: d.version,
-      description: `Representative ${i}: café 😀 漢字 "quoted"\nline`,
+      catalogItemId: item.id,
+      catalogItemVersion: item.version,
       quantity: largeNumbers
         ? "999999999999999999.999999"
         : ["2.5", "3.25", "0.000001"][i % 3],
-      unitPrice: largeNumbers
-        ? "999999999999999999.999999"
-        : ["1000.2", "2000.01", "500000.5"][i % 3],
-      taxRate: i % 2 ? "18" : "0",
     });
   }
   if (d.status !== "DRAFT") throw Error("Expected draft");
@@ -1115,10 +1134,9 @@ test("100-line commercial boundary remains valid when bounded fiscal review is o
   await expect(
     Invoices.addLine(orgId, "issuer", d.id, {
       expectedVersion: d.version,
-      description: "101st",
+      catalogItemId: d.lines[0].catalogItemId!,
+      catalogItemVersion: d.lines[0].catalogItemVersion!,
       quantity: "1",
-      unitPrice: "1",
-      taxRate: "0",
     }),
   ).rejects.toThrow("MAX_INVOICE_LINES_EXCEEDED");
   const commandId = uuid();
@@ -1224,12 +1242,9 @@ test("lost issuance response resolves original receipt; replay and changed inten
     source.invoice,
   );
   expect(await project(source)).toEqual(first);
-  await expect(
-    Invoices.issue(orgId, "issuer", d.id, {
-      ...source.request,
-      issueDate: "2026-10-02",
-    }),
-  ).rejects.toThrow("SALES_INVOICE_IDEMPOTENCY_KEY_REUSED");
+  await expect(Invoices.issue(orgId, "issuer", d.id, {
+    ...source.request, issueDate: "2026-10-02",
+  })).resolves.toEqual(source.invoice);
   await expect(
     Invoices.issue(orgId, "issuer", d.id, {
       ...source.request,

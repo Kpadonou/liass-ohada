@@ -405,7 +405,7 @@ test("service issuance binds review and replay uses original receipt without cur
     orgId: org,
     clientRequestId: req.clientRequestId,
     invoiceId: draft.id,
-    issueDate: req.issueDate,
+    issueDate: invoice.issueDate,
     originalExpectedVersion: 2,
     invoiceNumber: invoice.invoiceNumber,
     createdAt: invoice.issuedAt,

@@ -19,14 +19,12 @@ export const SalesCatalogFiscalClassificationSchema = z.object({
 export const SalesReferenceSellingPriceSchema = z.object({
   amount: z.string().regex(/^(0|[1-9]\d{0,17})(\.\d{1,6})?$/),
   currency: z.string().regex(/^[A-Z]{3}$/),
-  taxBasis: z.literal("EXCLUSIVE"),
 }).strict();
 
 const mutableSalesCatalogItemFields = {
   referenceSellingPrice: SalesReferenceSellingPriceSchema.nullable().optional(),
   itemType: SalesCatalogItemTypeSchema,
   name: z.string().trim().min(1).max(160),
-  description: optionalTrimmedString(2000),
   unit: optionalTrimmedString(80),
   fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
 };
@@ -43,7 +41,10 @@ export const SalesCatalogItemSchema = z
   .strict();
 
 export const CreateSalesCatalogItemRequestSchema = z
-  .object(mutableSalesCatalogItemFields)
+  .object({ ...mutableSalesCatalogItemFields,
+    referenceSellingPrice: SalesReferenceSellingPriceSchema,
+    unit: z.string().trim().min(1).max(80),
+  })
   .strict();
 
 export const UpdateSalesCatalogItemRequestSchema = z
@@ -52,7 +53,6 @@ export const UpdateSalesCatalogItemRequestSchema = z
     expectedVersion: z.number().int().positive(),
     itemType: mutableSalesCatalogItemFields.itemType.optional(),
     name: mutableSalesCatalogItemFields.name.optional(),
-    description: mutableSalesCatalogItemFields.description,
     unit: mutableSalesCatalogItemFields.unit,
     fiscalClassification: mutableSalesCatalogItemFields.fiscalClassification,
   })

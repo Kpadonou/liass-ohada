@@ -74,7 +74,7 @@ export class SalesIssuanceAuthorityService {
     documentId: string;
     issuedSourceVersion: number;
     issuedAt: string;
-    issueDate: string;
+    issueDate?: string;
     currency: string;
     calculationBinding: unknown;
     original?: SalesIssuedInvoice;
@@ -104,6 +104,10 @@ export class SalesIssuanceAuthorityService {
     const reference = input.original
       ? `${input.original.id}:${input.original.issuanceAuthorityDigest}`
       : undefined;
+    const issueDate = input.issueDate ?? new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone.timezoneAuthority.timezone,
+      year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date(input.issuedAt));
     const snapshot = SalesIssuanceAuthoritySnapshotSchema.parse(
       clean({
         schemaVersion: 1,
@@ -112,7 +116,7 @@ export class SalesIssuanceAuthorityService {
         documentId: input.documentId,
         issuedSourceVersion: input.issuedSourceVersion,
         issuedAt: input.issuedAt,
-        issueDate: input.issueDate,
+        issueDate,
         issuanceEventReference: `${input.documentType}:${input.documentId}:${input.issuedSourceVersion}`,
         sellerAuthority: seller.sellerAuthority,
         timezoneAuthority: timezone.timezoneAuthority,

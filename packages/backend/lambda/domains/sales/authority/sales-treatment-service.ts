@@ -543,6 +543,7 @@ export class SalesTreatmentService {
         throw new AppError(409, "SALES_TREATMENT_SOURCE_CONFLICT");
       const lifecycle = new Set([
         "status",
+        "taxResolution",
         "version",
         "updatedAt",
         "invoiceNumber",
@@ -563,7 +564,8 @@ export class SalesTreatmentService {
             .map(([k, v]) => [
               k,
               k === "lines"
-                ? [...v].sort((a, b) => a.position - b.position)
+                ? [...v].map(({ taxResolution: _draftResolution, ...line }) => line)
+                    .sort((a, b) => a.position - b.position)
                 : v,
             ]),
         );

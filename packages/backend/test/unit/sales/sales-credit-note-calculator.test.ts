@@ -1,5 +1,6 @@
 import { SalesCreditNoteCalculator } from "@/lambda/domains/sales/invoices/sales-credit-note-calculator";
 import { SalesReceivableCalculator } from "@/lambda/domains/sales/invoices/sales-receivable-calculator";
+import { SalesInvoiceCalculator } from "@/lambda/domains/sales/invoices/sales-invoice-calculator";
 
 const timestamp = "2026-09-10T10:00:00.000Z";
 const line = { id: "SIL-1", position: 1, description: "Service", quantity: "1.5",
@@ -7,6 +8,17 @@ const line = { id: "SIL-1", position: 1, description: "Service", quantity: "1.5"
   createdAt: timestamp, updatedAt: timestamp };
 
 describe("SalesCreditNoteCalculator", () => {
+  test("full credit of a TTC-priced line matches its original gross snapshot", () => {
+    const originalLine = SalesInvoiceCalculator.calculateInclusiveLine("XOF", {
+      id: "SIL-TTC", position: 1, description: "LENOVO THINK PAD", quantity: "2",
+      unitPrice: "24444", sellingUnitPrice: "24444", taxRate: "18",
+      createdAt: timestamp, updatedAt: timestamp,
+    });
+    const credit = SalesCreditNoteCalculator.calculateLine({ currency: "XOF", id: "SCL-TTC",
+      originalLine, position: 1, quantity: "2", timestamp });
+    expect(credit).toMatchObject({ subtotal: originalLine.subtotal,
+      taxAmount: originalLine.taxAmount, total: "48888" });
+  });
   test("reuses exact per-line ROUND_HALF_UP semantics and full quantity matches Invoice line", () => {
     expect(SalesCreditNoteCalculator.calculateLine({ currency: "EUR", id: "SCL-1", originalLine: line,
       position: 1, quantity: "1.5", timestamp })).toMatchObject({

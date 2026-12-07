@@ -131,7 +131,7 @@ describe("SALES Draft Invoice route authorization", () => {
         pathParameters: { invoiceId: "SINV-1" },
       }) as any),
       addLineHandler(event("POST /sales/invoices/{invoiceId}/lines", {
-        body: { expectedVersion: 1, description: "Service", quantity: "1", unitPrice: "10" },
+        body: { expectedVersion: 1, catalogItemId: "ITEM-1", catalogItemVersion: 1, quantity: "1" },
         pathParameters: { invoiceId: "SINV-1" },
       }) as any),
       updateLineHandler(event("PATCH /sales/invoices/{invoiceId}/lines/{lineId}", {
