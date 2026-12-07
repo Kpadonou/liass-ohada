@@ -69,9 +69,13 @@ describe('Sales invoice composer', () => {
   const create = vi.fn(),
     update = vi.fn();
   const rules = vi.fn();
+  const customerRecords: Array<{ id: string; name: string; isActive: boolean }> = [];
+  let customerReadFails = false;
   const org = signal('org-1');
   beforeEach(async () => {
     org.set('org-1');
+    customerRecords.splice(0);
+    customerReadFails = false;
     create.mockReset();
     update.mockReset();
     rules.mockReset();
@@ -119,8 +123,11 @@ describe('Sales invoice composer', () => {
         {
           provide: SalesCustomersApi,
           useValue: {
-            list: async () => ({ items: [] }),
-            get: async () => ({ id: 'C-1', name: 'Client', isActive: true }),
+            list: async () => ({ items: [...customerRecords] }),
+            get: async (id: string) => {
+              if (customerReadFails) throw new Error('Customer unavailable');
+              return customerRecords.find((customer) => customer.id === id) ?? { id, name: 'Client', isActive: true };
+            },
           },
         },
         { provide: SalesItemsApi, useValue: { list: async () => ({ items: [item] }) } },
@@ -198,6 +205,30 @@ describe('Sales invoice composer', () => {
     expect(fixture.nativeElement.querySelector('[formcontrolname="unit"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[formcontrolname="taxRate"]')).toBeNull();
   });
+  it('shows the TTC subtotal of complete lines when another line is incomplete without enabling issue', async () => {
+    const { page, fixture } = await editor();
+    fill(page);
+    page['form'].controls.lines.at(0).controls.quantity.setValue('2');
+    page['form'].controls.lines.push(page['lineForm']());
+    fixture.detectChanges();
+
+    expect(page['preview']()).toEqual({
+      subtotal: null,
+      taxTotal: null,
+      total: null,
+      lineTotals: ['500', null],
+      provisionalTtcSubtotal: '500',
+    });
+    expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.PROVISIONAL_TTC_SUBTOTAL');
+    expect(fixture.nativeElement.textContent).toContain('500');
+    expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.INCOMPLETE_PARTIAL_TOTALS');
+    const issueButtons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
+    const issueButton = Array.from(issueButtons)
+      .find((button) => button.textContent?.includes('SALES.INVOICES.ACTIONS.ISSUE'));
+    expect(issueButton?.disabled).toBe(true);
+    await page['save']();
+    expect(create).not.toHaveBeenCalled();
+  });
   it('previews fractional quantities and two-decimal currencies with exact half-up arithmetic', async () => {
     const { page } = await editor();
     page['form'].controls.currency.setValue('EUR'); fill(page);
@@ -209,7 +240,13 @@ describe('Sales invoice composer', () => {
     page['form'].controls.currency.setValue('EUR');
     fill(page);
     expect(page['form'].controls.lines.at(0).controls.unitPrice.value).toBe('');
-    expect(page['preview']()).toBeNull();
+    expect(page['preview']()).toMatchObject({
+      subtotal: null,
+      taxTotal: null,
+      total: null,
+      lineTotals: [null],
+      provisionalTtcSubtotal: null,
+    });
   });
   it('preserves the exact frozen command after an ambiguous save and retries without duplicate create intent', async () => {
     const { page } = await editor();
@@ -381,7 +418,7 @@ describe('Sales invoice composer', () => {
     expect(page['form'].controls.lines.at(0).controls.unitPrice.value).toBe('250');
   });
   it('selects a newly created customer without changing the item row', async () => {
-    const { page } = await editor();
+    const { page, fixture } = await editor();
     fill(page);
     const created = { id: 'C-NEW', name: 'New customer', isActive: true };
     vi.spyOn(page['dialog'], 'open').mockReturnValue({ afterClosed: () => of(created) } as never);
@@ -389,6 +426,31 @@ describe('Sales invoice composer', () => {
     expect(page['form'].controls.customerId.value).toBe('C-NEW');
     expect(page['customerOptions']()).toContainEqual({ value: 'C-NEW', label: 'New customer' });
     expect(page['form'].controls.lines.at(0).controls.catalogItemId.value).toBe(item.id);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('liass-searchable-select input')?.value).toBe('New customer');
+  });
+  it('keeps the selected customer name visible after pagination and on draft reload', async () => {
+    customerRecords.push({ id: 'C-DOSSA', name: 'DOSSA', isActive: true });
+    const { page, fixture } = await editor();
+    page['form'].controls.customerId.setValue('C-DOSSA');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('liass-searchable-select input')?.value).toBe('DOSSA');
+
+    customerRecords.splice(0, customerRecords.length, { id: 'C-OTHER', name: 'Autre client', isActive: true });
+    page['customerCursor'].set('next-cursor');
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+    expect(page['customerOptions']()).toContainEqual({ value: 'C-DOSSA', label: 'DOSSA' });
+    expect(fixture.nativeElement.querySelector('liass-searchable-select input')?.value).toBe('DOSSA');
+
+    customerReadFails = true;
+    page['hydrate']({ ...draft, customerId: 'C-1', customerSnapshot: { name: 'Client sauvegardé' } });
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('liass-searchable-select input')?.value).toBe('Client sauvegardé');
+    expect(fixture.nativeElement.querySelector('liass-searchable-select input')?.value).not.toBe('C-1');
   });
   it('leaves invoice selections unchanged when creation is canceled', async () => {
     const { page } = await editor();

@@ -19,6 +19,7 @@
           <div class="min-w-0">
             <liass-searchable-select formControlName="customerId" labelKey="SALES.COMPOSER.CUSTOMER"
               createIcon="person_add" createLabelKey="SALES.COMPOSER.CREATE_CUSTOMER"
+              [unresolvedLabelKey]="customerDetail.isError() ? 'SALES.COMPOSER.CUSTOMER_NAME_UNAVAILABLE' : 'SALES.COMPOSER.CUSTOMER_NAME_LOADING'"
               (createRequested)="createCustomer()" [options]="customerOptions()"
               [loading]="customersQuery.isPending() || (customerDetail.isPending() && !!form.controls.customerId.value)" />
             @if (form.controls.customerId.touched && form.controls.customerId.invalid) {
@@ -26,6 +27,9 @@
             }
             @if (customersQuery.isError()) {
               <p role="alert" class="text-xs text-danger-600">{{ 'SALES.COMPOSER.REFERENCES_FAILED' | transloco }}</p>
+            }
+            @if (customerDetail.isError()) {
+              <p role="alert" class="text-xs text-danger-600">{{ 'SALES.COMPOSER.CUSTOMER_NAME_UNAVAILABLE' | transloco }}</p>
             }
             @if (customersQuery.data()?.nextCursor || customerCursor()) {
               <liass-button variant="ghost" (pressed)="nextCustomers()">{{ (customersQuery.data()?.nextCursor ? 'COMMON.ACTIONS.NEXT' : 'SALES.COMPOSER.FIRST_PAGE') | transloco }}</liass-button>
@@ -105,9 +109,23 @@
         <div class="flex justify-end border-t border-app-border pt-4" aria-live="polite">
           @if (preview(); as totals) {
             <dl class="w-full space-y-2 text-sm sm:max-w-sm">
-              <div class="flex justify-between gap-4"><dt>{{ 'SALES.COMPOSER.SUBTOTAL' | transloco }}</dt><dd class="tabular-nums">{{ money(totals.subtotal) }}</dd></div>
-              <div class="flex justify-between gap-4"><dt>{{ 'SALES.COMPOSER.TAX_TOTAL' | transloco }}</dt><dd class="tabular-nums">{{ money(totals.taxTotal) }}</dd></div>
-              <div class="flex justify-between gap-4 border-t border-app-border pt-2 text-base font-semibold"><dt>{{ 'SALES.COMPOSER.TOTAL' | transloco }}</dt><dd class="tabular-nums">{{ money(totals.total) }}</dd></div>
+              @if (totals.provisionalTtcSubtotal !== undefined) {
+                @if (totals.provisionalTtcSubtotal !== null) {
+                  <div class="flex justify-between gap-4 border-t border-app-border pt-2 font-semibold">
+                    <dt>{{ 'SALES.COMPOSER.PROVISIONAL_TTC_SUBTOTAL' | transloco }}</dt>
+                    <dd class="tabular-nums">{{ money(totals.provisionalTtcSubtotal) }}</dd>
+                  </div>
+                }
+                @if (totals.provisionalTtcSubtotal !== null) {
+                  <p class="text-xs text-app-text-secondary" role="status">{{ 'SALES.COMPOSER.INCOMPLETE_PARTIAL_TOTALS' | transloco }}</p>
+                } @else {
+                  <p class="text-xs text-app-text-secondary" role="status">{{ 'SALES.COMPOSER.INCOMPLETE' | transloco }}</p>
+                }
+              } @else {
+                <div class="flex justify-between gap-4"><dt>{{ 'SALES.COMPOSER.SUBTOTAL' | transloco }}</dt><dd class="tabular-nums">{{ money(totals.subtotal) }}</dd></div>
+                <div class="flex justify-between gap-4"><dt>{{ 'SALES.COMPOSER.TAX_TOTAL' | transloco }}</dt><dd class="tabular-nums">{{ money(totals.taxTotal) }}</dd></div>
+                <div class="flex justify-between gap-4 border-t border-app-border pt-2 text-base font-semibold"><dt>{{ 'SALES.COMPOSER.TOTAL' | transloco }}</dt><dd class="tabular-nums">{{ money(totals.total) }}</dd></div>
+              }
               <p class="text-xs text-app-text-secondary">{{ 'SALES.COMPOSER.PREVIEW' | transloco }}</p>
               @if (pendingReviewAvailable()) {
                 <p class="text-xs text-app-text-secondary" role="status">{{ 'SALES.COMPOSER.SAVE_TO_REFRESH_RULE' | transloco }}</p>

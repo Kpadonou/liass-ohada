@@ -158,6 +158,10 @@ export class SalesInvoiceEditorPage {
     );
     const selected = this.customerDetail.data();
     if (selected) values.set(selected.id, { value: selected.id, label: selected.name });
+    const saved = this.saved();
+    if (saved?.customerId && saved.customerSnapshot?.name && !values.has(saved.customerId)) {
+      values.set(saved.customerId, { value: saved.customerId, label: saved.customerSnapshot.name });
+    }
     return [...values.values()];
   });
   protected readonly itemOptions = computed(() =>
@@ -182,8 +186,7 @@ export class SalesInvoiceEditorPage {
     try {
       const payload = this.payload();
       if (!/^[A-Z]{3}$/.test(payload.currency ?? "")) return null;
-      if (!payload.lines?.length || payload.lines.some(line =>
-        !SalesInvoiceQuantitySchema.safeParse(line.quantity).success)) return null;
+      if (!payload.lines?.length) return null;
       const scale =
         this.saved()?.calculationBinding?.minorUnitScale ??
         new Intl.NumberFormat('en', {
@@ -195,22 +198,37 @@ export class SalesInvoiceEditorPage {
         return BigInt(w + f.padEnd(scale, '0'));
       };
       const sum = { subtotal: 0n, taxTotal: 0n, total: 0n };
+      let commercialTtcSubtotal = 0n;
+      let completeCommercialLineCount = 0;
+      let hasIncompleteLine = false;
       let pendingHT = false;
       const lineTotals: Array<string | null> = [];
       for (const [index, line] of (payload.lines ?? []).entries()) {
         const raw = this.form.controls.lines.at(index).getRawValue();
-        if (!raw.catalogItemId || !raw.catalogItemVersion || !SalesInvoiceUnitPriceSchema.safeParse(raw.unitPrice).success) return null;
+        if (!raw.catalogItemId || !raw.catalogItemVersion ||
+          !SalesInvoiceQuantitySchema.safeParse(line.quantity).success ||
+          !SalesInvoiceUnitPriceSchema.safeParse(raw.unitPrice).success) {
+          hasIncompleteLine = true;
+          lineTotals.push(null);
+          continue;
+        }
         const price = raw.unitPrice;
         const rate = raw.group && this.isBenin ? (raw.taxRate || null) : '0';
         if (rate === null) {
           const total = salesCommercialSubtotal(line.quantity, price, scale);
-          sum.total += minor(total); lineTotals.push(total); pendingHT = true;
+          const amount = minor(total);
+          commercialTtcSubtotal += amount;
+          completeCommercialLineCount += 1;
+          sum.total += amount; lineTotals.push(total); pendingHT = true;
           continue;
         }
         const amounts = salesInclusiveLineAmounts(line.quantity, price, rate, scale);
+        const lineTtcAmount = minor(amounts.total);
+        commercialTtcSubtotal += lineTtcAmount;
+        completeCommercialLineCount += 1;
         sum.subtotal += minor(amounts.subtotal);
         sum.taxTotal += minor(amounts.taxAmount);
-        sum.total += minor(amounts.total);
+        sum.total += lineTtcAmount;
         lineTotals.push(amounts.total);
       }
       const format = (v: bigint) => {
@@ -218,6 +236,15 @@ export class SalesInvoiceEditorPage {
         const digits = v.toString().padStart(scale + 1, '0');
         return `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
       };
+      if (hasIncompleteLine) {
+        return {
+          subtotal: null,
+          taxTotal: null,
+          total: null,
+          lineTotals,
+          provisionalTtcSubtotal: completeCommercialLineCount ? format(commercialTtcSubtotal) : null,
+        };
+      }
       return {
         subtotal: pendingHT ? null : format(sum.subtotal),
         taxTotal: pendingHT ? null : format(sum.taxTotal),
@@ -258,6 +285,13 @@ export class SalesInvoiceEditorPage {
       this.applyRates();
     });
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.applyRates());
+    this.form.controls.customerId.valueChanges.pipe(takeUntilDestroyed()).subscribe((customerId) => {
+      const selected = [
+        ...(this.customersQuery.data()?.items ?? []),
+        ...this.createdCustomers(),
+      ].find((customer) => customer.id === customerId);
+      if (selected) this.cache.setQueryData(this.customers.detailKey(customerId), selected);
+    });
     this.form.controls.currency.valueChanges.pipe(takeUntilDestroyed()).subscribe((currency) => {
       for (const line of this.form.controls.lines.controls) {
         if (!line.controls.id.value && line.controls.catalogItemId.value) {
