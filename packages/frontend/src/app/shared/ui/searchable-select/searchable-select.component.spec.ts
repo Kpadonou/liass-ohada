@@ -225,6 +225,9 @@ describe('LiassSearchableSelectComponent', () => {
     fixture.detectChanges();
     const button = fixture.nativeElement.querySelector('button[aria-label="Create record"]') as HTMLButtonElement;
     expect(button).toBeTruthy();
+    expect(button.classList.contains('text-brand-700')).toBe(true);
+    expect(button.classList.contains('hover:bg-brand-50')).toBe(true);
+    expect(button.classList.contains('liass-focus-ring')).toBe(true);
     button.click();
     fixture.detectChanges();
     expect(host.created).toBe(1);
@@ -232,6 +235,7 @@ describe('LiassSearchableSelectComponent', () => {
     host.control.disable();
     fixture.detectChanges();
     expect(button.disabled).toBe(true);
+    expect(button.classList.contains('disabled:text-app-text-disabled')).toBe(true);
   });
 
   it('closes the option panel before requesting contextual creation and can restore input focus', async () => {
