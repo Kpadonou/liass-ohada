@@ -92,6 +92,23 @@ describe("API stack decomposition", () => {
   });
   const constructs = root.node.findAll();
 
+  test("Sales draft invoice creation has runtime headroom without widening it to other routes", () => {
+    const sales = constructs.find((v) => v instanceof SalesApiStack) as SalesApiStack;
+    const functions = Object.values(
+      Template.fromStack(sales).findResources("AWS::Lambda::Function"),
+    ) as Array<{ Properties: { FunctionName: string; MemorySize?: number; Timeout?: number } }>;
+    const configured = functions.filter(
+      (fn) => fn.Properties.MemorySize === 256 || fn.Properties.Timeout === 15,
+    );
+
+    expect(configured).toHaveLength(1);
+    expect(configured[0].Properties).toMatchObject({
+      FunctionName: "liass-ohada-dev-sales-create-sales-invoice",
+      MemorySize: 256,
+      Timeout: 15,
+    });
+  });
+
   test("production omits synthetic fiscal routes and permissions", () => {
     const production = new LiassOhadaBackendStack(
       new cdk.App({

@@ -1,4 +1,5 @@
 import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
+import { Duration } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as iam from "aws-cdk-lib/aws-iam";
@@ -20,6 +21,7 @@ export class SalesEndpoints extends DomainConstructFactory {
       area: "catalog" | "customers" | "invoices",
       handlerName: string,
       documentAccess?: "READ" | "READ_WRITE",
+      runtimeOptions?: { memorySize?: number; timeout?: Duration },
     ) =>
       this.addRoute({
         api: props.api,
@@ -50,6 +52,7 @@ export class SalesEndpoints extends DomainConstructFactory {
         ...(documentAccess
           ? { environment: { SALES_DOCUMENT_BUCKET_NAME: props.documentBucket.bucketName } }
           : {}),
+        ...runtimeOptions,
       });
 
     const documentRoute = (
@@ -82,7 +85,14 @@ export class SalesEndpoints extends DomainConstructFactory {
     map(apigw.HttpMethod.POST, "/sales/items/{itemId}/activate", "catalog", "activate-sales-catalog-item");
     map(apigw.HttpMethod.POST, "/sales/items/{itemId}/deactivate", "catalog", "deactivate-sales-catalog-item");
 
-    map(apigw.HttpMethod.POST, "/sales/invoices", "invoices", "create-sales-invoice");
+    map(
+      apigw.HttpMethod.POST,
+      "/sales/invoices",
+      "invoices",
+      "create-sales-invoice",
+      undefined,
+      { memorySize: 256, timeout: Duration.seconds(15) },
+    );
     map(apigw.HttpMethod.GET, "/sales/invoices", "invoices", "list-sales-invoices");
     map(apigw.HttpMethod.GET, "/sales/invoices/{invoiceId}", "invoices", "get-sales-invoice");
     map(apigw.HttpMethod.PATCH, "/sales/invoices/{invoiceId}", "invoices", "update-sales-invoice");

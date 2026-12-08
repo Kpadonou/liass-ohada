@@ -276,6 +276,25 @@ describe('Sales invoice composer', () => {
     expect(create.mock.calls[1][0]).toEqual(command);
     expect(page['locked']()).toBe(false);
   });
+  it('preserves the same create intent after a server 500 with an ambiguous outcome', async () => {
+    const { page } = await editor();
+    fill(page);
+    create.mockRejectedValueOnce(new HttpErrorResponse({ status: 500 }));
+    await page['save']();
+
+    expect(page['locked']()).toBe(true);
+    const command = structuredClone(create.mock.calls[0][0]);
+    expect(page['attempt']?.request).toEqual(command);
+
+    create.mockResolvedValueOnce({
+      data: { ...draft, customerId: 'C-1', customerSnapshot: { name: 'Client' } },
+      message: null,
+    });
+    await page['save']();
+
+    expect(create.mock.calls[1][0]).toEqual(command);
+    expect(page['locked']()).toBe(false);
+  });
   it('does not silently overwrite a conflict; keeps form input and requires explicit reload', async () => {
     const { page } = await editor();
     fill(page);
