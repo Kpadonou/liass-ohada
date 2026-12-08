@@ -307,6 +307,15 @@ export class SalesInvoiceService {
     assertCalculationBinding(invoice.calculationBinding, invoice.currency);
     const benin = invoice.currency === "XOF" &&
       (await OrganizationRepository.getOrganization(orgId))?.country === "BJ";
+    const catalogItemIds = [...new Set(inputs
+      .filter((input) => !input.id && input.catalogItemId)
+      .map((input) => input.catalogItemId as string))];
+    const catalogItems = new Map(
+      await Promise.all(catalogItemIds.map(async (catalogItemId) => [
+        catalogItemId,
+        await SalesCatalogItemService.get(orgId, catalogItemId),
+      ] as const)),
+    );
     let approvedRules: Awaited<ReturnType<typeof OrganizationFiscalRules.current>>["approval"]["rules"] | undefined;
     const seen = new Set<string>();
     const lines: SalesDraftInvoiceLine[] = [];
@@ -322,7 +331,8 @@ export class SalesInvoiceService {
       let sellingUnitPrice = existing?.sellingPrice?.amount;
       let catalogItemVersion = existing?.catalogItemVersion;
       if (input.catalogItemId && !existing) {
-        const item = await SalesCatalogItemService.get(orgId, input.catalogItemId);
+        const item = catalogItems.get(input.catalogItemId);
+        if (!item) throw new AppError(404, "SALES_ITEM_NOT_FOUND");
         if (!item.isActive) throw new AppError(409, "SALES_ITEM_INACTIVE");
         if (input.catalogItemVersion !== undefined && item.version !== input.catalogItemVersion)
           throw new AppError(409, "SALES_ITEM_VERSION_CONFLICT");

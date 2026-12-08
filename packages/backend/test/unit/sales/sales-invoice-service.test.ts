@@ -1012,6 +1012,21 @@ describe('Sales complete draft composer', () => {
     expect(SalesInvoiceRepository.create).toHaveBeenCalledTimes(1);
     await expect(SalesInvoiceService.create('org-123', 'user-1', { ...input, lines: [{ ...line, quantity: '3' }] })).rejects.toMatchObject({ messageCode: 'SALES_INVOICE_CREATE_CONFLICT' });
   });
+  test('resolves a nine-line draft without sequential catalog lookups', async () => {
+    jest.spyOn(SalesInvoiceRepository, 'get').mockResolvedValue(undefined);
+    const catalogGet = jest.spyOn(SalesCatalogItemService, 'get');
+    const result = await SalesInvoiceService.create('org-123', 'user-1', {
+      clientRequestId,
+      currency: 'EUR',
+      lines: Array.from({ length: 9 }, (_, index) => ({
+        ...line,
+        quantity: String(index + 1),
+      })),
+    });
+    expect(result.lineCount).toBe(9);
+    expect(catalogGet).toHaveBeenCalledTimes(1);
+    expect(SalesInvoiceRepository.create).toHaveBeenCalledTimes(1);
+  });
   test('concurrent same-intent save resolves the winning conditional write', async () => {
     let accepted: Awaited<ReturnType<typeof SalesInvoiceService.update>> | undefined;
     jest.spyOn(SalesInvoiceRepository, 'get').mockImplementation(async () => accepted ?? draft);

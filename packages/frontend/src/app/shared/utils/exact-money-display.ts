@@ -6,12 +6,13 @@ export function formatExactMoney(value: string, currency: string, locale = 'fr')
   if (!match) return `${value} ${currency}`;
 
   const [integer, fraction] = value.split('.');
-  const grouped = new Intl.NumberFormat(locale, {
+  const formatter = new Intl.NumberFormat(locale || 'fr', {
     maximumFractionDigits: 0,
     useGrouping: true,
-  }).format(BigInt(integer));
+  });
+  const grouped = formatter.format(BigInt(integer));
   const decimalSeparator =
-    new Intl.NumberFormat(locale).formatToParts(1.1).find((part) => part.type === 'decimal')
+    new Intl.NumberFormat(locale || 'fr').formatToParts(1.1).find((part) => part.type === 'decimal')
       ?.value ?? '.';
 
   return `${grouped}${fraction === undefined ? '' : `${decimalSeparator}${fraction}`} ${currency}`;
