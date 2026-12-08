@@ -225,8 +225,14 @@ describe('LiassSearchableSelectComponent', () => {
     fixture.detectChanges();
     const button = fixture.nativeElement.querySelector('button[aria-label="Create record"]') as HTMLButtonElement;
     expect(button).toBeTruthy();
-    expect(button.classList.contains('text-brand-700')).toBe(true);
+    expect(button.classList.contains('!text-brand-700')).toBe(true);
     expect(button.classList.contains('hover:bg-brand-50')).toBe(true);
+    expect(button.classList.contains('focus-visible:bg-brand-50')).toBe(true);
+    expect(button.classList.contains('hover:!text-brand-600')).toBe(true);
+    expect(button.classList.contains('focus-visible:!text-brand-800')).toBe(true);
+    expect(button.classList.contains('dark:!text-brand-300')).toBe(true);
+    expect(button.classList.contains('dark:focus-visible:bg-brand-900/40')).toBe(true);
+    expect(button.querySelector('mat-icon')?.getAttribute('style')).toContain('color: inherit');
     expect(button.classList.contains('liass-focus-ring')).toBe(true);
     button.click();
     fixture.detectChanges();
@@ -235,7 +241,7 @@ describe('LiassSearchableSelectComponent', () => {
     host.control.disable();
     fixture.detectChanges();
     expect(button.disabled).toBe(true);
-    expect(button.classList.contains('disabled:text-app-text-disabled')).toBe(true);
+    expect(button.classList.contains('disabled:!text-app-text-disabled')).toBe(true);
   });
 
   it('closes the option panel before requesting contextual creation and can restore input focus', async () => {

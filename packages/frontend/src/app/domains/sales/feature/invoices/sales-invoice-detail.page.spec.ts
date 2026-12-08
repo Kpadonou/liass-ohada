@@ -119,6 +119,12 @@ describe('SalesInvoiceDetailPage', () => {
     expect(text).not.toContain('Latest live customer');
     expect(text).not.toContain('invoice number');
   });
+  it('translates known unit codes while retaining unknown stored labels', () => {
+    const fixture = TestBed.createComponent(SalesInvoiceDetailPage);
+    const page = fixture.componentInstance as unknown as { unitLabel: (unit: string) => string };
+    expect(page.unitLabel('UNIT')).toBe('Unit');
+    expect(page.unitLabel('Unite custom')).toBe('Unite custom');
+  });
 
   it('shows currency editing only while there are no lines', async () => {
     get.mockResolvedValue(invoice({ lineCount: 0, lines: [], subtotal: '0', taxTotal: '0', total: '0' }));
@@ -461,7 +467,7 @@ async function settle(fixture: { detectChanges(): void }): Promise<void> {
 }
 const translations = {
   COMMON: { EMPTY_VALUE: '—', ACTIONS: { RETRY: 'Try again', CANCEL: 'Cancel' }, TABLE: { ACTIONS: 'Actions' } },
-  SALES: { INVOICES: {
+  SALES: { ITEMS: { UNITS: { UNIT: 'Unit' } }, INVOICES: {
     STATUS: { DRAFT: 'Draft', ISSUED: 'Issued' }, DETAIL: { EYEBROW: 'Sales · Draft', TITLE: 'Draft invoice', SUBTITLE: 'Prepare the draft', LOADING: 'Loading', DRAFT_NOTICE: 'Editable draft.', NO_CUSTOMER_DESCRIPTION: 'No customer.', ISSUED_EYEBROW: 'Sales · Issued', ISSUED_TITLE: 'Issued invoice', ISSUED_SUBTITLE: 'Read only', ISSUED_NOTICE: 'This invoice has been issued and can no longer be edited.', INVOICE_NUMBER: 'Invoice no. {{invoiceNumber}}' },
     ACCESS: { UNAVAILABLE_DESCRIPTION: 'Unavailable' }, ACTIONS: { ADD_LINE: 'Add line', ISSUE: 'Issue invoice', BACK_TO_LIST: 'Back', CHANGE_CURRENCY: 'Change currency', CHANGE_CUSTOMER: 'Change customer', SELECT_CUSTOMER: 'Select customer', EDIT_LINE: 'Edit line', REMOVE_LINE: 'Remove line' },
     TABLE: { INTERNAL_REFERENCE: 'Internal ref.' }, FIELDS: { CUSTOMER: 'Customer', CURRENCY: 'Currency', TAX_IDENTIFIER: 'Tax identifier', LINES: 'Lines', DESCRIPTION: 'Description', QUANTITY: 'Quantity', UNIT: 'Unit', UNIT_PRICE: 'Unit price', TAX_RATE: 'Tax rate', TAX: 'Tax', TOTAL: 'Total', SUBTOTAL: 'Subtotal', ISSUE_DATE: 'Invoice date', ISSUED_AT: 'Issued at' },

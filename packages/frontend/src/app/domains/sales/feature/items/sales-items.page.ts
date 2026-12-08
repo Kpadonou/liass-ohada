@@ -20,6 +20,7 @@ import { LiassStatusChipComponent } from '../../../../shared/ui/status-chip/stat
 import { SalesCapabilities } from '../../data-access/sales-capabilities';
 import { SalesItemsApi } from '../../data-access/sales-items.api';
 import { SalesItemsQueries } from '../../data-access/sales-items.queries';
+import { salesUnitLabel } from '../../utils/sales-unit-label';
 import { SalesItemDialogComponent } from './sales-item-dialog.component';
 
 const PAGE_SIZE = 50;
@@ -51,6 +52,9 @@ export class SalesItemsPage {
   protected readonly hasNext = computed(() => !!this.itemsQuery.data()?.nextCursor);
 
   protected typeKey(item: SalesCatalogItem): string { return `SALES.ITEMS.TYPES.${item.itemType}`; }
+  protected unitLabel(unit: string | null | undefined): string {
+    return salesUnitLabel(unit, (key) => this.transloco.translate(key), this.transloco.translate('COMMON.EMPTY_VALUE'));
+  }
   protected statusKey(item: SalesCatalogItem): string { return item.isActive ? 'SALES.ITEMS.STATUS.ACTIVE' : 'SALES.ITEMS.STATUS.INACTIVE'; }
 
   protected nextPage(): void {

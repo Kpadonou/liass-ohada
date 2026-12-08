@@ -103,6 +103,10 @@ describe('Sales invoice composer', () => {
         {
           provide: AuthStore,
           useValue: {
+            hydrated: () => true,
+            loading: () => false,
+            workspaceLoading: () => false,
+            workspacesLoaded: () => true,
             effectiveOrgId: () => org(),
             currentUserId: () => 'user-1',
             contextRevision: () => 1,
@@ -241,12 +245,40 @@ describe('Sales invoice composer', () => {
     const { page } = await editor();
     const i18n = TestBed.inject(TranslocoService);
 
-    expect(page['money']('1234567')).toBe('1 234 567 XOF');
+    expect(page['money']('1234567')).toBe('1 234 567 XOF');
     page['form'].controls.currency.setValue('EUR');
-    expect(page['money']('24444.50')).toBe('24 444,50 EUR');
+    expect(page['money']('24444.50')).toBe('24 444,50 EUR');
 
     i18n.setActiveLang('en');
     expect(page['money']('1234567.50')).toBe('1,234,567.50 EUR');
+  });
+  it('shows access loading until authentication hydration resolves', async () => {
+    const hydrated = signal(false);
+    const workspacesLoaded = signal(false);
+    TestBed.overrideProvider(AuthStore, { useValue: {
+      hydrated: () => hydrated(), loading: () => false, workspaceLoading: () => false,
+      workspacesLoaded: () => workspacesLoaded(), effectiveOrgId: () => org(),
+      currentUserId: () => 'user-1', contextRevision: () => 1,
+      activeWorkspaceType: () => 'COMPANY', activeWorkspace: () => ({ country: 'BJ', role: 'OWNER' }),
+    } });
+    const { fixture, page } = await editor();
+    expect(page['accessResolving']()).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('SALES.INVOICES.ACCESS.CHECKING');
+    expect(fixture.nativeElement.textContent).not.toContain('SALES.INVOICES.ACCESS.UNAVAILABLE_DESCRIPTION');
+    hydrated.set(true);
+    fixture.detectChanges();
+    expect(page['accessResolving']()).toBe(true);
+    workspacesLoaded.set(true);
+    fixture.detectChanges();
+    expect(page['accessResolving']()).toBe(false);
+  });
+  it('translates known unit codes and keeps an unknown historical value unchanged', async () => {
+    const { page } = await editor();
+    const i18n = TestBed.inject(TranslocoService);
+    i18n.setTranslation({ SALES: { ITEMS: { UNITS: { UNIT: 'Unité' } } } }, 'fr');
+    expect(page['unitLabel']('UNIT')).toBe('Unité');
+    expect(page['unitLabel']('UNITE')).toBe('Unité');
+    expect(page['unitLabel']('Unite custom')).toBe('Unite custom');
   });
   it('requires explicit entry for incompatible reference currency and does not convert', async () => {
     const { page } = await editor();

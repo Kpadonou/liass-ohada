@@ -52,6 +52,7 @@ import { SalesItemsQueries } from '../../data-access/sales-items.queries';
 import { SalesCapabilities } from '../../data-access/sales-capabilities';
 import { salesApprovedRate } from '../../utils/sales-approved-rate';
 import { formatExactMoney } from '../../utils/exact-money-display';
+import { salesUnitLabel } from '../../utils/sales-unit-label';
 import {
   salesInvoiceErrorCode,
   isAmbiguousSalesInvoiceIssueFailure,
@@ -114,6 +115,11 @@ export class SalesInvoiceEditorPage {
       this.auth.effectiveOrgId() === this.initialOrg &&
       this.auth.currentUserId() === this.initialUser &&
       this.auth.contextRevision() === this.initialRevision,
+  );
+  protected readonly accessResolving = computed(() =>
+    !this.auth.hydrated() || this.auth.loading() ||
+    this.auth.workspaceLoading() || !this.auth.workspacesLoaded() ||
+    this.access.availability('SALES') === 'UNKNOWN',
   );
   protected readonly invoiceQuery = injectQuery(() =>
     this.queries.detail(this.invoiceId, this.allowed() && !!this.invoiceId),
@@ -417,6 +423,9 @@ export class SalesInvoiceEditorPage {
   }
   protected money(value: string | null): string {
     return value === null ? this.i18n.translate('SALES.COMPOSER.PENDING') : formatExactMoney(value, this.form.controls.currency.value, this.i18n.getActiveLang());
+  }
+  protected unitLabel(unit: string): string {
+    return salesUnitLabel(unit, (key) => this.i18n.translate(key));
   }
   private payload(): CreateSalesInvoiceRequest {
     const raw = this.form.getRawValue();

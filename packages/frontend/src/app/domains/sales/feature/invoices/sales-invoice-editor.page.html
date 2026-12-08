@@ -5,7 +5,12 @@
     [subtitle]="'SALES.COMPOSER.SUBTITLE' | transloco"
   />
   <liass-card>
-    @if (!allowed()) {
+    @if (accessResolving()) {
+      <div role="status" aria-busy="true">
+        <p>{{ 'SALES.INVOICES.ACCESS.CHECKING' | transloco }}</p>
+        <liass-skeleton variant="block" />
+      </div>
+    } @else if (!allowed()) {
       <p role="alert">{{ 'SALES.INVOICES.ACCESS.UNAVAILABLE_DESCRIPTION' | transloco }}</p>
     } @else if (invoiceId && invoiceQuery.isPending()) {
       <p role="status">{{ 'SALES.INVOICES.DETAIL.LOADING' | transloco }}</p>
@@ -82,7 +87,7 @@
                 <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full">
                   <mat-label>{{ 'SALES.COMPOSER.QUANTITY' | transloco }}</mat-label>
                   <input matInput inputmode="decimal" formControlName="quantity" />
-                  @if (line.controls.unit.value) { <mat-hint>{{ line.controls.unit.value }}</mat-hint> }
+                  @if (line.controls.unit.value) { <mat-hint>{{ unitLabel(line.controls.unit.value) }}</mat-hint> }
                   <mat-error>{{ 'SALES.INVOICES.VALIDATION.QUANTITY' | transloco }}</mat-error>
                 </mat-form-field>
                 <div class="min-w-0 text-right text-sm tabular-nums md:pt-3">

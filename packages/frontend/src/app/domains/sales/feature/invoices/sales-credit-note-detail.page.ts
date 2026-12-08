@@ -23,6 +23,7 @@ import { SalesCreditNotesQueries } from '../../data-access/sales-credit-notes.qu
 import { SalesInvoicesQueries } from '../../data-access/sales-invoices.queries';
 import { SalesPaymentsQueries } from '../../data-access/sales-payments.queries';
 import { formatExactMoney } from '../../utils/exact-money-display';
+import { salesUnitLabel } from '../../utils/sales-unit-label';
 import { formatInvoiceDate, formatInvoiceTimestamp } from '../../utils/sales-invoice-dates';
 import { hasPositiveExactAmount } from '../../utils/sales-payment-attempt';
 import { salesInvoiceErrorCode } from '../../utils/sales-invoice-errors';
@@ -102,6 +103,9 @@ export class SalesCreditNoteDetailPage {
 
   protected money(value: string, currency: string): string {
     return formatExactMoney(value, currency, this.transloco.getActiveLang());
+  }
+  protected unitLabel(unit: string | null | undefined): string {
+    return salesUnitLabel(unit, (key) => this.transloco.translate(key), this.transloco.translate('COMMON.EMPTY_VALUE'));
   }
   protected date(value: string): string { return formatInvoiceDate(value, this.transloco.getActiveLang()); }
   protected timestamp(value: string): string { return formatInvoiceTimestamp(value, this.transloco.getActiveLang()); }

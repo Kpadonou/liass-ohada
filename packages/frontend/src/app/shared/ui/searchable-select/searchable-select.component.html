@@ -32,10 +32,10 @@
     <mat-label>{{ labelKey() | transloco }}</mat-label>
     @if (createIcon() && createLabelKey(); as createLabel) {
       <button mat-icon-button matPrefix type="button" [disabled]="disabled()"
-        class="liass-focus-ring text-brand-700 transition-colors hover:bg-brand-50 hover:text-brand-600 disabled:text-app-text-disabled dark:text-brand-300 dark:hover:bg-brand-900/40 dark:hover:text-brand-100 dark:disabled:text-app-text-disabled"
+        class="liass-focus-ring !text-brand-700 transition-colors hover:bg-brand-50 hover:!text-brand-600 focus-visible:bg-brand-50 focus-visible:!text-brand-800 disabled:!text-app-text-disabled dark:!text-brand-300 dark:hover:bg-brand-900/40 dark:hover:!text-brand-100 dark:focus-visible:bg-brand-900/40 dark:focus-visible:!text-brand-100 dark:disabled:!text-app-text-disabled"
         [attr.aria-label]="createLabel | transloco" [attr.aria-haspopup]="'dialog'"
         (mousedown)="$event.preventDefault()" (click)="$event.stopPropagation(); requestCreate()">
-        <mat-icon>{{ createIcon() }}</mat-icon>
+        <mat-icon [style.color]="'inherit'">{{ createIcon() }}</mat-icon>
       </button>
     }
     @if (icon(); as iconName) {
