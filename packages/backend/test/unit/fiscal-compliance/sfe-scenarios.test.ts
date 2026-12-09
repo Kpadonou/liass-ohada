@@ -45,6 +45,18 @@ test("automatic business quantities do not become exact acceptance evidence", ()
   expect(selectBeninSfeScenario(facts)).toBe("10");
   expect(matchesBeninSfeScenario("10", facts)).toBe(false);
 });
+test("case 08 requires the declared AIB 5% group and preserves the individual-sheet quantities", () => {
+  const facts = fixture(beninSfeScenarios["08"]);
+  expect(facts.items).toEqual([
+    { taxGroup: "A", quantity: 2 },
+    { taxGroup: "B", quantity: 3 },
+  ]);
+  expect(matchesBeninSfeScenario("08", facts)).toBe(true);
+  expect(selectBeninSfeScenario(facts)).toBe("08");
+  expect(matchesBeninSfeScenario("08", { ...facts, aib: "A" })).toBe(false);
+  expect(matchesBeninSfeScenario("08", { ...facts, aib: undefined })).toBe(false);
+  expect(matchesBeninSfeScenario("08", { ...facts, items: facts.items.map(item => ({ ...item, quantity: item.quantity + 1 })) })).toBe(false);
+});
 test("specific tax cannot silently enter an ordinary or stay-tax scenario", () => {
   const facts = fixture(beninSfeScenarios["02"]);
   expect(matchesBeninSfeScenario("02", { ...facts, items: facts.items.map(item => ({ ...item, taxSpecific: 3000 })) })).toBe(false);

@@ -2,6 +2,12 @@
 
 2026-10-08, Africa/Porto-Novo. **S4C-0A is an offline specification milestone. No provider behavior was tested. S4C-0B, S4C-1, mutations and production are not started or authorized by this document.**
 
+## Case 08 resume status — 2026-12-09
+
+Case 08 remains `PARTIAL` for local requirements and `BLOCKED` for end-to-end Sales execution. The shared SFE registry identifies exact individual-sheet facts (FV, A2/B3, AIB B); focused matcher tests verify those facts and reject missing/wrong AIB or changed quantities. This does not provide an AIB calculation or provider request mapping. Sales V1 source projection, preparation, synthetic mapper and real-evidence reader still explicitly require AIB `NONE`; the Sales real-test composition remains hard-disabled. No Sales fiscal provider or alternate provider path is authorized or implemented.
+
+The next controlled DGI TEST mutation is gated on: (1) Product Owner/DGI resolution of Q11's summary-versus-individual-sheet quantity discrepancy and explicit approved-scope expansion to AIB5; (2) authoritative closure of Q6 for current AIB base, applicability/buyer IFU dependency, omission semantics and rounding, plus exact expected totals; (3) a Sales-owned immutable-source adapter accepted by Fiscal Compliance and shared AIB mapping/reconciliation tests that preserve the existing Restaurants composition and TEST/PRODUCTION isolation; (4) a reviewed case fixture with approved commercial amounts, explicit buyer/operator/payment facts and frozen source digest; and (5) authorized TEST credentials/context with no outstanding unknown outcomes. Only after these gates close may the existing shared real TEST orchestrator receive a single controlled Case 08 attempt. Retain its UID and CREATE/GET totals evidence, confirm only after exact full-field reconciliation, then verify the resulting invoice and QR independently and preserve the receipt/print screenshots. Local tests and synthetic provider evidence do not satisfy DGI TEST evidence or approval.
+
 ## 1. Authority, evidence and inspected sources
 
 Classification: **ERP_DOMAIN**, owner Fiscal Compliance, under the existing SALES product entitlement. SPEC.md and AGENTS.md remain architectural authorities. [S4A](benin-emecef-compliance-spec.md) remains the comprehensive source audit; this plan specializes its Q1–Q16 into experiments and entry gates. [S4B foundation](../../fiscal-compliance-foundation.md) and [delivery report](../../fiscal-compliance-s4b-report.md) describe the implemented local foundation, not a connector.
