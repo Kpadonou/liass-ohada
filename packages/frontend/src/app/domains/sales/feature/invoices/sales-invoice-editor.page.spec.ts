@@ -197,6 +197,40 @@ describe('Sales invoice composer', () => {
     expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.PENDING');
     expect(fixture.nativeElement.querySelector('button[disabled]')?.textContent).toBeDefined();
   });
+  it('keeps a saved and rehydrated EUR TTC draft pending while preserving its 300 EUR total', async () => {
+    const eurItem = { ...item, name: 'HP Elite Book', referenceSellingPrice: { amount: '300', currency: 'EUR' } };
+    TestBed.overrideProvider(SalesItemsApi, { useValue: { list: async () => ({ items: [eurItem] }) } });
+    rules.mockResolvedValue({ status: 'UNAVAILABLE', rules: [] });
+    const saved: SalesDraftInvoice = {
+      ...draft, currency: 'EUR', customerId: 'C-1', customerSnapshot: { name: 'DOSSA' },
+      taxResolution: 'PENDING_RULE_TTC', subtotal: null, taxTotal: null, total: '300', lineCount: 1,
+      lines: [{ id: 'LINE-1', position: 1, catalogItemId: eurItem.id, catalogItemVersion: eurItem.version,
+        description: 'HP Elite Book', unit: 'box', quantity: '1', unitPrice: '300',
+        sellingPrice: { amount: '300', taxBasis: 'INCLUSIVE' },
+        fiscalClassification: { group: 'B', status: 'DECLARED' }, taxResolution: 'PENDING_RULE_TTC',
+        taxRate: null, subtotal: null, taxAmount: null, total: '300', createdAt: timestamp, updatedAt: timestamp }],
+    };
+    create.mockResolvedValue({ data: saved, message: null });
+    const { fixture, page } = await editor();
+    page['form'].controls.currency.setValue('EUR');
+    fill(page);
+    expect(page['form'].controls.lines.at(0).getRawValue()).toMatchObject({
+      description: 'HP Elite Book', group: 'B', unitPrice: '300',
+    });
+    expect(page['preview']()).toMatchObject({ subtotal: null, taxTotal: null, total: '300.00' });
+
+    await page['save']();
+    fixture.detectChanges();
+    expect(page['saved']()).toEqual(saved);
+    expect(page['preview']()).toMatchObject({ subtotal: null, taxTotal: null, total: '300' });
+    expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.PENDING');
+    expect(fixture.nativeElement.textContent).toContain('300');
+
+    page['hydrate'](structuredClone(saved));
+    fixture.detectChanges();
+    expect(page['preview']()).toMatchObject({ subtotal: null, taxTotal: null, total: '300' });
+    expect(page['rateMissing'](0)).toBe(true);
+  });
   it('inherits a TTC reference price and keeps the gross amount while tax is pending', async () => {
     rules.mockResolvedValue({ status: 'UNAVAILABLE', rules: [] });
     TestBed.overrideProvider(SalesItemsApi, { useValue: { list: async () => ({ items: [{ ...item,

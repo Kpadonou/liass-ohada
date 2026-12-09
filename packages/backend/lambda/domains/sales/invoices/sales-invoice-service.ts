@@ -313,8 +313,7 @@ export class SalesInvoiceService {
     inputs: Array<{ id?: string; catalogItemId?: string; catalogItemVersion?: number; quantity: string }>, now: string,
   ): Promise<SalesDraftInvoiceLine[]> {
     assertCalculationBinding(invoice.calculationBinding, invoice.currency);
-    const benin = invoice.currency === "XOF" &&
-      (await OrganizationRepository.getOrganization(orgId))?.country === "BJ";
+    const benin = (await OrganizationRepository.getOrganization(orgId))?.country === "BJ";
     const catalogItemIds = [...new Set(inputs
       .filter((input) => !input.id && input.catalogItemId)
       .map((input) => input.catalogItemId as string))];
@@ -382,7 +381,7 @@ export class SalesInvoiceService {
         }
         const candidates = approvedRules.filter(rule => {
           const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(rule.bytes));
-          return scope.taxGroup === classification.group;
+          return scope.taxGroup === classification.group && scope.currency === invoice.currency;
         });
         if (candidates.length > 1) throw new AppError(409, "SALES_ORGANIZATION_RULE_SELECTION_AMBIGUOUS");
         if (candidates.length === 0) {

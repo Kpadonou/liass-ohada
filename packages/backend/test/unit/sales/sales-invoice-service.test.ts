@@ -153,6 +153,34 @@ describe("SalesInvoiceService", () => {
     })).rejects.toMatchObject({ messageCode: "SALES_INVOICE_NOT_EDITABLE" });
   });
 
+  test("keeps EUR TTC pending when the only approved fiscal scope is XOF", async () => {
+    let persisted: SalesInvoice | undefined;
+    jest.spyOn(SalesInvoiceRepository, "get").mockImplementation(async () => persisted);
+    jest.spyOn(SalesInvoiceRepository, "create").mockImplementation(async (_org, invoice) => { persisted = invoice; });
+    jest.spyOn(SalesCatalogItemService, "get").mockResolvedValue({ ...item,
+      name: "HP Elite Book", referenceSellingPrice: { amount: "300", currency: "EUR" },
+      fiscalClassification: { group: "B", status: "DECLARED" } });
+    jest.spyOn(OrganizationFiscalRules, "current").mockResolvedValue({
+      approval: { rules: [{ bytes: JSON.stringify({
+        protocol: "LIASS-SALES-BJ-PROJECTION-SCOPE-1", version: 1, country: "BJ", currency: "XOF",
+        documentType: "FV", aib: "NONE", taxGroup: "B",
+        commercialTreatment: { kind: "VAT", label: "Synthetic", ratePercent: "18", effect: "ADDED_TO_NET" },
+      }) }] },
+    } as never);
+
+    const created = await SalesInvoiceService.create("org-123", "user-1", {
+      clientRequestId: "97471a75-55ae-45c9-83df-725f76082f6c", currency: "EUR", customerId: "SC-1",
+      lines: [{ catalogItemId: "SI-1", catalogItemVersion: 1, quantity: "1" }],
+    });
+
+    expect(created).toMatchObject({ status: "DRAFT", currency: "EUR", taxResolution: "PENDING_RULE_TTC",
+      customerSnapshot: { name: "ABC SARL" }, subtotal: null, taxTotal: null, total: "300",
+      lines: [{ description: "HP Elite Book", sellingPrice: { amount: "300", taxBasis: "INCLUSIVE" },
+        fiscalClassification: { group: "B" }, taxResolution: "PENDING_RULE_TTC", taxRate: null,
+        subtotal: null, taxAmount: null, total: "300" }] });
+    expect(await SalesInvoiceService.get("org-123", created.id)).toEqual(created);
+  });
+
   test("mixed classified and unclassified lines retain every commercial subtotal", async () => {
     jest.spyOn(SalesCatalogItemService, "get").mockImplementation(async (_org, id) => id === "SI-2"
       ? { ...item, id, name: "Delivery", referenceSellingPrice: { amount: "100", currency: "XOF" } }
