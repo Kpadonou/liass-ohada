@@ -34,6 +34,7 @@ describe('SalesInvoiceDetailPage', () => {
   let getReceivable = vi.fn(async (): Promise<SalesInvoiceReceivable> => receivable());
   let listPayments = vi.fn(async (): Promise<SalesPaymentListResponse> => ({ items: [] }));
   let listCreditNotes = vi.fn(async (): Promise<SalesCreditNoteListResponse> => ({ items: [] }));
+  let executeFiscalization = vi.fn(async () => ({ data: { status: 'CONFIRMED' as const, environment: 'TEST' as const, diagnostics: [], providerStatus: 'CONFIRMED' as const }, message: 'Completed' }));
   const open = vi.fn(() => ({ afterClosed: () => of(null) }));
   const capabilities = { canRead: () => true, canWrite: vi.fn(() => canWrite) };
   const queries = {
@@ -77,6 +78,7 @@ describe('SalesInvoiceDetailPage', () => {
     getReceivable = vi.fn(async (): Promise<SalesInvoiceReceivable> => receivable());
     listPayments = vi.fn(async (): Promise<SalesPaymentListResponse> => ({ items: [] }));
     listCreditNotes = vi.fn(async (): Promise<SalesCreditNoteListResponse> => ({ items: [] }));
+    executeFiscalization = vi.fn(async () => ({ data: { status: 'CONFIRMED' as const, environment: 'TEST' as const, diagnostics: [], providerStatus: 'CONFIRMED' as const }, message: 'Completed' }));
     capabilities.canWrite.mockImplementation(() => canWrite);
     await TestBed.configureTestingModule({
       imports: [SalesInvoiceDetailPage, TranslocoTestingModule.forRoot({ langs: { en: translations }, preloadLangs: true, translocoConfig: { availableLangs: ['en'], defaultLang: 'en' } })],
@@ -85,7 +87,7 @@ describe('SalesInvoiceDetailPage', () => {
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ProductAccessState, useValue: { availability: () => 'AVAILABLE' } },
         { provide: SalesCapabilities, useValue: capabilities },
-        { provide: SalesInvoicesApi, useValue: { removeLine: vi.fn(), issueInvoice: vi.fn(), generateDocument: vi.fn(), createDocumentDownloadUrl: vi.fn() } },
+        { provide: SalesInvoicesApi, useValue: { removeLine: vi.fn(), issueInvoice: vi.fn(), generateDocument: vi.fn(), createDocumentDownloadUrl: vi.fn(), executeFiscalization } },
         { provide: SalesInvoicesQueries, useValue: queries },
         { provide: SalesPaymentsQueries, useValue: paymentQueries },
         { provide: SalesCreditNotesQueries, useValue: creditNoteQueries },
@@ -104,6 +106,22 @@ describe('SalesInvoiceDetailPage', () => {
     expect(fixture.nativeElement.textContent).toContain('SALES.INVOICES.FISCAL.BLOCKED');
     expect(fixture.nativeElement.textContent).toContain('SALES.INVOICES.FISCAL.BUYER_REQUIRED');
     expect(fixture.nativeElement.textContent).toContain('SALES.INVOICES.FISCAL.OPERATOR_REQUIRED');
+  });
+
+  it('offers the controlled TEST action only for a classified ordinary XOF invoice and refreshes its status', async () => {
+    const issued = issuedInvoice({ currency: 'XOF', lines: [{ ...issuedInvoice().lines[0],
+      fiscalClassification: { group: 'B', status: 'DECLARED' } }] });
+    get.mockResolvedValue({ ...issued, fiscalPreparationIntent: {
+      commandId: '00000000-0000-4000-8000-000000000001', requestedBy: 'user-1', automatic: true,
+    }, fiscalStatus: { status: 'PREPARED', environment: 'TEST', diagnostics: [],
+      providerStatus: 'NOT_STARTED', activationAvailable: true } });
+    const fixture = TestBed.createComponent(SalesInvoiceDetailPage);
+    fixture.detectChanges(); await settle(fixture);
+    const action = buttonWithText(fixture.nativeElement, 'Normalize through TEST');
+    expect(action).toBeDefined();
+    action!.click(); await settle(fixture);
+    expect(executeFiscalization).toHaveBeenCalledWith('INV-1', expect.any(String));
+    expect(get).toHaveBeenCalledTimes(2);
   });
 
   it('loads the canonical detail and presents the stored customer snapshot and backend totals', async () => {
@@ -471,7 +489,7 @@ const translations = {
     STATUS: { DRAFT: 'Draft', ISSUED: 'Issued' }, DETAIL: { EYEBROW: 'Sales · Draft', TITLE: 'Draft invoice', SUBTITLE: 'Prepare the draft', LOADING: 'Loading', DRAFT_NOTICE: 'Editable draft.', NO_CUSTOMER_DESCRIPTION: 'No customer.', ISSUED_EYEBROW: 'Sales · Issued', ISSUED_TITLE: 'Issued invoice', ISSUED_SUBTITLE: 'Read only', ISSUED_NOTICE: 'This invoice has been issued and can no longer be edited.', INVOICE_NUMBER: 'Invoice no. {{invoiceNumber}}' },
     ACCESS: { UNAVAILABLE_DESCRIPTION: 'Unavailable' }, ACTIONS: { ADD_LINE: 'Add line', ISSUE: 'Issue invoice', BACK_TO_LIST: 'Back', CHANGE_CURRENCY: 'Change currency', CHANGE_CUSTOMER: 'Change customer', SELECT_CUSTOMER: 'Select customer', EDIT_LINE: 'Edit line', REMOVE_LINE: 'Remove line' },
     TABLE: { INTERNAL_REFERENCE: 'Internal ref.' }, FIELDS: { CUSTOMER: 'Customer', CURRENCY: 'Currency', TAX_IDENTIFIER: 'Tax identifier', LINES: 'Lines', DESCRIPTION: 'Description', QUANTITY: 'Quantity', UNIT: 'Unit', UNIT_PRICE: 'Unit price', TAX_RATE: 'Tax rate', TAX: 'Tax', TOTAL: 'Total', SUBTOTAL: 'Subtotal', ISSUE_DATE: 'Invoice date', ISSUED_AT: 'Issued at' },
-    LINES: { DESCRIPTION: 'Authoritative amounts', EMPTY_TITLE: 'No lines', EMPTY_DESCRIPTION: 'Add line', CATALOG_SNAPSHOT: 'Catalog snapshot' }, TOTALS: { TITLE: 'Invoice totals', AUTHORITATIVE: 'Authoritative.' }, ISSUE: { NO_LINES_HINT: 'Add at least one line' }, ERRORS: { DETAIL_FAILED: 'Failed' }, REMOVE_LINE: { TITLE: 'Remove?', DESCRIPTION: '{{description}}' },
+    LINES: { DESCRIPTION: 'Authoritative amounts', EMPTY_TITLE: 'No lines', EMPTY_DESCRIPTION: 'Add line', CATALOG_SNAPSHOT: 'Catalog snapshot' }, TOTALS: { TITLE: 'Invoice totals', AUTHORITATIVE: 'Authoritative.' }, FISCAL: { TITLE: 'Fiscal status', PREPARED: 'Prepared', NOT_STARTED: 'Not started', ACTIONS: { EXECUTE_TEST: 'Normalize through TEST' }, PROVIDER_STATES: { NOT_STARTED: 'Not started' } }, ISSUE: { NO_LINES_HINT: 'Add at least one line' }, ERRORS: { DETAIL_FAILED: 'Failed' }, REMOVE_LINE: { TITLE: 'Remove?', DESCRIPTION: '{{description}}' },
     DOCUMENT: { TITLE: 'PDF document', LOADING: 'Checking', NOT_GENERATED_TITLE: 'PDF document not generated', NOT_GENERATED_DESCRIPTION: 'Not generated', GENERATING: 'Generating PDF', AVAILABLE: 'PDF available', AVAILABLE_DESCRIPTION: 'PDF representation', GENERATED_AT: 'Generated at {{generatedAt}}', ACTIONS: { GENERATE: 'Generate PDF', OPEN: 'Open PDF', DOWNLOAD: 'Download', PRINT: 'Print' }, NOTIFICATIONS: { READY: 'Ready' }, ERRORS: { UNAVAILABLE: 'Unavailable', GENERATION_FAILED: 'Generation failed', SECURE_LINK_FAILED: 'Link failed' } },
     SETTLEMENT: {
       TITLE: 'Settlement', DESCRIPTION: 'Separate settlement', LOADING: 'Loading settlement', PAYMENT_STATUS: 'Payment status', INVOICE_AMOUNT: 'Invoice amount', AMOUNT_PAID: 'Amount paid', CREDITED_AMOUNT: 'Credited amount', BALANCE_DUE: 'Balance due', PAYMENT_COUNT: 'Payment count',

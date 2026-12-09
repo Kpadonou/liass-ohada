@@ -1,13 +1,16 @@
 import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
-import { Duration } from "aws-cdk-lib";
+import { ArnFormat, Duration, Stack } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as iam from "aws-cdk-lib/aws-iam";
+import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as path from "path";
 import { DomainConstructFactory, DomainProps } from "./domain-constructs-factory";
+import { fiscalTestExecutorFunctionName } from "./real-test-fiscal-executor";
 
 interface SalesDomainProps extends DomainProps {
   documentBucket: s3.IBucket;
+  fiscalTestExecutor?: lambda.IFunction;
 }
 
 export class SalesEndpoints extends DomainConstructFactory {
@@ -22,6 +25,7 @@ export class SalesEndpoints extends DomainConstructFactory {
       handlerName: string,
       documentAccess?: "READ" | "READ_WRITE",
       runtimeOptions?: { memorySize?: number; timeout?: Duration },
+      environment?: Record<string, string>,
     ) =>
       this.addRoute({
         api: props.api,
@@ -53,6 +57,7 @@ export class SalesEndpoints extends DomainConstructFactory {
           ? { environment: { SALES_DOCUMENT_BUCKET_NAME: props.documentBucket.bucketName } }
           : {}),
         ...runtimeOptions,
+        ...(environment ? { environment } : {}),
       });
 
     const documentRoute = (
@@ -70,6 +75,20 @@ export class SalesEndpoints extends DomainConstructFactory {
         resources: [props.documentBucket.arnForObjects("sales/*")],
       }));
     };
+
+    const salesFiscalEnabled = this.node.tryGetContext("salesFiscalTestEnabled") === true ||
+      this.node.tryGetContext("salesFiscalTestEnabled") === "true";
+    const salesFiscalOrg = this.node.tryGetContext("salesFiscalTestOrgId") as string | undefined;
+    const salesFiscalA05 = this.node.tryGetContext("salesFiscalA05ApprovalReference") as string | undefined;
+    const salesFiscalB01 = this.node.tryGetContext("salesFiscalB01AcceptanceReference") as string | undefined;
+    const salesFiscalD09 = this.node.tryGetContext("salesFiscalD09ApprovalReference") as string | undefined;
+    const salesFiscalA15 = this.node.tryGetContext("salesFiscalA15ApprovalReference") as string | undefined;
+    const salesFiscalD15 = this.node.tryGetContext("salesFiscalD15ApprovalReference") as string | undefined;
+    const fiscalStatusEnvironment = props.fiscalTestExecutor ? {
+      SALES_FISCAL_TEST_AVAILABLE: salesFiscalEnabled && !!salesFiscalOrg && !!salesFiscalA05?.trim() &&
+        !!salesFiscalB01?.trim() && !!salesFiscalD09?.trim() && !!salesFiscalA15?.trim() && !!salesFiscalD15?.trim() ? "1" : "0",
+      SALES_FISCAL_TEST_ORG_ID: salesFiscalEnabled ? salesFiscalOrg ?? "" : "",
+    } : undefined;
 
     map(apigw.HttpMethod.POST, "/sales/customers", "customers", "create-sales-customer");
     map(apigw.HttpMethod.GET, "/sales/customers", "customers", "list-sales-customers");
@@ -97,7 +116,8 @@ export class SalesEndpoints extends DomainConstructFactory {
       { memorySize: 256, timeout: Duration.seconds(15) },
     );
     map(apigw.HttpMethod.GET, "/sales/invoices", "invoices", "list-sales-invoices");
-    map(apigw.HttpMethod.GET, "/sales/invoices/{invoiceId}", "invoices", "get-sales-invoice");
+    map(apigw.HttpMethod.GET, "/sales/invoices/{invoiceId}", "invoices", "get-sales-invoice",
+      undefined, undefined, fiscalStatusEnvironment);
     map(apigw.HttpMethod.PATCH, "/sales/invoices/{invoiceId}", "invoices", "update-sales-invoice");
     map(apigw.HttpMethod.POST, "/sales/invoices/{invoiceId}/issue", "invoices", "issue-sales-invoice");
     map(apigw.HttpMethod.GET, "/sales/invoices/{invoiceId}/receivable", "invoices", "get-sales-invoice-receivable");
@@ -150,5 +170,21 @@ export class SalesEndpoints extends DomainConstructFactory {
       "create-sales-credit-note-pdf-download-url",
       "READ",
     );
+
+    if (props.fiscalTestExecutor && props.stage !== "prod") {
+      const executionEnvironment = { FISCAL_TEST_EXECUTOR_FUNCTION_NAME: props.fiscalTestExecutor.functionName };
+      const execute = map(apigw.HttpMethod.POST,
+        "/sales/invoices/{invoiceId}/fiscalize", "invoices", "fiscalize-sales-invoice",
+        undefined, { memorySize: 256, timeout: Duration.seconds(60) }, executionEnvironment);
+      execute.addToRolePolicy(new iam.PolicyStatement({ actions: ["lambda:InvokeFunction"],
+        resources: [Stack.of(this).formatArn({ service: "lambda", resource: "function",
+          resourceName: fiscalTestExecutorFunctionName(props.stage), arnFormat: ArnFormat.COLON_RESOURCE_NAME })] }));
+      const recover = map(apigw.HttpMethod.POST,
+        "/sales/invoices/{invoiceId}/fiscal/recover", "invoices", "recover-sales-fiscalization",
+        undefined, { memorySize: 256, timeout: Duration.seconds(30) }, executionEnvironment);
+      recover.addToRolePolicy(new iam.PolicyStatement({ actions: ["lambda:InvokeFunction"],
+        resources: [Stack.of(this).formatArn({ service: "lambda", resource: "function",
+          resourceName: fiscalTestExecutorFunctionName(props.stage), arnFormat: ArnFormat.COLON_RESOURCE_NAME })] }));
+    }
   }
 }

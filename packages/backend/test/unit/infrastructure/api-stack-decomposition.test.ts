@@ -13,6 +13,7 @@ import * as s3 from "aws-cdk-lib/aws-s3";
 import { Construct } from "constructs";
 import { INVENTORY_BUSINESS_ROUTES } from "../../../lambda/domains/restaurants/inventory-routes";
 import { LiassOhadaBackendStack } from "../../../lib/liass-ohada-backend-stack";
+import { ApiStack } from "../../../lib/stacks/api-stack";
 import {
   AccountingApiStack,
   FiscalComplianceApiStack,
@@ -97,12 +98,11 @@ describe("API stack decomposition", () => {
     const functions = Object.values(
       Template.fromStack(sales).findResources("AWS::Lambda::Function"),
     ) as Array<{ Properties: { FunctionName: string; MemorySize?: number; Timeout?: number } }>;
-    const configured = functions.filter(
-      (fn) => fn.Properties.MemorySize === 256 || fn.Properties.Timeout === 15,
+    const createInvoice = functions.find(
+      (fn) => fn.Properties.FunctionName === "liass-ohada-dev-sales-create-sales-invoice",
     );
 
-    expect(configured).toHaveLength(1);
-    expect(configured[0].Properties).toMatchObject({
+    expect(createInvoice?.Properties).toMatchObject({
       FunctionName: "liass-ohada-dev-sales-create-sales-invoice",
       MemorySize: 256,
       Timeout: 15,
@@ -142,6 +142,36 @@ describe("API stack decomposition", () => {
       value.Type === "AWS::ApiGatewayV2::Route" &&
       value.Properties.RouteKey === `${RESTAURANT_FISCAL_AUTHORIZATION_PREPARATION_ROUTE.method} ${RESTAURANT_FISCAL_AUTHORIZATION_PREPARATION_ROUTE.path}`,
     )).toBe(false);
+  });
+
+  test("Sales fiscal commands invoke only the shared Fiscal Compliance TEST executor", () => {
+    const sales = constructs.find((v) => v instanceof SalesApiStack) as SalesApiStack;
+    const template = Template.fromStack(sales).toJSON();
+    const routeKeys = Object.values(template.Resources)
+      .filter((resource: any) => resource.Type === "AWS::ApiGatewayV2::Route")
+      .map((resource: any) => resource.Properties.RouteKey);
+    expect(routeKeys).toContain("POST /sales/invoices/{invoiceId}/fiscalize");
+    expect(routeKeys).toContain("POST /sales/invoices/{invoiceId}/fiscal/recover");
+    const functions = Object.values(template.Resources)
+      .filter((resource: any) => resource.Type === "AWS::Lambda::Function") as any[];
+    const executionHandlers = functions.filter((resource) =>
+      ["liass-ohada-dev-sales-fiscalize-sales-invoice", "liass-ohada-dev-sales-recover-sales-fiscalization"]
+        .includes(resource.Properties.FunctionName));
+    expect(executionHandlers).toHaveLength(2);
+    for (const resource of executionHandlers) {
+      expect(JSON.stringify(resource.Properties.Environment.Variables))
+        .toContain("TestBackendApiStackFiscalComplianceApiRealTestExecutor");
+    }
+    const api = constructs.find((v) => v instanceof ApiStack) as ApiStack;
+    const apiTemplate = Template.fromStack(api).toJSON();
+    const invokePolicies = Object.values(apiTemplate.Resources)
+      .filter((resource: any) => resource.Type === "AWS::IAM::Policy")
+      .flatMap((resource: any) => resource.Properties.PolicyDocument.Statement)
+      .filter((statement: any) => JSON.stringify(statement.Action).includes("lambda:InvokeFunction"));
+    expect(invokePolicies).toHaveLength(1);
+    const resource = JSON.stringify(invokePolicies[0].Resource);
+    expect(resource).toContain("liass-ohada-dev-fiscal-compliance-real-test");
+    expect(resource).not.toContain("FiscalComplianceApiRealTestExecutor");
   });
 
   test("fiscal routes use isolated execution and exact method-scoped invocation permissions", () => {
@@ -1066,14 +1096,14 @@ describe("API stack decomposition", () => {
     ).toBe(true);
   });
 
-  test("keeps all thirty-seven SALES Lambdas in the SALES domain without Accounting fallback", () => {
+  test("keeps SALES Lambdas in the SALES domain without Accounting fallback", () => {
     const functions = constructs.filter(
       (item): item is lambda.CfnFunction => item instanceof lambda.CfnFunction,
     );
     const salesFunctions = functions.filter((fn) =>
       String(fn.functionName).includes("-dev-sales-"),
     );
-    expect(salesFunctions).toHaveLength(37);
+    expect(salesFunctions).toHaveLength(41);
     expect(
       salesFunctions.every(
         (fn) => !lambdaEnvironmentVariable(fn, "ACCOUNTING_PERMISSION"),

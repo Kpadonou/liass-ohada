@@ -19,6 +19,7 @@ import { SalesInvoiceService as Invoices } from "@/lambda/domains/sales/invoices
 import { SalesInvoiceRepository } from "@/lambda/domains/sales/invoices/sales-invoice-repository";
 import { OrganizationLegalIdentityService as Legal } from "@/lambda/shared/services/organization-legal-identity-service";
 import { SalesTimezoneService as Timezone } from "@/lambda/domains/sales/authority/sales-timezone-service";
+import { ProductAccessService } from "@/lambda/shared/services/product-access-service";
 import * as legalReviewer from "@/lambda/shared/authorization/legal-review";
 import { FiscalizableDocumentV1Schema } from "@liass-ohada/shared/fiscal-compliance";
 import { canonical, clean, hash } from "@/lambda/shared/authority/integrity";
@@ -411,6 +412,7 @@ function installAttemptWrites() {
 }
 
 test("real Sales evidence read is default closed and rejects absent, stale, and tampered proof", async () => {
+  jest.spyOn(ProductAccessService, "requireActiveProductAccess").mockResolvedValue({ status: "ACTIVE" } as never);
   const source = await issue(["A", "B"]);
   const fiscalBinding = { environment: "TEST" as const,
     connectionId: "22222222-2222-4222-8222-222222222222", policyVersion: 1 };
@@ -441,6 +443,7 @@ test("real Sales evidence read is default closed and rejects absent, stale, and 
 });
 
 test("real Sales evidence never promotes an unbound seller IFU into eligibility", async () => {
+  jest.spyOn(ProductAccessService, "requireActiveProductAccess").mockResolvedValue({ status: "ACTIVE" } as never);
   const source = await issue(["A", "B"]);
   process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
   await SalesV1DurablePreparation.create(await durableInput(source));

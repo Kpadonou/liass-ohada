@@ -20,6 +20,19 @@ function synth(enabled = false) {
   new RealTestFiscalExecutor(stack, "Fiscal", { stage: "dev", api, authorizer, table, restaurantsTable });
   return Template.fromStack(stack);
 }
+function synthSalesEnabled() {
+  const app = new App({ context: { salesFiscalTestEnabled: true, salesFiscalTestOrgId: "sales-org",
+    salesFiscalA05ApprovalReference: "A05-record", salesFiscalB01AcceptanceReference: "B01-record",
+    salesFiscalD09ApprovalReference: "D09-record", salesFiscalA15ApprovalReference: "A15-record",
+    salesFiscalD15ApprovalReference: "D15-record" } });
+  const stack = new Stack(app, "SalesSecurity", { env: { account: "123456789012", region: "eu-west-3" } });
+  const api = new HttpApi(stack, "Api");
+  const authorizer = new HttpJwtAuthorizer("JWT", "https://issuer.example", { jwtAudience: ["client"] });
+  const table = new Table(stack, "Platform", { partitionKey: { name: "PK", type: AttributeType.STRING }, sortKey: { name: "SK", type: AttributeType.STRING } });
+  const restaurantsTable = new Table(stack, "Restaurants", { partitionKey: { name: "PK", type: AttributeType.STRING }, sortKey: { name: "SK", type: AttributeType.STRING }, stream: StreamViewType.KEYS_ONLY });
+  new RealTestFiscalExecutor(stack, "Fiscal", { stage: "dev", api, authorizer, table, restaurantsTable });
+  return Template.fromStack(stack);
+}
 function synthAdjudication() {
   const app = new App({ context: {
     restoFiscalAdjudicationEnabled: true,
@@ -71,6 +84,15 @@ test("explicit enablement keeps the gate closed by default and grants only gener
   expect(json).toContain('"FISCAL_REAL_TEST_ENABLED":"1"'); expect(json).toContain('"FISCAL_TEST_ORG_ID":""');
   expect(json).toContain("ssm:GetParameter"); expect(json).toContain("dynamodb:LeadingKeys");
   expect(json).not.toContain("secretsmanager:GetSecretValue");
+});
+test("Sales activation binds one tenant and every outstanding approval gate", () => {
+  const template = synthSalesEnabled();
+  const executor = template.findResources("AWS::Lambda::Function");
+  expect(JSON.stringify(executor)).toContain('"SALES_FISCAL_TEST_ENABLED":"1"');
+  expect(JSON.stringify(executor)).toContain('"SALES_FISCAL_TEST_ORG_ID":"sales-org"');
+  expect(JSON.stringify(executor)).toContain('"SALES_FISCAL_D09_APPROVAL_REFERENCE":"D09-record"');
+  expect(JSON.stringify(executor)).toContain('"SALES_FISCAL_A15_APPROVAL_REFERENCE":"A15-record"');
+  expect(JSON.stringify(executor)).toContain('"SALES_FISCAL_D15_APPROVAL_REFERENCE":"D15-record"');
 });
 test("legacy executor does not recreate its retired stream checkpoint", () => {
   synth().resourceCountIs("AWS::Lambda::EventSourceMapping", 0);

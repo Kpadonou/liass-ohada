@@ -1,5 +1,17 @@
 # Sales fiscal preparation architecture decision package
 
+## 2026-12-09 — operational Sales e-MECeF integration (implementation complete, activation gated)
+
+Sales now has an operational application path for the supported ordinary domestic XOF FV case (reviewed A/B, no AIB or special taxes), using the existing transversal Fiscal Compliance executor. This supersedes the earlier 2026-12-09 parity checkpoint below for route, status and recovery availability; its scenario scope and evidence distinctions remain in force.
+
+- Sales owns the authenticated invoice source check and direct-organization, active-SALES-product, `SALES_WRITE` authorization. `GET /sales/invoices/{invoiceId}` remains protected by the normal `SALES_READ` boundary and projects shared attempt status without mutating the source invoice.
+- `POST /sales/invoices/{invoiceId}/fiscalize` sends a source-bound command to the shared Fiscal Compliance Lambda. That owner runs CREATE, authenticated GET, exact full-detail reconciliation and CONFIRM in order. The immutable Sales certification is read-only here; no Sales provider, credential store, effect key or state machine was added.
+- Mismatch remains unconfirmed in shared attempt evidence. Rejected and uncertain provider outcomes remain idempotently fenced. `POST /sales/invoices/{invoiceId}/fiscal/recover` requires the active command ID and explicit stopped-operation confirmation; it records the shared recovery state without resubmitting CREATE or CONFIRM. Confirmed `DGI_TEST` security evidence is returned as the read-only invoice receipt/QR/status.
+- Real provider mutation remains default-off. It requires a non-production stage, shared Fiscal Compliance REAL_TEST enablement, a separate Sales tenant-scoped TEST enablement, and recorded A05/XOF, B01 producer acceptance, D09 single-obligation, A15 runtime-layout and D15 data-handling approvals. Seller IFU, active TEST policy/connection, immutable seller binding and supported invoice evidence are revalidated at execution. No enablement references are configured by this change.
+- Focused offline validation covers the Sales MOCK success/rejection/mismatch/interruption flow, shared attempt recovery, receipt projection, API command DTOs, the closed activation gate, and CDK route ownership. This does not establish A05/legal applicability, formal B01 acceptance, DGI TEST evidence, or Case 08/AIB support.
+
+Next controlled step after those recorded gates close: select one authorized, fully paid Sales B1 FV invoice in XOF, inspect the frozen source digest and expected totals, confirm the organization TEST connection/IFU/policy and release references, then make one controlled TEST request through the Sales route. Allow CREATE → GET → exact reconciliation → CONFIRM to run automatically as one shared workflow; preserve the shared attempt/UID and exact GET evidence, and independently verify the returned TEST QR/receipt. Do not run this step until authorization is recorded. Case 08 stays blocked because this Sales slice explicitly excludes AIB.
+
 ## 2026-12-09 — Restaurants / Sales ordinary invoice parity checkpoint
 
 This checkpoint covers only domestic XOF FV invoices with reviewed groups A/B, no AIB and no specific tax. It records local adapter evidence separately from Restaurants DGI TEST evidence.

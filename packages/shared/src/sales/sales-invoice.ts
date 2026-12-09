@@ -146,7 +146,28 @@ export const SalesDraftInvoiceLineSchema = z.union([
   SalesResolvedDraftLineSchema, SalesPendingRuleDraftLineSchema, SalesPendingInclusiveDraftLineSchema,
 ]);
 
-export const SalesFiscalStatusSchema = z.object({ status: z.enum(["PENDING", "PREPARED", "BLOCKED", "CONFIRMED"]), diagnostics: z.array(z.enum(["PAYMENT_REQUIRED", "BUYER_REQUIRED", "OPERATOR_REQUIRED", "SETTINGS_REQUIRED", "RETRY_REQUIRED", "PROVIDER_DISABLED", "EVIDENCE_INVALID"])), environment: z.literal("TEST") }).strict();
+export const SalesFiscalReceiptEvidenceSchema = z.object({
+  dateTime: z.string().min(1).max(500),
+  qrCode: z.string().min(1).max(4096),
+  codeMECeFDGI: z.string().min(1).max(500),
+  counters: z.string().min(1).max(500),
+  nim: z.string().min(1).max(500),
+}).strict();
+export const SalesFiscalStatusSchema = z.object({
+  status: z.enum(["PENDING", "PREPARED", "BLOCKED", "CONFIRMED"]),
+  diagnostics: z.array(z.enum(["PAYMENT_REQUIRED", "BUYER_REQUIRED", "OPERATOR_REQUIRED", "SETTINGS_REQUIRED", "RETRY_REQUIRED", "PROVIDER_DISABLED", "EVIDENCE_INVALID", "RECOVERY_REQUIRED", "RECONCILIATION_MISMATCH", "EXECUTION_REJECTED"])),
+  environment: z.literal("TEST"),
+  providerStatus: z.enum(["NOT_STARTED", "RESERVED", "CREATE_IN_FLIGHT", "CREATED", "CONFIRM_IN_FLIGHT", "CONFIRMED", "UNKNOWN_OUTCOME", "FAILED", "CANCEL_IN_FLIGHT", "CANCELLED"]).optional(),
+  evidenceOrigin: z.literal("DGI_TEST").nullable().optional(),
+  total: z.number().int().safe().nonnegative().nullable().optional(),
+  mismatchFields: z.array(z.string().min(1).max(200)).max(20).optional(),
+  uncertainOperation: z.enum(["CREATE", "CONFIRM"]).nullable().optional(),
+  recoveryCommandId: z.string().min(1).max(200).nullable().optional(),
+  activationAvailable: z.boolean().optional(),
+  receipt: SalesFiscalReceiptEvidenceSchema.optional(),
+}).strict();
+export const SalesFiscalExecutionRequestSchema = z.object({ commandId: z.string().uuid() }).strict();
+export const SalesFiscalRecoveryRequestSchema = z.object({ commandId: z.string().min(1).max(200), executionStopped: z.literal(true) }).strict();
 export const SalesDraftSaveSchema = z.object({ requestId: z.string().uuid(), resultingVersion: z.number().int().positive(), requestHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 const invoiceHeaderFields = {
   draftSave: SalesDraftSaveSchema.optional(),

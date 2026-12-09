@@ -1,4 +1,14 @@
 {
   "SALES_SETTINGS_VERSION_CONFLICT": "Les devises de vente ont changé. Actualisez-les et vérifiez votre sélection avant de réessayer.",
-  "SALES_CURRENCY_NOT_ENABLED": "Activez cette devise dans les paramètres de vente avant d'utiliser son prix catalogue."
+  "SALES_CURRENCY_NOT_ENABLED": "Activez cette devise dans les paramètres de vente avant d'utiliser son prix catalogue.",
+  "SUCCESS_SALES_FISCAL_EXECUTION": "Le traitement fiscal a été effectué.",
+  "SUCCESS_SALES_FISCAL_RECOVERY": "L'opération fiscale interrompue a été enregistrée pour reprise.",
+  "SALES_FISCAL_TEST_EXECUTION_DISABLED": "L'exécution fiscale TEST de Sales n'est pas autorisée actuellement.",
+  "SALES_FISCAL_SOURCE_UNAVAILABLE": "Cette facture émise n'est pas éligible au parcours fiscal Sales.",
+  "SALES_FISCAL_TEST_POLICY_REQUIRED": "Une politique d'émission TEST active est requise.",
+  "SALES_FISCAL_SELLER_IFU_REQUIRED": "Un IFU vendeur vérifié est requis.",
+  "FISCAL_RECOVERY_CONFIRMATION_REQUIRED": "Confirmez l'arrêt de l'opération précédente avant d'enregistrer la reprise.",
+  "FISCAL_COMMAND_CONFLICT": "L'opération fiscale a changé. Actualisez son état avant de continuer.",
+  "FISCAL_SOURCE_MISMATCH": "La tentative fiscale ne correspond pas aux preuves de la facture émise.",
+  "FISCAL_EXECUTION_UNAVAILABLE": "Le service fiscal est temporairement indisponible."
 }

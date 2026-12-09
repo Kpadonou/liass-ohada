@@ -14,6 +14,7 @@ import { restaurantFiscalAdjudicationHandler } from "./fiscal-adjudication-handl
 import { RESTAURANT_FISCAL_ROUTES } from "./fiscal-routes";
 import { RESTAURANT_FISCAL_AUTHORIZATION_PREPARATION_ROUTE } from "./fiscal-authorization-preparation-routes";
 import { restaurantFiscalAuthorizationPreparationHandler } from "./fiscal-authorization-preparation-handler";
+import { SalesFiscalExecutionService } from "../fiscal-compliance/core/sales-fiscal-execution";
 /** JWT middleware derives actor and tenant. Credentials remain in Platform SSM;
  * this handler obtains them only after an immutable source-bound authorization. */
 export const realTestFiscalService = new RestaurantFiscalApplicationService(async (context, request, sourceDigest) => {
@@ -38,7 +39,11 @@ export function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): Promise
 export function handler(event: DynamoDBStreamEvent): Promise<{ batchItemFailures: { itemIdentifier: string }[] }>;
 export function handler(event: { type: "RECOVER_FISCAL_WORK_V1" | "COMPLETE_CONFIRMED_FISCAL_WORK_V1"; orgId: string; outletId: string; sessionId: string; invoiceId: string }): ReturnType<typeof recoverBlockedFiscalWork> | ReturnType<typeof completeConfirmedFiscalWork>;
 export function handler(event: { type: "RECOVER_BOUND_FISCAL_WORK_V1"; orgId: string; outletId: string; sessionId: string; invoiceId: string; expectedClaimVersion: number; expectedBindingDigest: string }): ReturnType<typeof recoverBoundFiscalWork>;
-export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer | DynamoDBStreamEvent | { type: "RECOVER_FISCAL_WORK_V1" | "COMPLETE_CONFIRMED_FISCAL_WORK_V1" | "RECOVER_BOUND_FISCAL_WORK_V1" | "READ_BOUND_FISCAL_ITEM_TEST_V1"; orgId: string; outletId: string; sessionId: string; invoiceId: string; uid?: string; expectedClaimVersion?: number; expectedBindingDigest?: string }) {
+export function handler(event: { type: "SALES_FISCAL_EXECUTE_V1"; orgId: string; userId: string; invoiceId: string; commandId: string }): ReturnType<typeof SalesFiscalExecutionService.execute>;
+export function handler(event: { type: "SALES_FISCAL_RECOVER_V1"; orgId: string; userId: string; invoiceId: string; commandId: string; executionStopped: true }): ReturnType<typeof SalesFiscalExecutionService.recover>;
+export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer | DynamoDBStreamEvent | { type: "RECOVER_FISCAL_WORK_V1" | "COMPLETE_CONFIRMED_FISCAL_WORK_V1" | "RECOVER_BOUND_FISCAL_WORK_V1" | "READ_BOUND_FISCAL_ITEM_TEST_V1"; orgId: string; outletId: string; sessionId: string; invoiceId: string; uid?: string; expectedClaimVersion?: number; expectedBindingDigest?: string } | { type: "SALES_FISCAL_EXECUTE_V1"; orgId: string; userId: string; invoiceId: string; commandId: string } | { type: "SALES_FISCAL_RECOVER_V1"; orgId: string; userId: string; invoiceId: string; commandId: string; executionStopped: true }) {
+  if ("type" in event && event.type === "SALES_FISCAL_EXECUTE_V1") return SalesFiscalExecutionService.execute(event);
+  if ("type" in event && event.type === "SALES_FISCAL_RECOVER_V1") return SalesFiscalExecutionService.recover(event);
   if ("type" in event && event.type === "READ_BOUND_FISCAL_ITEM_TEST_V1") return readBoundFiscalItemTest(event);
   if ("type" in event && event.type === "COMPLETE_CONFIRMED_FISCAL_WORK_V1") return completeConfirmedFiscalWork(event);
   if ("type" in event && event.type === "RECOVER_BOUND_FISCAL_WORK_V1") return recoverBoundFiscalWork(event);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { FiscalIssuanceBindingSchema } from "@liass-ohada/shared/shared";
-import { TenantAccessService } from "@/lambda/shared/services/tenant-access-service";
+import { SalesFiscalAuthorizationService } from "@/lambda/domains/sales/authority/sales-fiscal-authorization";
 import { OrganizationLegalIdentityService } from "@/lambda/shared/services/organization-legal-identity-service";
 import { OrganizationFiscalRepository } from "@/lambda/shared/repositories/organization-fiscal-repository";
 import { FiscalRepository } from "./fiscal-repository";
@@ -18,7 +18,7 @@ export class SalesV1RealEvidenceReader {
       !["dev", "test"].includes(process.env.STAGE ?? "") ||
       request.fiscalBinding.environment !== "TEST")
       throw new Error("SALES_REAL_EVIDENCE_READ_DISABLED");
-    await TenantAccessService.directOwnerAuthority(request.orgId, request.userId);
+    await SalesFiscalAuthorizationService.authorize(request.orgId, request.userId, true);
     const stored = await FiscalRepository.getSalesV1Certification(request.orgId, request.invoiceId);
     if (!stored) throw new Error("SALES_REAL_EVIDENCE_MISSING");
     const certification = SalesV1CertificationInternalSchema.parse(stored);

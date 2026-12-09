@@ -13,9 +13,38 @@
   />
   @if (invoice()?.fiscalStatus; as fiscal) {
     <liass-card [title]="'SALES.INVOICES.FISCAL.TITLE' | transloco">
-      <p class="font-semibold">{{ 'SALES.INVOICES.FISCAL.' + fiscal.status | transloco }}</p>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <liass-status-chip [tone]="fiscal.status === 'CONFIRMED' ? 'success' : fiscal.status === 'BLOCKED' ? 'warning' : 'neutral'"
+          [label]="('SALES.INVOICES.FISCAL.' + fiscal.status) | transloco" />
+        @if (canExecuteFiscalization()) {
+          <liass-button tone="brand" variant="solid" icon="verified" [loading]="fiscalBusy()"
+            (pressed)="executeFiscalization()">{{ 'SALES.INVOICES.FISCAL.ACTIONS.EXECUTE_TEST' | transloco }}</liass-button>
+        }
+        @if (fiscal.providerStatus === 'UNKNOWN_OUTCOME' && fiscal.recoveryCommandId && capabilities.canWrite()) {
+          <liass-button tone="warning" variant="outline" icon="lock_clock" [loading]="fiscalBusy()"
+            (pressed)="confirmFiscalRecovery()">{{ 'SALES.INVOICES.FISCAL.ACTIONS.RECOVER' | transloco }}</liass-button>
+        }
+      </div>
       @for (diagnostic of fiscal.diagnostics; track diagnostic) {
         <p class="mt-2 text-sm text-app-text-secondary">{{ 'SALES.INVOICES.FISCAL.' + diagnostic | transloco }}</p>
+      }
+      @if (fiscal.providerStatus && fiscal.providerStatus !== 'NOT_STARTED') {
+        <p class="mt-2 text-sm text-app-text-secondary">{{ 'SALES.INVOICES.FISCAL.PROVIDER_STATES.' + fiscal.providerStatus | transloco }}</p>
+      }
+      @if (fiscal.receipt; as receipt) {
+        <div class="mt-4 grid gap-4 border-t border-app-border pt-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
+          @if (fiscalQr(); as qr) {
+            <img class="size-36 rounded-app-control border border-app-border bg-white p-2" [src]="qr"
+              [alt]="'SALES.INVOICES.FISCAL.RECEIPT.QR_ALT' | transloco" />
+          }
+          <dl class="grid gap-3 text-sm sm:grid-cols-2">
+            <div><dt class="text-app-text-secondary">{{ 'SALES.INVOICES.FISCAL.RECEIPT.CODE' | transloco }}</dt><dd class="break-all font-medium">{{ receipt.codeMECeFDGI }}</dd></div>
+            <div><dt class="text-app-text-secondary">{{ 'SALES.INVOICES.FISCAL.RECEIPT.DATE' | transloco }}</dt><dd class="font-medium">{{ receipt.dateTime }}</dd></div>
+            <div><dt class="text-app-text-secondary">{{ 'SALES.INVOICES.FISCAL.RECEIPT.COUNTERS' | transloco }}</dt><dd class="font-medium">{{ receipt.counters }}</dd></div>
+            <div><dt class="text-app-text-secondary">{{ 'SALES.INVOICES.FISCAL.RECEIPT.NIM' | transloco }}</dt><dd class="font-medium">{{ receipt.nim }}</dd></div>
+            <p class="text-xs text-app-text-secondary sm:col-span-2">{{ 'SALES.INVOICES.FISCAL.RECEIPT.DGI_TEST_ONLY' | transloco }}</p>
+          </dl>
+        </div>
       }
     </liass-card>
   }

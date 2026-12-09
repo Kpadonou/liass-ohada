@@ -10,6 +10,9 @@ import {
   SalesInvoiceSchema,
   SalesInvoiceDocumentResponseSchema,
   SalesInvoiceDownloadUrlResponseSchema,
+  SalesFiscalExecutionRequestSchema,
+  SalesFiscalRecoveryRequestSchema,
+  SalesFiscalStatusSchema,
   UpdateSalesInvoiceLineRequestSchema,
   UpdateSalesInvoiceRequestSchema,
   type AddSalesInvoiceLineRequest,
@@ -31,6 +34,7 @@ import { userMessageFromResponse, type ApiMutationResult } from '../../../core/n
 
 const InvoiceEnvelopeSchema = z.object({ data: SalesInvoiceSchema, message: z.unknown().optional() });
 const InvoiceListEnvelopeSchema = z.object({ data: SalesInvoiceListResponseSchema, message: z.unknown().optional() });
+const FiscalEnvelopeSchema = z.object({ data: SalesFiscalStatusSchema, message: z.unknown().optional() });
 
 @Injectable({ providedIn: 'root' })
 export class SalesInvoicesApi {
@@ -92,6 +96,20 @@ export class SalesInvoicesApi {
       this.http.post<unknown>(`${this.invoiceUrl(invoiceId)}/issue`, IssueSalesInvoiceRequestSchema.parse(payload))
     );
     return this.mutationResult(response);
+  }
+
+  async executeFiscalization(invoiceId: string, commandId: string): Promise<ApiMutationResult<z.infer<typeof SalesFiscalStatusSchema>>> {
+    const request = SalesFiscalExecutionRequestSchema.parse({ commandId });
+    const response = await firstValueFrom(this.http.post<unknown>(`${this.invoiceUrl(invoiceId)}/fiscalize`, request));
+    const parsed = FiscalEnvelopeSchema.parse(response);
+    return { data: parsed.data, message: userMessageFromResponse(response) };
+  }
+
+  async recoverFiscalization(invoiceId: string, commandId: string): Promise<ApiMutationResult<z.infer<typeof SalesFiscalStatusSchema>>> {
+    const request = SalesFiscalRecoveryRequestSchema.parse({ commandId, executionStopped: true });
+    const response = await firstValueFrom(this.http.post<unknown>(`${this.invoiceUrl(invoiceId)}/fiscal/recover`, request));
+    const parsed = FiscalEnvelopeSchema.parse(response);
+    return { data: parsed.data, message: userMessageFromResponse(response) };
   }
 
   async getDocument(invoiceId: string): Promise<SalesInvoiceDocument> {

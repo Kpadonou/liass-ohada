@@ -122,21 +122,22 @@ export class ApiStack extends Stack {
       stage: props.stage,
     });
 
-    /** SALES MODULE — customer management and future SALES capabilities. */
-    new SalesApiStack(this, "SalesApi", {
-      api: this.apiGateway.httpApi,
-      authorizer: this.auth.authorizer,
-      lambdaRole: apiLambdaRole,
-      documentBucket: props.documentBucket,
-      table: props.accountingTable,
-      stage: props.stage,
-    });
-
     const fiscalApi = new FiscalComplianceApiStack(this, "FiscalComplianceApi", {
       restaurantsTable: props.restaurantsTable,
       api: this.apiGateway.httpApi,
       authorizer: this.auth.authorizer,
       lambdaRole: apiLambdaRole,
+      table: props.accountingTable,
+      stage: props.stage,
+    });
+
+    /** SALES routes reuse the shared Fiscal Compliance TEST executor. */
+    new SalesApiStack(this, "SalesApi", {
+      api: this.apiGateway.httpApi,
+      authorizer: this.auth.authorizer,
+      lambdaRole: apiLambdaRole,
+      documentBucket: props.documentBucket,
+      fiscalTestExecutor: fiscalApi.testExecutor,
       table: props.accountingTable,
       stage: props.stage,
     });

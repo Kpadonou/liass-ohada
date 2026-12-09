@@ -25,6 +25,7 @@ interface ApiDomainStackProps extends NestedStackProps {
 
 interface SalesApiStackProps extends ApiDomainStackProps {
   documentBucket: s3.IBucket;
+  fiscalTestExecutor?: lambda.IFunction;
 }
 
 export class IdentityApiStack extends NestedStack {
@@ -61,6 +62,7 @@ export class SalesApiStack extends NestedStack {
     new SalesEndpoints(this, "SalesModule", {
       ...props,
       documentBucket: props.documentBucket,
+      fiscalTestExecutor: props.fiscalTestExecutor,
     });
   }
 }

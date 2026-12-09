@@ -93,6 +93,30 @@ describe('SalesInvoicesApi', () => {
     });
   });
 
+  it('executes the shared Fiscal Compliance TEST command and validates receipt evidence', async () => {
+    const commandId = '00000000-0000-4000-8000-000000000009';
+    const promise = api.executeFiscalization('INV/1', commandId);
+    const request = http.expectOne(`${baseUrl}/INV%2F1/fiscalize`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ commandId });
+    request.flush({ message: 'Processed', data: { status: 'CONFIRMED', environment: 'TEST', diagnostics: [],
+      providerStatus: 'CONFIRMED', evidenceOrigin: 'DGI_TEST', total: 1000, mismatchFields: [],
+      uncertainOperation: null, recoveryCommandId: null,
+      receipt: { dateTime: 'synthetic-date', qrCode: 'synthetic-qr', codeMECeFDGI: 'synthetic-code', counters: '1/1', nim: 'synthetic-nim' } } });
+    await expect(promise).resolves.toMatchObject({ data: { status: 'CONFIRMED', receipt: { codeMECeFDGI: 'synthetic-code' } }, message: 'Processed' });
+  });
+
+  it('records an explicit stopped-operation recovery command without creating a new invoice', async () => {
+    const promise = api.recoverFiscalization('INV/1', 'existing-create-command');
+    const request = http.expectOne(`${baseUrl}/INV%2F1/fiscal/recover`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ commandId: 'existing-create-command', executionStopped: true });
+    request.flush({ data: { status: 'BLOCKED', environment: 'TEST', diagnostics: ['RECOVERY_REQUIRED'],
+      providerStatus: 'UNKNOWN_OUTCOME', evidenceOrigin: null, total: null, mismatchFields: [],
+      uncertainOperation: 'CREATE', recoveryCommandId: 'existing-create-command' } });
+    await expect(promise).resolves.toMatchObject({ data: { providerStatus: 'UNKNOWN_OUTCOME', recoveryCommandId: 'existing-create-command' } });
+  });
+
   it('uses the document endpoints without sending invoice or storage fields', async () => {
     const metadata = documentMetadata();
     const getDocument = api.getDocument('INV/1');

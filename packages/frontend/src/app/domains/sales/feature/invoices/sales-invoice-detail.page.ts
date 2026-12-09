@@ -17,6 +17,7 @@ import type {
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { take } from 'rxjs';
+import QRCode from 'qrcode';
 
 import { ProductAccessState } from '../../../../core/product-access/product-access.state';
 import { safeMessageFromError } from '../../../../core/notifications/notification-message';
@@ -84,10 +85,22 @@ export class SalesInvoiceDetailPage {
   protected readonly creditNoteCursor = signal<string | undefined>(undefined);
   protected readonly creditNoteCursorHistory = signal<string[]>([]);
   protected readonly creatingCreditNote = signal(false);
+  protected readonly fiscalBusy = signal(false);
+  protected readonly fiscalQr = signal<string | undefined>(undefined);
   protected readonly availability = computed(() => this.productAccess.availability('SALES'));
   protected readonly canLoad = computed(() => this.availability() === 'AVAILABLE' && this.capabilities.canRead());
   protected readonly invoiceQuery = injectQuery(() => this.queries.detail(this.invoiceId, this.canLoad()));
   protected readonly invoice = computed(() => this.invoiceQuery.data());
+  protected readonly canExecuteFiscalization = computed(() => {
+    const invoice = this.invoice();
+    const fiscal = invoice?.fiscalStatus;
+    return this.canLoad() && this.capabilities.canWrite() && invoice?.status === 'ISSUED' &&
+      invoice.currency === 'XOF' && !!fiscal?.activationAvailable &&
+      invoice.lines.length > 0 && invoice.lines.every(line =>
+        line.fiscalClassification?.status === 'DECLARED' &&
+        (line.fiscalClassification.group === 'A' || line.fiscalClassification.group === 'B')) &&
+      (fiscal.providerStatus === undefined || fiscal.providerStatus === 'NOT_STARTED') && !this.fiscalBusy();
+  });
   protected readonly settlementEnabled = computed(() =>
     this.canLoad() && this.invoice()?.status === 'ISSUED'
   );
@@ -144,6 +157,14 @@ export class SalesInvoiceDetailPage {
   );
 
   constructor() {
+    effect((onCleanup) => {
+      let current = true;
+      onCleanup(() => { current = false; });
+      this.fiscalQr.set(undefined);
+      const value = this.invoice()?.fiscalStatus?.receipt?.qrCode;
+      if (value) void QRCode.toDataURL(value, { width: 256, margin: 2, errorCorrectionLevel: 'M' })
+        .then(image => { if (current) this.fiscalQr.set(image); }).catch(() => undefined);
+    });
     effect(() => {
       const invoice = this.invoice();
       if (this.canLoad() && this.capabilities.canWrite() && invoice?.status === 'DRAFT') {
@@ -170,6 +191,44 @@ export class SalesInvoiceDetailPage {
   protected retryReceivable(): void { void this.receivableQuery.refetch(); }
   protected retryPayments(): void { void this.paymentsQuery.refetch(); }
   protected retryCreditNotes(): void { void this.creditNotesQuery.refetch(); }
+
+  protected async executeFiscalization(): Promise<void> {
+    if (!this.canExecuteFiscalization() || this.fiscalBusy()) return;
+    this.fiscalBusy.set(true);
+    try {
+      const result = await this.api.executeFiscalization(this.invoiceId, crypto.randomUUID());
+      await this.invoiceQuery.refetch();
+      this.notification.success(result.message ?? this.transloco.translate('SALES.INVOICES.FISCAL.NOTIFICATIONS.REQUESTED'));
+    } catch (error) {
+      this.notification.error(safeMessageFromError(error) ?? this.transloco.translate('SALES.INVOICES.FISCAL.ERRORS.EXECUTION_FAILED'));
+      await this.invoiceQuery.refetch();
+    } finally { this.fiscalBusy.set(false); }
+  }
+
+  protected confirmFiscalRecovery(): void {
+    const commandId = this.invoice()?.fiscalStatus?.recoveryCommandId;
+    if (!commandId || !this.capabilities.canWrite() || this.fiscalBusy()) return;
+    this.dialog.open(LiassConfirmationDialogComponent, {
+      data: { titleKey: 'SALES.INVOICES.FISCAL.RECOVERY.TITLE',
+        descriptionKey: 'SALES.INVOICES.FISCAL.RECOVERY.DESCRIPTION',
+        confirmKey: 'SALES.INVOICES.FISCAL.RECOVERY.CONFIRM', cancelKey: 'COMMON.ACTIONS.CANCEL', tone: 'warning' },
+      disableClose: true, panelClass: 'liass-dialog-panel', width: '520px', maxWidth: 'calc(100vw - 24px)'
+    }).afterClosed().pipe(take(1)).subscribe(confirmed => {
+      if (confirmed) void this.recoverFiscalExecution(commandId);
+    });
+  }
+
+  private async recoverFiscalExecution(commandId: string): Promise<void> {
+    this.fiscalBusy.set(true);
+    try {
+      const result = await this.api.recoverFiscalization(this.invoiceId, commandId);
+      await this.invoiceQuery.refetch();
+      this.notification.success(result.message ?? this.transloco.translate('SALES.INVOICES.FISCAL.NOTIFICATIONS.RECOVERY_RECORDED'));
+    } catch (error) {
+      this.notification.error(safeMessageFromError(error) ?? this.transloco.translate('SALES.INVOICES.FISCAL.ERRORS.RECOVERY_FAILED'));
+      await this.invoiceQuery.refetch();
+    } finally { this.fiscalBusy.set(false); }
+  }
 
   protected creditNoteStatusKey(status: SalesCreditNoteSummary['status']): string {
     return `SALES.CREDIT_NOTES.STATUS.${status}`;

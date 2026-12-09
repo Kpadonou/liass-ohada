@@ -1,4 +1,14 @@
 {
   "SALES_SETTINGS_VERSION_CONFLICT": "Sales currency settings changed. Refresh and review them before saving again.",
-  "SALES_CURRENCY_NOT_ENABLED": "Enable this currency in Sales settings before using its catalog price."
+  "SALES_CURRENCY_NOT_ENABLED": "Enable this currency in Sales settings before using its catalog price.",
+  "SUCCESS_SALES_FISCAL_EXECUTION": "The fiscal workflow was processed.",
+  "SUCCESS_SALES_FISCAL_RECOVERY": "The interrupted fiscal operation was recorded for recovery.",
+  "SALES_FISCAL_TEST_EXECUTION_DISABLED": "Sales fiscal TEST execution is not currently authorized.",
+  "SALES_FISCAL_SOURCE_UNAVAILABLE": "This issued invoice is not eligible for the Sales fiscal workflow.",
+  "SALES_FISCAL_TEST_POLICY_REQUIRED": "An active TEST issuance policy is required.",
+  "SALES_FISCAL_SELLER_IFU_REQUIRED": "A verified seller IFU is required.",
+  "FISCAL_RECOVERY_CONFIRMATION_REQUIRED": "Confirm that the previous operation has stopped before recording recovery.",
+  "FISCAL_COMMAND_CONFLICT": "The fiscal operation changed. Refresh its status before continuing.",
+  "FISCAL_SOURCE_MISMATCH": "The fiscal attempt does not match the issued invoice evidence.",
+  "FISCAL_EXECUTION_UNAVAILABLE": "The fiscal service is temporarily unavailable."
 }

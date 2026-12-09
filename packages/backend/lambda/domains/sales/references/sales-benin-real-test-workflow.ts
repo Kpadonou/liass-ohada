@@ -3,6 +3,7 @@ import { beninRealTestConfigurationSchema, beninRealTestWorkflow } from "../../f
 import { salesBeninPreparation } from "../../fiscal-compliance/core/sales-benin-synthetic-preparation";
 import { SalesV1RealEvidenceReader } from "../../fiscal-compliance/core/sales-v1-real-evidence-reader";
 import type { SyntheticFiscalOrchestrator } from "../../fiscal-compliance/core/synthetic-fiscal-orchestrator";
+import { salesFiscalTestExecutionEnabled } from "../../fiscal-compliance/core/sales-test-activation";
 
 /** Sales-owned composition point. The shared Fiscal Compliance workflow owns every provider effect. */
 export const salesRealTestConfigurationSchema = beninRealTestConfigurationSchema.extend({
@@ -17,10 +18,8 @@ export function salesBeninRealTestWorkflow(
   authorize: ConstructorParameters<typeof SyntheticFiscalOrchestrator>[2],
 ) {
   const config = salesRealTestConfigurationSchema.parse(input);
-  // A05 and Sales fiscal applicability remain unapproved. This gate is independent
-  // of the Restaurants TEST deployment switch and cannot be set by configuration.
-  const salesProviderMutationApproved = false;
-  if (!salesProviderMutationApproved) throw new Error("SALES_REAL_TEST_EXECUTION_DISABLED");
+  if (!salesFiscalTestExecutionEnabled(config.orgId))
+    throw new Error("SALES_REAL_TEST_EXECUTION_DISABLED");
   return beninRealTestWorkflow(config, authorize, salesBeninPreparation({
     invoiceId: config.invoiceId, sellerIfu: config.ifu, operatorUserId: config.operatorUserId,
   }, async (orgId, userId, invoiceId) => {
