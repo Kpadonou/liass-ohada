@@ -32,8 +32,8 @@ import {
   type SalesInvoice,
   type SalesDraftInvoiceLine,
   type SalesCustomer,
-  type SalesCatalogItem,
 } from '@liass-ohada/shared/sales';
+import type { SalesCatalogItem } from '@liass-ohada/shared/sales-multicurrency';
 import { AuthStore } from '../../../identity/data-access/auth.store';
 import { FiscalityApi, fiscalityKey } from '../../../identity/data-access/fiscality.api';
 import { ProductAccessState } from '../../../../core/product-access/product-access.state';

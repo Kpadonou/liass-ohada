@@ -12,7 +12,7 @@ import {
   type SalesCatalogItem,
   type SalesCatalogItemType,
   type UpdateSalesCatalogItemRequest
-} from '@liass-ohada/shared/sales';
+} from '@liass-ohada/shared/sales-multicurrency';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { QueryClient } from '@tanstack/angular-query-experimental';
 

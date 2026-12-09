@@ -10,7 +10,7 @@ import {
 } from "@/lambda/domains/sales/invoices/sales-invoice-repository";
 import { SalesCustomerService } from "@/lambda/domains/sales/customers/sales-customer-service";
 import { SalesCatalogItemService } from "@/lambda/domains/sales/catalog/sales-catalog-item-service";
-import { SalesSettingsService } from "@/lambda/domains/sales/settings/sales-settings-service";
+import { SalesSettingsMulticurrencyService } from "@/lambda/domains/sales/settings/sales-settings-multicurrency-service";
 import { SalesInvoiceCalculator } from "@/lambda/domains/sales/invoices/sales-invoice-calculator";
 import { SalesV1DurablePreparation } from "@/lambda/domains/fiscal-compliance/core/sales-v1-durable-preparation";
 import { SalesTreatmentService } from "@/lambda/domains/sales/authority/sales-treatment-service";
@@ -68,7 +68,7 @@ describe("SalesInvoiceService", () => {
     jest.spyOn(console, "info").mockImplementation(() => undefined);
     jest.spyOn(SalesInvoiceRepository, "create").mockResolvedValue();
     jest.spyOn(SalesInvoiceRepository, "update").mockResolvedValue();
-    jest.spyOn(SalesSettingsService, "getSalesSettings").mockResolvedValue({
+    jest.spyOn(SalesSettingsMulticurrencyService, "getSalesSettings").mockResolvedValue({
       orgId: "org-123",
       defaultCurrency: "XOF",
       enabledCurrencies: ["XOF", "USD", "EUR"],
@@ -282,24 +282,24 @@ describe("SalesInvoiceService", () => {
       total: "0",
       version: 1,
     });
-    expect(SalesSettingsService.getSalesSettings).toHaveBeenCalledTimes(1);
+    expect(SalesSettingsMulticurrencyService.getSalesSettings).toHaveBeenCalledTimes(1);
 
     const defaulted = await SalesInvoiceService.create("org-123", "user-1", {});
     expect(defaulted.currency).toBe("XOF");
-    expect(SalesSettingsService.getSalesSettings).toHaveBeenCalledWith(
+    expect(SalesSettingsMulticurrencyService.getSalesSettings).toHaveBeenCalledWith(
       "org-123",
     );
-    expect(SalesSettingsService.getSalesSettings).toHaveBeenCalledTimes(2);
+    expect(SalesSettingsMulticurrencyService.getSalesSettings).toHaveBeenCalledTimes(2);
   });
 
   test("fails cleanly when settings are missing or contain unsupported currency", async () => {
     jest
-      .spyOn(SalesSettingsService, "getSalesSettings")
+      .spyOn(SalesSettingsMulticurrencyService, "getSalesSettings")
       .mockResolvedValueOnce(null);
     await expect(
       SalesInvoiceService.create("org-123", "user-1", {}),
     ).rejects.toMatchObject({ messageCode: "SALES_SETTINGS_NOT_FOUND" });
-    jest.spyOn(SalesSettingsService, "getSalesSettings").mockResolvedValueOnce({
+    jest.spyOn(SalesSettingsMulticurrencyService, "getSalesSettings").mockResolvedValueOnce({
       orgId: "org-123",
       defaultCurrency: "ZZZ",
       enabledCurrencies: ["ZZZ"],
@@ -689,7 +689,7 @@ describe("SalesInvoiceService", () => {
     );
     expect(SalesCustomerService.get).not.toHaveBeenCalled();
     expect(SalesCatalogItemService.get).not.toHaveBeenCalled();
-    expect(SalesSettingsService.getSalesSettings).not.toHaveBeenCalled();
+    expect(SalesSettingsMulticurrencyService.getSalesSettings).not.toHaveBeenCalled();
     expect(totals).not.toHaveBeenCalled();
     expect(lines).not.toHaveBeenCalled();
   });
@@ -1002,7 +1002,7 @@ describe('Sales complete draft composer', () => {
     jest.spyOn(SalesCatalogItemService, 'get').mockResolvedValue({ ...item, referenceSellingPrice: { amount: '10.01', currency: 'EUR' }, fiscalClassification: { group: 'B', status: 'DECLARED' } });
     jest.spyOn(SalesInvoiceRepository, 'create').mockResolvedValue();
     jest.spyOn(SalesInvoiceRepository, 'update').mockResolvedValue();
-    jest.spyOn(SalesSettingsService, 'getSalesSettings').mockResolvedValue({
+    jest.spyOn(SalesSettingsMulticurrencyService, 'getSalesSettings').mockResolvedValue({
       orgId: 'org-123', defaultCurrency: 'XOF', enabledCurrencies: ['XOF', 'EUR', 'USD'],
       version: 1, createdAt: timestamp, updatedAt: timestamp,
     });

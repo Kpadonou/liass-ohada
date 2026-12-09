@@ -44,7 +44,7 @@ import { z } from "zod";
 import { AppError } from "@/lambda/shared/app-error";
 import { SalesCatalogItemService } from "../catalog/sales-catalog-item-service";
 import { SalesCustomerService } from "../customers/sales-customer-service";
-import { SalesSettingsService } from "../settings/sales-settings-service";
+import { SalesSettingsMulticurrencyService } from "../settings/sales-settings-multicurrency-service";
 import { resolveSalesCurrency } from "./sales-currency";
 import { SalesInvoiceCalculator } from "./sales-invoice-calculator";
 import {
@@ -124,7 +124,7 @@ export class SalesInvoiceService {
         throw new AppError(409, "SALES_INVOICE_CREATE_CONFLICT");
       }
     }
-    const salesSettings = await SalesSettingsService.getSalesSettings(tenantId);
+    const salesSettings = await SalesSettingsMulticurrencyService.getSalesSettings(tenantId);
     if (!salesSettings) throw new AppError(409, "SALES_SETTINGS_NOT_FOUND");
     const currency = request.currency ?? salesSettings.defaultCurrency;
     if (!salesSettings.enabledCurrencies.includes(currency)) throw new AppError(400, "UNSUPPORTED_CURRENCY");
@@ -244,7 +244,7 @@ export class SalesInvoiceService {
     let nextCurrency = current.currency;
     if (request.currency) {
       if (request.currency !== current.currency) {
-        const settings = await SalesSettingsService.getSalesSettings(tenantId);
+        const settings = await SalesSettingsMulticurrencyService.getSalesSettings(tenantId);
         if (!settings) throw new AppError(409, "SALES_SETTINGS_NOT_FOUND");
         if (!settings.enabledCurrencies.includes(request.currency)) throw new AppError(400, "UNSUPPORTED_CURRENCY");
       }

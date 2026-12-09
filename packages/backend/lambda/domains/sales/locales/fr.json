@@ -1,0 +1,4 @@
+{
+  "SALES_SETTINGS_VERSION_CONFLICT": "Les devises de vente ont changé. Actualisez-les et vérifiez votre sélection avant de réessayer.",
+  "SALES_CURRENCY_NOT_ENABLED": "Activez cette devise dans les paramètres de vente avant d'utiliser son prix catalogue."
+}

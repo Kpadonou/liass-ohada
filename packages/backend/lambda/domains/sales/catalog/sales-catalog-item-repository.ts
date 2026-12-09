@@ -9,7 +9,7 @@ import { marshall, unmarshall } from "@aws-sdk/util-dynamodb";
 import {
   SalesCatalogItem,
   SalesCatalogItemSchema,
-} from "@liass-ohada/shared/sales";
+} from "@liass-ohada/shared/sales-multicurrency";
 import { z } from "zod";
 import { AppError } from "@/lambda/shared/app-error";
 import { config, dynamoClient } from "@/lambda/shared/dynamo-client";

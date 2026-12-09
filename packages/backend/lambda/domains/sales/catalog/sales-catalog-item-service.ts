@@ -12,14 +12,14 @@ import {
   SalesCatalogItemSchema,
   UpdateSalesCatalogItemRequest,
   UpdateSalesCatalogItemRequestSchema,
-} from "@liass-ohada/shared/sales";
+} from "@liass-ohada/shared/sales-multicurrency";
 import { z } from "zod";
 import { AppError } from "@/lambda/shared/app-error";
 import {
   SalesCatalogItemRepository,
   SalesCatalogItemWriteConflictError,
 } from "./sales-catalog-item-repository";
-import { SalesSettingsService } from "../settings/sales-settings-service";
+import { SalesSettingsMulticurrencyService } from "../settings/sales-settings-multicurrency-service";
 
 const OrganizationIdSchema = z.string().min(1);
 const ItemIdSchema = z.string().trim().min(1).max(200);
@@ -46,7 +46,7 @@ export class SalesCatalogItemService {
   ): Promise<SalesCatalogItem> {
     const tenantId = OrganizationIdSchema.parse(orgId);
     const request = CreateSalesCatalogItemRequestSchema.parse(input);
-    const settings = await SalesSettingsService.getSalesSettings(tenantId);
+    const settings = await SalesSettingsMulticurrencyService.getSalesSettings(tenantId);
     if (!settings) throw new AppError(409, "SALES_SETTINGS_NOT_FOUND");
     assertSellingPricesEnabled(request, settings.enabledCurrencies);
     const now = new Date().toISOString();
@@ -128,7 +128,7 @@ export class SalesCatalogItemService {
       updatedAt: now,
     });
     if (Object.hasOwn(request, "referenceSellingPrice") || Object.hasOwn(request, "additionalSellingPrices")) {
-      const settings = await SalesSettingsService.getSalesSettings(tenantId);
+      const settings = await SalesSettingsMulticurrencyService.getSalesSettings(tenantId);
       if (!settings) throw new AppError(409, "SALES_SETTINGS_NOT_FOUND");
       assertSellingPricesEnabled(next, settings.enabledCurrencies, current);
     }

@@ -3,7 +3,7 @@ import {
   SalesCatalogItemRepository,
   SalesCatalogItemWriteConflictError,
 } from "@/lambda/domains/sales/catalog/sales-catalog-item-repository";
-import { SalesSettingsService } from "@/lambda/domains/sales/settings/sales-settings-service";
+import { SalesSettingsMulticurrencyService } from "@/lambda/domains/sales/settings/sales-settings-multicurrency-service";
 
 const timestamp = "2026-08-28T10:00:00.000Z";
 const catalogItem = {
@@ -21,7 +21,7 @@ describe("SalesCatalogItemService", () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     jest.spyOn(console, "info").mockImplementation(() => undefined);
-    jest.spyOn(SalesSettingsService, "getSalesSettings").mockResolvedValue({
+    jest.spyOn(SalesSettingsMulticurrencyService, "getSalesSettings").mockResolvedValue({
       orgId: "org-123", defaultCurrency: "XOF", enabledCurrencies: ["XOF", "USD"],
       version: 1, createdAt: timestamp, updatedAt: timestamp,
     });

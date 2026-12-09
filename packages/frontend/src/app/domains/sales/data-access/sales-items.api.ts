@@ -12,7 +12,7 @@ import {
   type SalesCatalogItem,
   type SalesCatalogItemListResponse,
   type UpdateSalesCatalogItemRequest
-} from '@liass-ohada/shared/sales';
+} from '@liass-ohada/shared/sales-multicurrency';
 import { firstValueFrom } from 'rxjs';
 import { z } from 'zod';
 

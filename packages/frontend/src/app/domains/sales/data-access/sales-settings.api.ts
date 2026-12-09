@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { SalesSettingsResponseSchema, SalesSettingsSchema, UpdateSalesSettingsRequestSchema, type SalesSettings, type UpdateSalesSettingsRequest } from '@liass-ohada/shared/sales';
+import { SalesSettingsResponseSchema, SalesSettingsSchema, UpdateSalesSettingsRequestSchema, type SalesSettings, type UpdateSalesSettingsRequest } from '@liass-ohada/shared/sales-multicurrency';
 import { firstValueFrom } from 'rxjs';
 import { z } from 'zod';
 import { environment } from '../../../../environments/environment';

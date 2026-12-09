@@ -23,6 +23,9 @@
       "sales": [
         "dist/sales/index.d.ts"
       ],
+      "sales-multicurrency": [
+        "dist/sales/sales-multicurrency-entry.d.ts"
+      ],
       "shared": [
         "dist/shared/index.d.ts"
       ],
@@ -72,6 +75,11 @@
       "import": "./dist/sales/index.mjs",
       "require": "./dist/sales/index.js"
     },
+    "./sales-multicurrency": {
+      "types": "./dist/sales/sales-multicurrency-entry.d.ts",
+      "import": "./dist/sales/sales-multicurrency-entry.mjs",
+      "require": "./dist/sales/sales-multicurrency-entry.js"
+    },
     "./shared": {
       "types": "./dist/shared/index.d.ts",
       "import": "./dist/shared/index.mjs",
@@ -118,7 +126,7 @@
   ],
   "scripts": {
     "clean": "rm -rf dist",
-    "build": "node ../../scripts/shared-build.mjs build src/index.ts src/accounting/index.ts src/projects/index.ts src/treasury/index.ts src/sales/index.ts src/fiscal-compliance/index.ts src/fiscal-compliance/sales-projection-scope-entry.ts src/sales/issuance-authority-entry.ts src/sales/settings-entry.ts src/restaurants/index.ts src/restaurants/quantity.ts src/shared/index.ts src/backend.ts --format cjs,esm --sourcemap --no-splitting --clean"
+    "build": "node ../../scripts/shared-build.mjs build src/index.ts src/accounting/index.ts src/projects/index.ts src/treasury/index.ts src/sales/index.ts src/sales/sales-multicurrency-entry.ts src/fiscal-compliance/index.ts src/fiscal-compliance/sales-projection-scope-entry.ts src/sales/issuance-authority-entry.ts src/sales/settings-entry.ts src/restaurants/index.ts src/restaurants/quantity.ts src/shared/index.ts src/backend.ts --format cjs,esm --sourcemap --no-splitting --clean"
   },
   "dependencies": {
     "zod": "4.6.6"

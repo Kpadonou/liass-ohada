@@ -1,0 +1,4 @@
+{
+  "SALES_SETTINGS_VERSION_CONFLICT": "Sales currency settings changed. Refresh and review them before saving again.",
+  "SALES_CURRENCY_NOT_ENABLED": "Enable this currency in Sales settings before using its catalog price."
+}

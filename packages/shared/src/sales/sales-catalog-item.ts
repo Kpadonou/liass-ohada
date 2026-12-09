@@ -21,23 +21,8 @@ export const SalesReferenceSellingPriceSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
 }).strict();
 
-const AdditionalSellingPricesSchema = z.array(SalesReferenceSellingPriceSchema).max(29).optional();
-const uniqueSellingPriceCurrencies = (value: {
-  referenceSellingPrice?: { currency: string } | null;
-  additionalSellingPrices?: Array<{ currency: string }>;
-}, context: z.RefinementCtx) => {
-  const currencies = [
-    ...(value.referenceSellingPrice ? [value.referenceSellingPrice.currency] : []),
-    ...(value.additionalSellingPrices ?? []).map((price) => price.currency),
-  ];
-  if (new Set(currencies).size !== currencies.length) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['additionalSellingPrices'], message: 'Selling prices must use distinct currencies' });
-  }
-};
-
 const mutableSalesCatalogItemFields = {
   referenceSellingPrice: SalesReferenceSellingPriceSchema.nullable().optional(),
-  additionalSellingPrices: AdditionalSellingPricesSchema,
   itemType: SalesCatalogItemTypeSchema,
   name: z.string().trim().min(1).max(160),
   unit: optionalTrimmedString(80),
@@ -53,21 +38,18 @@ export const SalesCatalogItemSchema = z
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
   })
-  .strict()
-  .superRefine(uniqueSellingPriceCurrencies);
+  .strict();
 
 export const CreateSalesCatalogItemRequestSchema = z
   .object({ ...mutableSalesCatalogItemFields,
     referenceSellingPrice: SalesReferenceSellingPriceSchema,
     unit: z.string().trim().min(1).max(80),
   })
-  .strict()
-  .superRefine(uniqueSellingPriceCurrencies);
+  .strict();
 
 export const UpdateSalesCatalogItemRequestSchema = z
   .object({
     referenceSellingPrice: mutableSalesCatalogItemFields.referenceSellingPrice,
-    additionalSellingPrices: AdditionalSellingPricesSchema,
     expectedVersion: z.number().int().positive(),
     itemType: mutableSalesCatalogItemFields.itemType.optional(),
     name: mutableSalesCatalogItemFields.name.optional(),
