@@ -11,6 +11,7 @@ import { ProductAccessState } from '../../../../core/product-access/product-acce
 import { SalesCapabilities } from '../../data-access/sales-capabilities';
 import { SalesItemsApi } from '../../data-access/sales-items.api';
 import { SalesItemsQueries } from '../../data-access/sales-items.queries';
+import { SalesSettingsQueries } from '../../data-access/sales-settings.queries';
 import { SalesItemsPage } from './sales-items.page';
 
 describe('SalesItemsPage', () => {
@@ -28,6 +29,19 @@ describe('SalesItemsPage', () => {
     list: vi.fn((options: { cursor?: string; limit?: number }, enabled = true) => queryOptions({
       queryKey: ['sales', 'org-sales', 'items', { cursor: options.cursor ?? null, limit: options.limit ?? 50 }],
       queryFn: () => list(options), enabled
+    }))
+  };
+  const settingsQueries = {
+    settings: vi.fn((enabled = true) => queryOptions({
+      queryKey: ['sales', 'org-sales', 'settings'],
+      queryFn: async () => ({
+        settings: {
+          orgId: 'org-sales', defaultCurrency: 'XOF', enabledCurrencies: ['XOF'], version: 1,
+          createdAt: '2026-12-09T10:00:00.000Z', updatedAt: '2026-12-09T10:00:00.000Z'
+        },
+        availableCurrencies: ['XOF']
+      }),
+      enabled
     }))
   };
 
@@ -51,6 +65,7 @@ describe('SalesItemsPage', () => {
         { provide: SalesCapabilities, useValue: capabilities },
         { provide: SalesItemsApi, useValue: api },
         { provide: SalesItemsQueries, useValue: queries },
+        { provide: SalesSettingsQueries, useValue: settingsQueries },
         { provide: MatDialog, useValue: dialogService },
         { provide: MatSnackBar, useValue: { open: vi.fn() } },
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } }))
