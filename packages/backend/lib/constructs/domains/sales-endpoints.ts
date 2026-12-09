@@ -7,6 +7,7 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as path from "path";
 import { DomainConstructFactory, DomainProps } from "./domain-constructs-factory";
 import { fiscalTestExecutorFunctionName } from "./real-test-fiscal-executor";
+import { isApprovedSalesFiscalEvidenceBundle } from "../../../lambda/domains/fiscal-compliance/core/sales-fiscal-approval";
 
 interface SalesDomainProps extends DomainProps {
   documentBucket: s3.IBucket;
@@ -79,15 +80,17 @@ export class SalesEndpoints extends DomainConstructFactory {
     const salesFiscalEnabled = this.node.tryGetContext("salesFiscalTestEnabled") === true ||
       this.node.tryGetContext("salesFiscalTestEnabled") === "true";
     const salesFiscalOrg = this.node.tryGetContext("salesFiscalTestOrgId") as string | undefined;
-    const salesFiscalA05 = this.node.tryGetContext("salesFiscalA05ApprovalReference") as string | undefined;
-    const salesFiscalB01 = this.node.tryGetContext("salesFiscalB01AcceptanceReference") as string | undefined;
-    const salesFiscalD09 = this.node.tryGetContext("salesFiscalD09ApprovalReference") as string | undefined;
-    const salesFiscalA15 = this.node.tryGetContext("salesFiscalA15ApprovalReference") as string | undefined;
-    const salesFiscalD15 = this.node.tryGetContext("salesFiscalD15ApprovalReference") as string | undefined;
+    const salesFiscalEvidenceBundle = this.node.tryGetContext("salesFiscalApprovalBundleSha256") as string | undefined;
+    const salesFiscalReleaseVerified = salesFiscalEnabled && !!salesFiscalOrg &&
+      isApprovedSalesFiscalEvidenceBundle(salesFiscalEvidenceBundle);
     const fiscalStatusEnvironment = props.fiscalTestExecutor ? {
-      SALES_FISCAL_TEST_AVAILABLE: salesFiscalEnabled && !!salesFiscalOrg && !!salesFiscalA05?.trim() &&
-        !!salesFiscalB01?.trim() && !!salesFiscalD09?.trim() && !!salesFiscalA15?.trim() && !!salesFiscalD15?.trim() ? "1" : "0",
-      SALES_FISCAL_TEST_ORG_ID: salesFiscalEnabled ? salesFiscalOrg ?? "" : "",
+      SALES_FISCAL_TEST_AVAILABLE: salesFiscalReleaseVerified ? "1" : "0",
+      SALES_FISCAL_TEST_ORG_ID: salesFiscalReleaseVerified ? salesFiscalOrg! : "",
+      SALES_FISCAL_APPROVAL_BUNDLE_SHA256: salesFiscalReleaseVerified ? salesFiscalEvidenceBundle! : "",
+      SALES_FISCAL_TEST_ENABLED: salesFiscalReleaseVerified ? "1" : "0",
+      FISCAL_REAL_TEST_ENABLED: salesFiscalReleaseVerified ? "1" : "0",
+      FISCAL_EXECUTION_MODE: salesFiscalReleaseVerified ? "REAL_TEST" : "MOCK",
+      STAGE: props.stage,
     } : undefined;
 
     map(apigw.HttpMethod.POST, "/sales/customers", "customers", "create-sales-customer");
@@ -119,10 +122,26 @@ export class SalesEndpoints extends DomainConstructFactory {
     map(apigw.HttpMethod.GET, "/sales/invoices/{invoiceId}", "invoices", "get-sales-invoice",
       undefined, undefined, fiscalStatusEnvironment);
     map(apigw.HttpMethod.PATCH, "/sales/invoices/{invoiceId}", "invoices", "update-sales-invoice");
-    map(apigw.HttpMethod.POST, "/sales/invoices/{invoiceId}/issue", "invoices", "issue-sales-invoice");
+    const fiscalAutoExecutionAvailable = props.fiscalTestExecutor && props.stage === "dev" && salesFiscalReleaseVerified;
+    const automaticExecutionEnvironment = fiscalAutoExecutionAvailable ? {
+      SALES_FISCAL_AUTO_EXECUTION_ENABLED: "1",
+      FISCAL_TEST_EXECUTOR_FUNCTION_NAME: props.fiscalTestExecutor!.functionName,
+    } : undefined;
+    const invokeFiscalExecutor = (fn: lambda.IFunction) => {
+      if (props.stage === "prod") return;
+      fn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ["lambda:InvokeFunction"],
+        resources: [Stack.of(this).formatArn({ service: "lambda", resource: "function",
+          resourceName: fiscalTestExecutorFunctionName(props.stage), arnFormat: ArnFormat.COLON_RESOURCE_NAME })],
+      }));
+    };
+    const issueInvoice = map(apigw.HttpMethod.POST, "/sales/invoices/{invoiceId}/issue", "invoices", "issue-sales-invoice",
+      undefined, undefined, automaticExecutionEnvironment);
+    const recordPayment = map(apigw.HttpMethod.POST, "/sales/invoices/{invoiceId}/payments", "invoices", "record-sales-invoice-payment",
+      undefined, undefined, automaticExecutionEnvironment);
+    if (automaticExecutionEnvironment) { invokeFiscalExecutor(issueInvoice); invokeFiscalExecutor(recordPayment); }
     map(apigw.HttpMethod.GET, "/sales/invoices/{invoiceId}/receivable", "invoices", "get-sales-invoice-receivable");
     map(apigw.HttpMethod.GET, "/sales/invoices/{invoiceId}/payments", "invoices", "list-sales-invoice-payments");
-    map(apigw.HttpMethod.POST, "/sales/invoices/{invoiceId}/payments", "invoices", "record-sales-invoice-payment");
     map(apigw.HttpMethod.POST, "/sales/invoices/{invoiceId}/credit-notes", "invoices", "create-sales-credit-note");
     map(apigw.HttpMethod.GET, "/sales/invoices/{invoiceId}/credit-notes", "invoices", "list-sales-credit-notes");
     map(apigw.HttpMethod.GET, "/sales/invoices/{invoiceId}/credit-notes/{creditNoteId}", "invoices", "get-sales-credit-note");

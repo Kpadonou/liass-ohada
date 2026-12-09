@@ -24,7 +24,7 @@ function synthSalesEnabled() {
   const app = new App({ context: { salesFiscalTestEnabled: true, salesFiscalTestOrgId: "sales-org",
     salesFiscalA05ApprovalReference: "A05-record", salesFiscalB01AcceptanceReference: "B01-record",
     salesFiscalD09ApprovalReference: "D09-record", salesFiscalA15ApprovalReference: "A15-record",
-    salesFiscalD15ApprovalReference: "D15-record" } });
+    salesFiscalD15ApprovalReference: "D15-record", salesFiscalApprovalBundleSha256: "a".repeat(64) } });
   const stack = new Stack(app, "SalesSecurity", { env: { account: "123456789012", region: "eu-west-3" } });
   const api = new HttpApi(stack, "Api");
   const authorizer = new HttpJwtAuthorizer("JWT", "https://issuer.example", { jwtAudience: ["client"] });
@@ -85,14 +85,8 @@ test("explicit enablement keeps the gate closed by default and grants only gener
   expect(json).toContain("ssm:GetParameter"); expect(json).toContain("dynamodb:LeadingKeys");
   expect(json).not.toContain("secretsmanager:GetSecretValue");
 });
-test("Sales activation binds one tenant and every outstanding approval gate", () => {
-  const template = synthSalesEnabled();
-  const executor = template.findResources("AWS::Lambda::Function");
-  expect(JSON.stringify(executor)).toContain('"SALES_FISCAL_TEST_ENABLED":"1"');
-  expect(JSON.stringify(executor)).toContain('"SALES_FISCAL_TEST_ORG_ID":"sales-org"');
-  expect(JSON.stringify(executor)).toContain('"SALES_FISCAL_D09_APPROVAL_REFERENCE":"D09-record"');
-  expect(JSON.stringify(executor)).toContain('"SALES_FISCAL_A15_APPROVAL_REFERENCE":"A15-record"');
-  expect(JSON.stringify(executor)).toContain('"SALES_FISCAL_D15_APPROVAL_REFERENCE":"D15-record"');
+test("arbitrary Sales approval references and an unapproved digest cannot activate TEST", () => {
+  expect(() => synthSalesEnabled()).toThrow("code-reviewed approved evidence bundle digest");
 });
 test("legacy executor does not recreate its retired stream checkpoint", () => {
   synth().resourceCountIs("AWS::Lambda::EventSourceMapping", 0);

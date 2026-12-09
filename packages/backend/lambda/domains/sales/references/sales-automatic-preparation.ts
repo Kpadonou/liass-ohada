@@ -8,17 +8,23 @@ import { SalesPaymentRepository } from '../invoices/sales-payment-repository';
 import { SalesInvoiceCalculator } from '../invoices/sales-invoice-calculator';
 import { FiscalRepository } from '../../fiscal-compliance/core/fiscal-repository';
 import { SalesV1DurablePreparation } from '../../fiscal-compliance/core/sales-v1-durable-preparation';
+import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
+const fiscalExecutorClient = new LambdaClient({ maxAttempts: 1 });
 /** Recovery consumes the command frozen by normal issuance. Never calls a provider. */
 export class SalesAutomaticPreparation {
   static async resume(orgId: string, invoice: SalesIssuedInvoice) {
     const intent = invoice.fiscalPreparationIntent;
     if (!intent?.automatic || process.env.STAGE !== 'dev') return;
     let status = 'PENDING', diagnostic = 'PREPARATION_INTERRUPTED';
+    let dispatchFiscalization = false;
     try {
       const produced = await projectSalesInvoiceV1({ orgId, invoiceId: invoice.id, issuanceCommandId: intent.commandId });
       const existing = await FiscalRepository.getSalesV1Certification(orgId, invoice.id);
       if (existing && existing.sourceDigest !== produced.document.snapshotDigest) throw new AppError(409, 'FISCAL_SOURCE_CHANGED');
-      if (existing) { status = 'PREPARED'; diagnostic = 'PROVIDER_EXECUTION_DISABLED'; }
+      if (existing) {
+        status = 'PREPARED'; diagnostic = 'PROVIDER_EXECUTION_DISABLED';
+        dispatchFiscalization = existing.preparationSnapshot.readiness.localInputsComplete;
+      }
       else {
       if ((await OrganizationRepository.getOrganization(orgId))?.country !== "BJ") throw new AppError(409, "FISCAL_JURISDICTION_UNSUPPORTED");
       const policy = await OrganizationFiscalRepository.readIssuancePolicy(orgId, intent.requestedBy, {});
@@ -59,8 +65,26 @@ export class SalesAutomaticPreparation {
             classificationEvidence: `${c.ruleReference}:${c.ruleVersion}:${c.ruleDigest}` })), paymentDeclaration,
         } });
       status = 'PREPARED'; diagnostic = prepared.preparationSnapshot?.readiness.localInputsComplete === false ? 'LOCAL_FISCAL_INPUTS_INCOMPLETE' : 'PROVIDER_EXECUTION_DISABLED';
+      dispatchFiscalization = prepared.preparationSnapshot?.readiness.localInputsComplete === true;
       }
     } catch (error) { diagnostic = error instanceof AppError ? error.messageCode : 'PREPARATION_TEMPORARILY_UNAVAILABLE'; }
+    if (dispatchFiscalization && process.env.SALES_FISCAL_AUTO_EXECUTION_ENABLED === '1' &&
+      process.env.FISCAL_TEST_EXECUTOR_FUNCTION_NAME) {
+      try {
+        await fiscalExecutorClient.send(new InvokeCommand({
+          FunctionName: process.env.FISCAL_TEST_EXECUTOR_FUNCTION_NAME,
+          InvocationType: 'Event',
+          Payload: Buffer.from(JSON.stringify({ type: 'SALES_FISCAL_EXECUTE_V1', orgId,
+            userId: intent.requestedBy, invoiceId: invoice.id, commandId: intent.commandId })),
+        }));
+        diagnostic = 'FISCAL_EXECUTION_QUEUED';
+      } catch {
+        // Issuance/payment is already committed. The immutable issuance intent
+        // remains the retry authority; never convert dispatch failure into a
+        // commercial-operation failure.
+        diagnostic = 'FISCAL_EXECUTION_DISPATCH_FAILED';
+      }
+    }
     try {
       await FiscalRepository.recordSalesRecovery(orgId, invoice.id, intent.commandId, status, diagnostic);
     } catch { /* The immutable issuance intent remains the recovery authority after storage failure. */ }

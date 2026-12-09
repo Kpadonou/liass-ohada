@@ -10,6 +10,7 @@ import { Construct } from "constructs";
 import * as path from "node:path";
 import { DynamoEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import { RESTAURANT_FISCAL_ROUTES } from "../../../lambda/domains/restaurants/fiscal-routes";
+import { isApprovedSalesFiscalEvidenceBundle } from "../../../lambda/domains/fiscal-compliance/core/sales-fiscal-approval";
 export const fiscalTestExecutorFunctionName = (stage: "dev" | "test") =>
   `liass-ohada-${stage}-fiscal-compliance-real-test`;
 export class RealTestFiscalExecutor extends Construct {
@@ -22,11 +23,7 @@ export class RealTestFiscalExecutor extends Construct {
     const salesEnabled = this.node.tryGetContext("salesFiscalTestEnabled") === true ||
       this.node.tryGetContext("salesFiscalTestEnabled") === "true";
     const salesOrg = this.node.tryGetContext("salesFiscalTestOrgId") as string | undefined;
-    const salesA05 = this.node.tryGetContext("salesFiscalA05ApprovalReference") as string | undefined;
-    const salesB01 = this.node.tryGetContext("salesFiscalB01AcceptanceReference") as string | undefined;
-    const salesD09 = this.node.tryGetContext("salesFiscalD09ApprovalReference") as string | undefined;
-    const salesA15 = this.node.tryGetContext("salesFiscalA15ApprovalReference") as string | undefined;
-    const salesD15 = this.node.tryGetContext("salesFiscalD15ApprovalReference") as string | undefined;
+    const salesEvidenceBundle = this.node.tryGetContext("salesFiscalApprovalBundleSha256") as string | undefined;
     const org = this.node.tryGetContext("restoFiscalTestOrgId") as string | undefined;
     const adjudicationEnabled = this.node.tryGetContext("restoFiscalAdjudicationEnabled") === true ||
       this.node.tryGetContext("restoFiscalAdjudicationEnabled") === "true";
@@ -43,9 +40,8 @@ export class RealTestFiscalExecutor extends Construct {
     // tenant connection at runtime.  No tenant or credential is pinned in CDK.
     if (enabled && adjudicationEnabled) throw new Error("Real execution and capture adjudication are mutually exclusive");
     if (salesEnabled && (!salesOrg || !/^[A-Za-z0-9_-]{1,200}$/.test(salesOrg) ||
-      !salesA05?.trim() || !salesB01?.trim() || !salesD09?.trim() || !salesA15?.trim() || !salesD15?.trim() ||
-      [salesA05, salesB01, salesD09, salesA15, salesD15].some((value) => value.length > 200 || /[\r\n\u0000]/.test(value))))
-      throw new Error("Sales TEST activation requires one organization and recorded A05/B01/D09/A15/D15 approval references");
+      !isApprovedSalesFiscalEvidenceBundle(salesEvidenceBundle)))
+      throw new Error("Sales TEST activation requires one organization and a code-reviewed approved evidence bundle digest");
     if (org && !/^[A-Za-z0-9_-]{1,200}$/.test(org)) throw new Error("Invalid TEST organization");
     if (adjudicationEnabled && (!org || Object.values(adjudication).some((value) => !value)))
       throw new Error("Pinned adjudication organization, reviewer, source and capture required");
@@ -71,11 +67,7 @@ export class RealTestFiscalExecutor extends Construct {
         FISCAL_ADJUDICATION_ENABLED: adjudicationEnabled ? "1" : "0",
         SALES_FISCAL_TEST_ENABLED: salesEnabled ? "1" : "0",
         SALES_FISCAL_TEST_ORG_ID: salesEnabled ? salesOrg! : "",
-        SALES_FISCAL_A05_APPROVAL_REFERENCE: salesEnabled ? salesA05! : "",
-        SALES_FISCAL_B01_ACCEPTANCE_REFERENCE: salesEnabled ? salesB01! : "",
-        SALES_FISCAL_D09_APPROVAL_REFERENCE: salesEnabled ? salesD09! : "",
-        SALES_FISCAL_A15_APPROVAL_REFERENCE: salesEnabled ? salesA15! : "",
-        SALES_FISCAL_D15_APPROVAL_REFERENCE: salesEnabled ? salesD15! : "",
+        SALES_FISCAL_APPROVAL_BUNDLE_SHA256: salesEnabled ? salesEvidenceBundle! : "",
         SALES_FISCAL_V1_REAL_READ_ENABLED: salesEnabled ? "1" : "0",
         FISCAL_TEST_ORG_ID: "", FISCAL_TEST_CONFIGURATION_SECRET_ARN: "",
         FISCAL_DIAGNOSTIC_BUCKET: bucket.bucketName, TABLE_NAME: props.table.tableName,

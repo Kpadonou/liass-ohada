@@ -1,6 +1,7 @@
 import { SalesFiscalStatusSchema, type SalesInvoice } from '@liass-ohada/shared/sales';
 import { FiscalRepository } from '../../fiscal-compliance/core/fiscal-repository';
 import { SalesFiscalExecutionService } from '../../fiscal-compliance/core/sales-fiscal-execution';
+import { salesFiscalTestExecutionEnabled } from '../../fiscal-compliance/core/sales-test-activation';
 /** Read DTO only, never persisted into immutable Sales source. Route supplies SALES_READ authorization. */
 export async function salesFiscalStatus(orgId: string, invoice: SalesInvoice) {
   if (invoice.status !== 'ISSUED') return undefined;
@@ -19,9 +20,7 @@ export async function salesFiscalStatus(orgId: string, invoice: SalesInvoice) {
       if (!inputs.buyerIdentity) diagnostics.push('BUYER_REQUIRED');
       if (!inputs.operator) diagnostics.push('OPERATOR_REQUIRED');
       if (certification.preparationSnapshot.readiness.issues.some(issue => ['FISCAL_PROFILE_MISSING', 'SELLER_IFU_MISSING', 'SELLER_LEGAL_IDENTITY_INCOMPLETE', 'CONNECTION_MISSING', 'CREDENTIAL_REFERENCE_MISSING', 'CONNECTION_NIM_MISSING'].includes(issue.code))) diagnostics.push('SETTINGS_REQUIRED');
-      const activationAvailable = process.env.SALES_FISCAL_TEST_AVAILABLE === '1' &&
-        !!process.env.SALES_FISCAL_TEST_ORG_ID && process.env.SALES_FISCAL_TEST_ORG_ID === orgId &&
-        !!process.env.SALES_FISCAL_A05_APPROVAL_REFERENCE && !!process.env.SALES_FISCAL_B01_ACCEPTANCE_REFERENCE;
+      const activationAvailable = salesFiscalTestExecutionEnabled(orgId);
       if (!activationAvailable) diagnostics.push('PROVIDER_DISABLED');
       return SalesFiscalStatusSchema.parse({ status: certification.preparationSnapshot.readiness.localInputsComplete ? 'PREPARED' : 'BLOCKED', diagnostics, environment: 'TEST', activationAvailable });
     }
@@ -29,7 +28,7 @@ export async function salesFiscalStatus(orgId: string, invoice: SalesInvoice) {
     const code = recovery?.diagnostic;
     const diagnostic = code === 'FISCAL_BUYER_REQUIRED' ? 'BUYER_REQUIRED' : code === 'FISCAL_OPERATOR_REQUIRED' ? 'OPERATOR_REQUIRED' : code === 'FISCAL_PAYMENT_DECLARATION_INCOMPLETE' ? 'PAYMENT_REQUIRED'
       : code === 'FISCAL_TEST_POLICY_REQUIRED' ? 'SETTINGS_REQUIRED'
-      : code === 'PREPARATION_TEMPORARILY_UNAVAILABLE' || !code ? 'RETRY_REQUIRED' : 'EVIDENCE_INVALID';
+      : ['PREPARATION_TEMPORARILY_UNAVAILABLE', 'FISCAL_EXECUTION_QUEUED', 'FISCAL_EXECUTION_DISPATCH_FAILED'].includes(code ?? '') || !code ? 'RETRY_REQUIRED' : 'EVIDENCE_INVALID';
     return SalesFiscalStatusSchema.parse({ status: diagnostic === 'RETRY_REQUIRED' ? 'PENDING' : 'BLOCKED', diagnostics: [diagnostic], environment: 'TEST' });
   } catch {
     return SalesFiscalStatusSchema.parse({ status: 'BLOCKED', diagnostics: ['EVIDENCE_INVALID'], environment: 'TEST' });
