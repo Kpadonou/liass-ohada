@@ -34,32 +34,39 @@
       @if (isBenin) { <mat-hint>{{ 'SALES.CUSTOMERS.FORM.BJ_IFU_HINT' | transloco }}</mat-hint> }
       @if (form.controls.taxIdentifier.hasError('pattern')) { <mat-error>{{ 'SALES.CUSTOMERS.FORM.BJ_IFU_ERROR' | transloco }}</mat-error> }
     </mat-form-field>
-    <h3 class="sm:col-span-2 text-sm font-semibold text-app-text">{{ 'SALES.CUSTOMERS.FORM.BILLING_ADDRESS' | transloco }}</h3>
-    <mat-form-field appearance="outline" class="sm:col-span-2">
-      <mat-label>{{ 'SALES.CUSTOMERS.FORM.ADDRESS_LINE_1' | transloco }}</mat-label>
-      <input matInput formControlName="line1" autocomplete="address-line1" />
-    </mat-form-field>
-    <mat-form-field appearance="outline" class="sm:col-span-2">
-      <mat-label>{{ 'SALES.CUSTOMERS.FORM.ADDRESS_LINE_2' | transloco }}</mat-label>
-      <input matInput formControlName="line2" autocomplete="address-line2" />
-    </mat-form-field>
-    <mat-form-field appearance="outline">
-      <mat-label>{{ 'SALES.CUSTOMERS.FORM.CITY' | transloco }}</mat-label>
-      <input matInput formControlName="city" autocomplete="address-level2" />
-    </mat-form-field>
-    <mat-form-field appearance="outline">
-      <mat-label>{{ 'SALES.CUSTOMERS.FORM.POSTAL_CODE' | transloco }}</mat-label>
-      <input matInput formControlName="postalCode" autocomplete="postal-code" />
-    </mat-form-field>
-    <mat-form-field appearance="outline" class="sm:col-span-2">
-      <mat-label>{{ 'SALES.CUSTOMERS.FORM.COUNTRY' | transloco }}</mat-label>
-      <mat-select formControlName="country">
-        <mat-option value="">{{ 'SALES.CUSTOMERS.FORM.NO_COUNTRY' | transloco }}</mat-option>
-        @for (country of ['BJ','TG','CI','SN','BF','ML','NE','CM','CG','GA','TD','CF','GN','GW','GQ','CD','KM']; track country) {
-          <mat-option [value]="country">{{ ('SALES.CUSTOMERS.COUNTRIES.' + country) | transloco }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+    <mat-expansion-panel class="sm:col-span-2 mat-elevation-z0">
+      <mat-expansion-panel-header>
+        <mat-panel-title>{{ 'SALES.CUSTOMERS.FORM.BILLING_ADDRESS' | transloco }}</mat-panel-title>
+        <mat-panel-description>{{ 'SALES.CUSTOMERS.FORM.BILLING_ADDRESS_OPTIONAL' | transloco }}</mat-panel-description>
+      </mat-expansion-panel-header>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <mat-form-field appearance="outline" class="sm:col-span-2">
+          <mat-label>{{ 'SALES.CUSTOMERS.FORM.ADDRESS_LINE_1' | transloco }}</mat-label>
+          <input matInput formControlName="line1" autocomplete="address-line1" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="sm:col-span-2">
+          <mat-label>{{ 'SALES.CUSTOMERS.FORM.ADDRESS_LINE_2' | transloco }}</mat-label>
+          <input matInput formControlName="line2" autocomplete="address-line2" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'SALES.CUSTOMERS.FORM.CITY' | transloco }}</mat-label>
+          <input matInput formControlName="city" autocomplete="address-level2" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'SALES.CUSTOMERS.FORM.POSTAL_CODE' | transloco }}</mat-label>
+          <input matInput formControlName="postalCode" autocomplete="postal-code" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="sm:col-span-2">
+          <mat-label>{{ 'SALES.CUSTOMERS.FORM.COUNTRY' | transloco }}</mat-label>
+          <mat-select formControlName="country">
+            <mat-option value="">{{ 'SALES.CUSTOMERS.FORM.NO_COUNTRY' | transloco }}</mat-option>
+            @for (country of ['BJ','TG','CI','SN','BF','ML','NE','CM','CG','GA','TD','CF','GN','GW','GQ','CD','KM']; track country) {
+              <mat-option [value]="country">{{ ('SALES.CUSTOMERS.COUNTRIES.' + country) | transloco }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+    </mat-expansion-panel>
     @if (errorMessage()) {
       <p class="sm:col-span-2 rounded-app-control border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/25 dark:text-red-200" role="alert">{{ errorMessage() }}</p>
     }

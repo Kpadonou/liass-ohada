@@ -71,6 +71,7 @@ describe("SalesInvoiceService", () => {
     jest.spyOn(SalesSettingsService, "getSalesSettings").mockResolvedValue({
       orgId: "org-123",
       defaultCurrency: "XOF",
+      enabledCurrencies: ["XOF", "USD", "EUR"],
       version: 1,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -281,13 +282,14 @@ describe("SalesInvoiceService", () => {
       total: "0",
       version: 1,
     });
-    expect(SalesSettingsService.getSalesSettings).not.toHaveBeenCalled();
+    expect(SalesSettingsService.getSalesSettings).toHaveBeenCalledTimes(1);
 
     const defaulted = await SalesInvoiceService.create("org-123", "user-1", {});
     expect(defaulted.currency).toBe("XOF");
     expect(SalesSettingsService.getSalesSettings).toHaveBeenCalledWith(
       "org-123",
     );
+    expect(SalesSettingsService.getSalesSettings).toHaveBeenCalledTimes(2);
   });
 
   test("fails cleanly when settings are missing or contain unsupported currency", async () => {
@@ -300,6 +302,7 @@ describe("SalesInvoiceService", () => {
     jest.spyOn(SalesSettingsService, "getSalesSettings").mockResolvedValueOnce({
       orgId: "org-123",
       defaultCurrency: "ZZZ",
+      enabledCurrencies: ["ZZZ"],
       version: 1,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -999,6 +1002,10 @@ describe('Sales complete draft composer', () => {
     jest.spyOn(SalesCatalogItemService, 'get').mockResolvedValue({ ...item, referenceSellingPrice: { amount: '10.01', currency: 'EUR' }, fiscalClassification: { group: 'B', status: 'DECLARED' } });
     jest.spyOn(SalesInvoiceRepository, 'create').mockResolvedValue();
     jest.spyOn(SalesInvoiceRepository, 'update').mockResolvedValue();
+    jest.spyOn(SalesSettingsService, 'getSalesSettings').mockResolvedValue({
+      orgId: 'org-123', defaultCurrency: 'XOF', enabledCurrencies: ['XOF', 'EUR', 'USD'],
+      version: 1, createdAt: timestamp, updatedAt: timestamp,
+    });
   });
   test('creates all lines, catalog provenance and calculated totals in one write; exact retry returns saved result', async () => {
     const get = jest.spyOn(SalesInvoiceRepository, 'get').mockResolvedValue(undefined);
@@ -1040,6 +1047,18 @@ describe('Sales complete draft composer', () => {
     jest.spyOn(SalesCatalogItemService, 'get').mockRejectedValue(new Error('unavailable'));
     await expect(SalesInvoiceService.create('org-123', 'user-1', { clientRequestId, currency: 'EUR', lines: [line] })).rejects.toThrow('unavailable');
     expect(SalesInvoiceRepository.create).not.toHaveBeenCalled();
+  });
+  test('resolves an explicitly saved additional TTC catalog price in invoice currency', async () => {
+    jest.spyOn(SalesInvoiceRepository, 'get').mockResolvedValue(undefined);
+    jest.spyOn(SalesCatalogItemService, 'get').mockResolvedValue({
+      ...item,
+      referenceSellingPrice: { amount: '10000', currency: 'XOF' },
+      additionalSellingPrices: [{ amount: '12.5', currency: 'EUR' }],
+    });
+    const invoice = await SalesInvoiceService.create('org-123', 'user-1', {
+      clientRequestId, currency: 'EUR', lines: [line],
+    });
+    expect(invoice.lines[0]).toMatchObject({ unitPrice: '12.5', sellingPrice: { amount: '12.5', taxBasis: 'INCLUSIVE' }, total: '31.25' });
   });
   test('keeps the captured catalog terms after a rename, repricing and reclassification', async () => {
     let saved: SalesInvoice | undefined;

@@ -509,6 +509,7 @@
       "SALES_CUSTOMERS": "Clients",
       "SALES_ITEMS": "Articles & services",
       "SALES_INVOICES": "Factures",
+      "SALES_SETTINGS": "Paramètres des ventes",
       "SECTION_LABEL": "Espace",
       "SYCEBNL_BADGE": "SYCEBNL",
       "THIRD_PARTIES": "Tiers",
@@ -540,6 +541,7 @@
       "SALES_CUSTOMERS": "Clients",
       "SALES_ITEMS": "Articles & services",
       "SALES_INVOICES": "Factures",
+      "SALES_SETTINGS": "Paramètres des ventes",
       "THIRD_PARTIES": "Tiers",
       "TRIAL_BALANCE": "Balance"
     },
@@ -3762,6 +3764,7 @@
         "PHONE": "Téléphone",
         "TAX_IDENTIFIER": "Identifiant fiscal",
         "BILLING_ADDRESS": "Adresse de facturation",
+        "BILLING_ADDRESS_OPTIONAL": "Facultatif",
         "ADDRESS_LINE_1": "Adresse",
         "ADDRESS_LINE_2": "Complément d’adresse",
         "CITY": "Ville",
@@ -3878,6 +3881,15 @@
         "UNIT": "Unité",
         "UNIT_PLACEHOLDER": "Rechercher une unité",
         "UNIT_HINT": "Choisissez une unité standard. Une unité historique non référencée est conservée tant que vous ne la remplacez pas.",
+        "PRIMARY_TTC_PRICE": "Prix de vente TTC principal",
+        "PRIMARY_TTC_HINT": "Ce prix utilise la devise par défaut de l’organisation.",
+        "ADDITIONAL_PRICES": "Prix dans d’autres devises",
+        "ADDITIONAL_PRICES_HINT": "Les prix facultatifs sont enregistrés tels que saisis, sans conversion.",
+        "PRICE_CURRENCY": "Devise",
+        "PRICE_CURRENCY_PLACEHOLDER": "Rechercher une devise",
+        "ADDITIONAL_TTC_PRICE": "Prix TTC",
+        "REMOVE_PRICE": "Supprimer ce prix en devise",
+        "ADD_PRICE": "Ajouter un prix en devise",
         "EXISTING_UNIT": "unité actuelle",
         "MAX_LENGTH": "Maximum {{count}} caractères."
       },
@@ -3925,6 +3937,21 @@
         "STATUS_FAILED": "Le statut de l’article ou du service n’a pas pu être modifié.",
         "CONFLICT": "Cet article ou service a été modifié entre-temps. Les informations ont été actualisées ; vérifiez vos modifications avant de réessayer."
       }
+    },
+    "SETTINGS": {
+      "EYEBROW": "Ventes",
+      "TITLE": "Paramètres des ventes",
+      "SUBTITLE": "Choisissez les devises disponibles pour les prix du catalogue et les factures.",
+      "ACCESS": { "UNAVAILABLE": "Votre accès aux ventes ne permet pas d’afficher ces paramètres." },
+      "ENABLED_CURRENCIES": "Devises activées",
+      "ENABLED_HINT": "Seules les devises activées peuvent être utilisées pour les nouveaux prix et factures.",
+      "DEFAULT_CURRENCY": "Devise par défaut de l’organisation",
+      "DEFAULT_HINT": "Les nouveaux prix du catalogue et les factures utilisent cette devise par défaut.",
+      "LOADING": "Chargement des paramètres de devise…",
+      "LOAD_FAILED": "Les paramètres de devise des ventes n’ont pas pu être chargés.",
+      "SAVE_FAILED": "Les paramètres de devise des ventes n’ont pas pu être enregistrés.",
+      "SAVED": "Paramètres de devise des ventes enregistrés.",
+      "READ_ONLY": "Vous disposez d’un accès en lecture seule à ces paramètres."
     },
     "INVOICES": {
       "PAGE": {
@@ -4462,6 +4489,7 @@
       "CREATE_ITEM": "Créer un article ou service",
       "STALE_ITEM": "L’article a changé dans le catalogue. Vérifiez son nouveau prix et sélectionnez-le à nouveau avant d’enregistrer.",
       "PRICE_CURRENCY_MISMATCH": "Le prix TTC de cet article n’est pas disponible dans la devise de la facture.",
+      "CURRENCY_LOCKED_HINT": "La devise est fixée dès qu’une ligne est sélectionnée.",
       "SAVE_TO_REFRESH_RULE": "Une règle approuvée est disponible. Enregistrez le brouillon pour actualiser les montants, puis vérifiez-les avant l’émission."
     }
   },

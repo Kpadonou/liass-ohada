@@ -225,6 +225,8 @@
   "SALES_CUSTOMER_INACTIVE": "Un client inactif ne peut pas être sélectionné.",
   "SALES_ITEM_INACTIVE": "Un article ou service inactif ne peut pas être sélectionné.",
   "SALES_SETTINGS_NOT_FOUND": "Les paramètres de vente ne sont pas configurés pour cette organisation.",
+  "SALES_SETTINGS_VERSION_CONFLICT": "Les devises de vente ont changé. Actualisez-les et vérifiez votre sélection avant de réessayer.",
+  "SALES_CURRENCY_NOT_ENABLED": "Activez cette devise dans les paramètres de vente avant d'utiliser son prix catalogue.",
   "UNSUPPORTED_CURRENCY": "La devise sélectionnée n'est pas prise en charge.",
   "INVOICE_CURRENCY_LOCKED": "La devise ne peut plus être modifiée après l'ajout d'une ligne.",
   "MAX_INVOICE_LINES_EXCEEDED": "Un brouillon de facture ne peut pas contenir plus de 100 lignes.",

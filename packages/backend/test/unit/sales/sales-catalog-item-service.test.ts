@@ -3,6 +3,7 @@ import {
   SalesCatalogItemRepository,
   SalesCatalogItemWriteConflictError,
 } from "@/lambda/domains/sales/catalog/sales-catalog-item-repository";
+import { SalesSettingsService } from "@/lambda/domains/sales/settings/sales-settings-service";
 
 const timestamp = "2026-08-28T10:00:00.000Z";
 const catalogItem = {
@@ -20,6 +21,10 @@ describe("SalesCatalogItemService", () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     jest.spyOn(console, "info").mockImplementation(() => undefined);
+    jest.spyOn(SalesSettingsService, "getSalesSettings").mockResolvedValue({
+      orgId: "org-123", defaultCurrency: "XOF", enabledCurrencies: ["XOF", "USD"],
+      version: 1, createdAt: timestamp, updatedAt: timestamp,
+    });
   });
 
   test.each(["PRODUCT", "SERVICE"] as const)(
@@ -48,6 +53,22 @@ describe("SalesCatalogItemService", () => {
       expect(create).toHaveBeenCalledWith("org-123", result);
     },
   );
+
+  test("stores additional TTC prices only in enabled currencies", async () => {
+    const create = jest.spyOn(SalesCatalogItemRepository, "create").mockResolvedValue();
+    const result = await SalesCatalogItemService.create("org-123", "user-1", {
+      itemType: "SERVICE", name: "Conseil", unit: "Heure",
+      referenceSellingPrice: { amount: "100", currency: "XOF" },
+      additionalSellingPrices: [{ amount: "2.5", currency: "USD" }],
+    });
+    expect(result.additionalSellingPrices).toEqual([{ amount: "2.5", currency: "USD" }]);
+    expect(create).toHaveBeenCalledWith("org-123", result);
+    await expect(SalesCatalogItemService.create("org-123", "user-1", {
+      itemType: "SERVICE", name: "Conseil", unit: "Heure",
+      referenceSellingPrice: { amount: "100", currency: "XOF" },
+      additionalSellingPrices: [{ amount: "3", currency: "EUR" }],
+    })).rejects.toMatchObject({ messageCode: "SALES_CURRENCY_NOT_ENABLED" });
+  });
 
   test("returns canonical not-found for missing reads and mutations", async () => {
     jest.spyOn(SalesCatalogItemRepository, "get").mockResolvedValue(undefined);

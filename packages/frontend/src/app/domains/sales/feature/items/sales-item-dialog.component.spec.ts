@@ -59,6 +59,7 @@ describe('SalesItemDialogComponent', () => {
       expectedVersion: 7,
       fiscalClassification: null,
       referenceSellingPrice: { amount: '100', currency: 'XOF' },
+      additionalSellingPrices: [],
       itemType: 'SERVICE',
       name: 'Conseil premium',
       unit: 'Heure'
@@ -124,6 +125,20 @@ describe('SalesItemDialogComponent', () => {
     }));
     expect(dialogRef.close).toHaveBeenCalledWith(expect.objectContaining({ id: 'SI-NEW' }));
   });
+  it('stores an additional explicit TTC price in an enabled currency without conversion', async () => {
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { mode: 'create', currency: 'XOF', enabledCurrencies: ['XOF', 'USD'] } });
+    api.create.mockResolvedValue({ data: item({ id: 'SI-MULTI' }), message: null });
+    const fixture = TestBed.createComponent(SalesItemDialogComponent);
+    const component = fixture.componentInstance;
+    component['form'].patchValue({ name: 'Multi-currency service', unit: 'HOUR', referencePrice: '24000' });
+    component['addSellingPrice']();
+    component['form'].controls.additionalSellingPrices.at(0).patchValue({ currency: 'USD', amount: '17.25' });
+    await component['submit']();
+    expect(api.create).toHaveBeenCalledWith(expect.objectContaining({
+      referenceSellingPrice: { amount: '24000', currency: 'XOF' },
+      additionalSellingPrices: [{ amount: '17.25', currency: 'USD' }],
+    }));
+  });
 });
 
 function item(overrides: Partial<SalesCatalogItem> = {}): SalesCatalogItem {
@@ -143,6 +158,10 @@ const translations = {
     FORM: {
       DESCRIPTION: 'Description', TYPE: 'Type', MAX_LENGTH: 'Maximum length exceeded.', NAME: 'Name',
       UNIT: 'Unit', UNIT_HINT: 'Choose a standard unit.', UNIT_PLACEHOLDER: 'Search for a unit', EXISTING_UNIT: 'current unit'
+      , PRIMARY_TTC_PRICE: 'Primary TTC selling price', PRIMARY_TTC_HINT: 'Organization default currency.',
+      ADDITIONAL_PRICES: 'Additional currency prices', ADDITIONAL_PRICES_HINT: 'No conversion.',
+      PRICE_CURRENCY: 'Currency', PRICE_CURRENCY_PLACEHOLDER: 'Search currency', ADDITIONAL_TTC_PRICE: 'TTC price',
+      REMOVE_PRICE: 'Remove price', ADD_PRICE: 'Add price'
     },
     UNITS: { UNIT: 'Unit', PIECE: 'Piece', PACK: 'Pack', BOX: 'Box', KG: 'Kilogram', G: 'Gram', TON: 'Tonne', L: 'Litre', ML: 'Millilitre', M: 'Metre', M2: 'Square metre', M3: 'Cubic metre', HOUR: 'Hour', DAY: 'Day', MONTH: 'Month', SERVICE: 'Service', SESSION: 'Session', TRIP: 'Trip' },
     NOTIFICATIONS: { CREATED: 'Item created.', UPDATED: 'Item updated.' },

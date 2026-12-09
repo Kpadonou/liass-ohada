@@ -20,6 +20,7 @@ import { LiassStatusChipComponent } from '../../../../shared/ui/status-chip/stat
 import { SalesCapabilities } from '../../data-access/sales-capabilities';
 import { SalesItemsApi } from '../../data-access/sales-items.api';
 import { SalesItemsQueries } from '../../data-access/sales-items.queries';
+import { SalesSettingsQueries } from '../../data-access/sales-settings.queries';
 import { salesUnitLabel } from '../../utils/sales-unit-label';
 import { SalesItemDialogComponent } from './sales-item-dialog.component';
 
@@ -38,6 +39,7 @@ export class SalesItemsPage {
   private readonly notification = inject(NotificationService);
   private readonly productAccess = inject(ProductAccessState);
   private readonly queries = inject(SalesItemsQueries);
+  private readonly settingsQueries = inject(SalesSettingsQueries);
   private readonly queryClient = inject(QueryClient);
   private readonly transloco = inject(TranslocoService);
 
@@ -47,6 +49,7 @@ export class SalesItemsPage {
   protected readonly availability = computed(() => this.productAccess.availability('SALES'));
   protected readonly canLoad = computed(() => this.availability() === 'AVAILABLE' && this.capabilities.canRead());
   protected readonly itemsQuery = injectQuery(() => this.queries.list({ limit: PAGE_SIZE, cursor: this.cursor() }, this.canLoad()));
+  protected readonly settingsQuery = injectQuery(() => this.settingsQueries.settings(this.canLoad()));
   protected readonly items = computed(() => this.itemsQuery.data()?.items ?? []);
   protected readonly hasPrevious = computed(() => this.cursorHistory().length > 0);
   protected readonly hasNext = computed(() => !!this.itemsQuery.data()?.nextCursor);
@@ -71,10 +74,21 @@ export class SalesItemsPage {
     this.cursor.set(previous || undefined);
   }
 
-  protected openCreate(): void { if (this.capabilities.canWrite()) this.openForm({ mode: 'create' }); }
+  protected openCreate(): void {
+    if (!this.capabilities.canWrite()) return;
+    if (!this.settingsQuery.data()) {
+      this.notification.error(this.transloco.translate('SALES.SETTINGS.LOAD_FAILED'));
+      return;
+    }
+    this.openForm({ mode: 'create' });
+  }
 
   protected async openEdit(item: SalesCatalogItem): Promise<void> {
     if (!this.capabilities.canWrite()) return;
+    if (!this.settingsQuery.data()) {
+      this.notification.error(this.transloco.translate('SALES.SETTINGS.LOAD_FAILED'));
+      return;
+    }
     try {
       const current = await this.queryClient.fetchQuery(this.queries.detail(item.id));
       this.openForm({ mode: 'edit', item: current });
@@ -105,8 +119,10 @@ export class SalesItemsPage {
   protected retry(): void { void this.itemsQuery.refetch(); }
 
   private openForm(data: { mode: 'create' | 'edit'; item?: SalesCatalogItem }): void {
+    const settings = this.settingsQuery.data()?.settings;
+    if (!settings) return;
     this.dialog.open(SalesItemDialogComponent, {
-      data,
+      data: { ...data, currency: settings.defaultCurrency, enabledCurrencies: settings.enabledCurrencies },
       panelClass: 'liass-dialog-panel',
       width: '680px',
       maxWidth: 'calc(100vw - 24px)',

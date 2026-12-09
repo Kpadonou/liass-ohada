@@ -19,7 +19,9 @@
       <p role="alert">{{ 'SALES.COMPOSER.LOAD_FAILED' | transloco }}</p>
       <liass-button variant="outline" (pressed)="reload()">{{ 'COMMON.ACTIONS.RETRY' | transloco }}</liass-button>
     } @else {
-      <form [formGroup]="form" class="space-y-5" (ngSubmit)="save()">
+      @if (settingsQuery.isPending()) { <p role="status">{{ 'SALES.SETTINGS.LOADING' | transloco }}</p> }
+      @else if (settingsQuery.isError()) { <p role="alert">{{ 'SALES.SETTINGS.LOAD_FAILED' | transloco }}</p><liass-button variant="outline" (pressed)="settingsQuery.refetch()">{{ 'COMMON.ACTIONS.RETRY' | transloco }}</liass-button> }
+      @else { <form [formGroup]="form" class="space-y-5" (ngSubmit)="save()">
         <div class="grid gap-3 border-b border-app-border pb-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
           <div class="min-w-0">
             <liass-searchable-select formControlName="customerId" labelKey="SALES.COMPOSER.CUSTOMER"
@@ -40,10 +42,13 @@
               <liass-button variant="ghost" (pressed)="nextCustomers()">{{ (customersQuery.data()?.nextCursor ? 'COMMON.ACTIONS.NEXT' : 'SALES.COMPOSER.FIRST_PAGE') | transloco }}</liass-button>
             }
           </div>
-          <p class="text-sm text-app-text-secondary sm:text-right">
-            {{ 'SALES.INVOICES.FIELDS.CURRENCY' | transloco }}
-            <strong class="ml-1 font-semibold text-app-text">{{ form.controls.currency.value }}</strong>
-          </p>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="sm:w-48">
+            <mat-label>{{ 'SALES.INVOICES.FIELDS.CURRENCY' | transloco }}</mat-label>
+            <mat-select formControlName="currency">
+              @for (currency of enabledCurrencies(); track currency) { <mat-option [value]="currency">{{ currency }}</mat-option> }
+            </mat-select>
+            @if (currencyLocked()) { <mat-hint>{{ 'SALES.COMPOSER.CURRENCY_LOCKED_HINT' | transloco }}</mat-hint> }
+          </mat-form-field>
         </div>
 
         <section formArrayName="lines" [attr.aria-label]="'SALES.COMPOSER.LINES' | transloco">
@@ -154,7 +159,7 @@
             {{ 'SALES.INVOICES.ACTIONS.ISSUE' | transloco }}
           </liass-button>
         </div>
-      </form>
+      </form> }
     }
   </liass-card>
 </div>

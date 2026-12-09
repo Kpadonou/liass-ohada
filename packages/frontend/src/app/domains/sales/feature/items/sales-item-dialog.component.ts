@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -29,11 +30,12 @@ export interface SalesItemDialogData {
   mode: 'create' | 'edit';
   item?: SalesCatalogItem;
   currency?: string;
+  enabledCurrencies?: string[];
 }
 
 @Component({
   selector: 'liass-sales-item-dialog',
-  imports: [LiassButtonComponent, LiassSearchableSelectComponent, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, ReactiveFormsModule, TranslocoModule],
+  imports: [LiassButtonComponent, LiassSearchableSelectComponent, MatDialogModule, MatExpansionModule, MatFormFieldModule, MatInputModule, MatSelectModule, ReactiveFormsModule, TranslocoModule],
   templateUrl: './sales-item-dialog.component.html'
 })
 export class SalesItemDialogComponent {
@@ -45,7 +47,7 @@ export class SalesItemDialogComponent {
   private readonly queryClient = inject(QueryClient);
   private readonly queries = inject(SalesItemsQueries);
   private readonly transloco = inject(TranslocoService);
-  private readonly formBuilder = inject(FormBuilder);
+  private readonly formBuilder = inject(FormBuilder).nonNullable;
 
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly submitting = signal(false);
@@ -69,14 +71,27 @@ export class SalesItemDialogComponent {
     return options;
   });
   private readonly authoritativeItem = signal(this.data.item);
-  protected readonly form = this.formBuilder.nonNullable.group({
+  protected readonly form = this.formBuilder.group({
     referencePrice: [this.data.item?.referenceSellingPrice?.amount ?? '', [Validators.required, Validators.pattern(/^(0|[1-9]\d{0,17})(\.\d{1,6})?$/)]],
-    referenceCurrency: [this.data.item?.referenceSellingPrice?.currency ?? this.data.currency ?? 'XOF', Validators.pattern(/^[A-Z]{3}$/)],
+    additionalSellingPrices: this.formBuilder.array((this.data.item?.additionalSellingPrices ?? []).map((price) => this.priceForm(price.currency, price.amount))),
     fiscalGroup: [this.data.item?.fiscalClassification?.group ?? ''],
     itemType: [this.data.item?.itemType ?? 'PRODUCT', Validators.required],
     name: [this.data.item?.name ?? '', [Validators.required, Validators.maxLength(160)]],
     unit: [this.data.item?.unit ?? '', [Validators.required, Validators.maxLength(80)]]
   });
+  protected readonly primaryCurrency = computed(() => this.authoritativeItem()?.referenceSellingPrice?.currency ?? this.data.currency ?? 'XOF');
+  protected readonly availableCurrencies = [...new Set(this.data.enabledCurrencies ?? [this.data.currency ?? 'XOF'])];
+  protected unusedCurrencies(): string[] { return this.availableCurrencies.filter((currency) =>
+    currency !== this.primaryCurrency() && !this.form.controls.additionalSellingPrices.controls.some((price) => price.controls.currency.value === currency),
+  ); }
+  protected currencyOptions(index: number): LiassSearchableSelectOption[] {
+    const current = this.form.controls.additionalSellingPrices.at(index).controls.currency.value;
+    const usedByOtherRows = new Set(this.form.controls.additionalSellingPrices.controls
+      .filter((_price, row) => row !== index)
+      .map((price) => price.controls.currency.value));
+    return [...new Set([...this.availableCurrencies.filter((currency) => currency !== this.primaryCurrency() && !usedByOtherRows.has(currency)), ...(current ? [current] : [])])]
+      .map((currency) => ({ value: currency, label: currency }));
+  }
 
   protected async submit(): Promise<void> {
     if (this.form.invalid || this.submitting()) {
@@ -109,11 +124,20 @@ export class SalesItemDialogComponent {
 
   protected cancel(): void { if (!this.submitting()) this.dialogRef.close(null); }
 
+  protected addSellingPrice(): void {
+    if (this.unusedCurrencies().length) this.form.controls.additionalSellingPrices.push(this.priceForm());
+  }
+
+  protected removeSellingPrice(index: number): void {
+    this.form.controls.additionalSellingPrices.removeAt(index);
+  }
+
   private createPayload(): CreateSalesCatalogItemRequest {
     const raw = this.form.getRawValue();
     return {
       itemType: raw.itemType as SalesCatalogItemType,
-      referenceSellingPrice: { amount: raw.referencePrice, currency: raw.referenceCurrency },
+      referenceSellingPrice: { amount: raw.referencePrice, currency: this.primaryCurrency() },
+      additionalSellingPrices: raw.additionalSellingPrices.map((price) => ({ amount: price.amount, currency: price.currency })),
       fiscalClassification: raw.fiscalGroup ? { group: raw.fiscalGroup as 'A' | 'B', status: 'DECLARED' } : null,
       name: raw.name.trim(),
       unit: raw.unit.trim()
@@ -130,16 +154,26 @@ export class SalesItemDialogComponent {
     try {
       const current = await this.queryClient.fetchQuery(this.queries.detail(itemId));
       this.authoritativeItem.set(current);
+      this.form.controls.additionalSellingPrices.clear();
+      for (const price of current.additionalSellingPrices ?? []) {
+        this.form.controls.additionalSellingPrices.push(this.priceForm(price.currency, price.amount));
+      }
       this.form.reset({
         referencePrice: current.referenceSellingPrice?.amount ?? '',
-        referenceCurrency: current.referenceSellingPrice?.currency ?? 'XOF',
         fiscalGroup: current.fiscalClassification?.group ?? '',
         itemType: current.itemType,
         name: current.name,
-        unit: current.unit ?? ''
+        unit: current.unit ?? '',
       });
     } catch {
       // The conflict remains visible and the dialog stays open if refresh also fails.
     }
+  }
+
+  private priceForm(currency = '', amount = '') {
+    return this.formBuilder.group({
+      amount: [amount, [Validators.required, Validators.pattern(/^(0|[1-9]\d{0,17})(\.\d{1,6})?$/)]],
+      currency: [currency, Validators.required],
+    });
   }
 }

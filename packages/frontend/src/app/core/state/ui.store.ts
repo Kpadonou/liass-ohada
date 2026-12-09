@@ -32,6 +32,7 @@ export type AppPage =
   | 'sales.customers'
   | 'sales.items'
   | 'sales.invoices'
+  | 'sales.settings'
   | 'restaurants'
   | 'reports'
   | 'administration';

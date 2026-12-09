@@ -40,6 +40,7 @@ const pageLabelKeys: Record<AppPage, string> = {
   'sales.customers': 'SHELL.PAGES.SALES_CUSTOMERS',
   'sales.items': 'SHELL.PAGES.SALES_ITEMS',
   'sales.invoices': 'SHELL.PAGES.SALES_INVOICES',
+  'sales.settings': 'SHELL.NAV.SALES_SETTINGS',
   treasury: 'SHELL.NAV.TREASURY',
 };
 const cabinetOperationsPages = new Set<AppPage>([

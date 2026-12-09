@@ -3,8 +3,8 @@
     [eyebrow]="'SALES.ITEMS.PAGE.EYEBROW' | transloco"
     [title]="'SALES.ITEMS.PAGE.TITLE' | transloco"
     [subtitle]="'SALES.ITEMS.PAGE.SUBTITLE' | transloco"
-    [actionIcon]="capabilities.canWrite() && canLoad() ? 'add_box' : null"
-    [actionLabel]="capabilities.canWrite() && canLoad() ? ('SALES.ITEMS.ACTIONS.CREATE' | transloco) : null"
+    [actionIcon]="capabilities.canWrite() && canLoad() && settingsQuery.data() ? 'add_box' : null"
+    [actionLabel]="capabilities.canWrite() && canLoad() && settingsQuery.data() ? ('SALES.ITEMS.ACTIONS.CREATE' | transloco) : null"
     (actionTriggered)="openCreate()"
   />
 
@@ -24,6 +24,12 @@
     </liass-card>
   } @else {
     <liass-card [title]="'SALES.ITEMS.LIST.TITLE' | transloco" [description]="'SALES.ITEMS.LIST.DESCRIPTION' | transloco">
+      @if (settingsQuery.isError()) {
+        <div class="mb-4 flex flex-col gap-3 rounded-app-card border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950/25 dark:text-red-200 sm:flex-row sm:items-center sm:justify-between" role="alert">
+          <span class="text-sm">{{ 'SALES.SETTINGS.LOAD_FAILED' | transloco }}</span>
+          <liass-button tone="danger" variant="outline" size="sm" icon="refresh" (pressed)="settingsQuery.refetch()">{{ 'COMMON.ACTIONS.RETRY' | transloco }}</liass-button>
+        </div>
+      }
       @if (itemsQuery.isPending()) {
         <div class="space-y-3" role="status" aria-busy="true">
           <p class="text-sm font-medium text-app-text-secondary">{{ 'SALES.ITEMS.LOADING' | transloco }}</p>
@@ -41,7 +47,7 @@
           <mat-icon class="text-brand-600" aria-hidden="true">category</mat-icon>
           <p class="mt-2 font-semibold text-app-text">{{ 'SALES.ITEMS.EMPTY.TITLE' | transloco }}</p>
           <p class="mx-auto mt-1 max-w-lg text-sm leading-6 text-app-text-secondary">{{ 'SALES.ITEMS.EMPTY.DESCRIPTION' | transloco }}</p>
-          @if (capabilities.canWrite()) {
+          @if (capabilities.canWrite() && settingsQuery.data()) {
             <div class="mt-4"><liass-button tone="brand" variant="solid" icon="add_box" (pressed)="openCreate()">{{ 'SALES.ITEMS.ACTIONS.CREATE' | transloco }}</liass-button></div>
           }
         </div>

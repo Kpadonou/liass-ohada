@@ -7,17 +7,6 @@
 
 <mat-dialog-content class="px-5 py-4 sm:px-6">
   <form class="grid gap-3 sm:grid-cols-2" [formGroup]="form" (ngSubmit)="submit()" id="sales-item-form">
-@if (isBenin) {
-    <mat-form-field appearance="outline" class="sm:col-span-2">
-      <mat-label>{{ 'SALES.ITEMS.FISCAL.LABEL' | transloco }}</mat-label>
-      <mat-select formControlName="fiscalGroup">
-        <mat-option value="">{{ 'SALES.ITEMS.FISCAL.NONE' | transloco }}</mat-option>
-        <mat-option value="A">A</mat-option>
-        <mat-option value="B">B</mat-option>
-      </mat-select>
-      <mat-hint>{{ 'SALES.ITEMS.FISCAL.HINT' | transloco }}</mat-hint>
-    </mat-form-field>
-}
     <mat-form-field appearance="outline">
       <mat-label>{{ 'SALES.ITEMS.FORM.TYPE' | transloco }}</mat-label>
       <mat-select formControlName="itemType">
@@ -40,8 +29,54 @@
         <p class="mt-1 px-3 text-xs text-danger-600" role="alert">{{ 'COMMON.VALIDATION.REQUIRED' | transloco }}</p>
       }
     </div>
-    <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'SALES.COMPOSER.REFERENCE_PRICE' | transloco }}</mat-label><input matInput formControlName="referencePrice" inputmode="decimal" /><mat-hint>{{ 'SALES.COMPOSER.REFERENCE_HINT' | transloco }}</mat-hint><mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error></mat-form-field>
-    <mat-form-field><mat-label>{{ 'SALES.INVOICES.FIELDS.CURRENCY' | transloco }}</mat-label><input matInput formControlName="referenceCurrency" maxlength="3" /><mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error></mat-form-field>
+    <section class="sm:col-span-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem] sm:items-start">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'SALES.ITEMS.FORM.PRIMARY_TTC_PRICE' | transloco }}</mat-label>
+        <input matInput formControlName="referencePrice" inputmode="decimal" />
+        <mat-hint>{{ 'SALES.ITEMS.FORM.PRIMARY_TTC_HINT' | transloco }}</mat-hint>
+        @if (form.controls.referencePrice.invalid && form.controls.referencePrice.touched) { <mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error> }
+      </mat-form-field>
+      <div class="px-3 pt-2 text-sm">
+        <p class="text-xs text-app-text-secondary">{{ 'SALES.INVOICES.FIELDS.CURRENCY' | transloco }}</p>
+        <p class="mt-1 font-semibold text-app-text">{{ primaryCurrency() }}</p>
+      </div>
+    </section>
+    @if (isBenin) {
+      <mat-form-field appearance="outline" class="sm:col-span-2">
+        <mat-label>{{ 'SALES.ITEMS.FISCAL.LABEL' | transloco }}</mat-label>
+        <mat-select formControlName="fiscalGroup">
+          <mat-option value="">{{ 'SALES.ITEMS.FISCAL.NONE' | transloco }}</mat-option>
+          <mat-option value="A">A</mat-option>
+          <mat-option value="B">B</mat-option>
+        </mat-select>
+        <mat-hint>{{ 'SALES.ITEMS.FISCAL.HINT' | transloco }}</mat-hint>
+      </mat-form-field>
+    }
+    @if (availableCurrencies.length > 1 || form.controls.additionalSellingPrices.length) {
+      <mat-expansion-panel class="sm:col-span-2 mat-elevation-z0">
+        <mat-expansion-panel-header>
+          <mat-panel-title>{{ 'SALES.ITEMS.FORM.ADDITIONAL_PRICES' | transloco }}</mat-panel-title>
+          <mat-panel-description>{{ 'SALES.ITEMS.FORM.ADDITIONAL_PRICES_HINT' | transloco }}</mat-panel-description>
+        </mat-expansion-panel-header>
+        <div formArrayName="additionalSellingPrices" class="grid gap-3">
+          @for (price of form.controls.additionalSellingPrices.controls; track price; let index = $index) {
+            <div [formGroupName]="index" class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.5rem] sm:items-start">
+              <liass-searchable-select formControlName="currency" [options]="currencyOptions(index)"
+                labelKey="SALES.ITEMS.FORM.PRICE_CURRENCY" searchPlaceholderKey="SALES.ITEMS.FORM.PRICE_CURRENCY_PLACEHOLDER" />
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>{{ 'SALES.ITEMS.FORM.ADDITIONAL_TTC_PRICE' | transloco }}</mat-label>
+                <input matInput formControlName="amount" inputmode="decimal" />
+                @if (price.controls.amount.invalid && price.controls.amount.touched) { <mat-error>{{ 'SALES.COMPOSER.INVALID' | transloco }}</mat-error> }
+              </mat-form-field>
+              <liass-button size="icon" variant="ghost" tone="danger" icon="delete_outline" [ariaLabel]="'SALES.ITEMS.FORM.REMOVE_PRICE' | transloco" (pressed)="removeSellingPrice(index)" />
+            </div>
+          }
+        </div>
+        <liass-button class="mt-2" size="sm" variant="outline" icon="add" [disabled]="!unusedCurrencies().length" (pressed)="addSellingPrice()">
+          {{ 'SALES.ITEMS.FORM.ADD_PRICE' | transloco }}
+        </liass-button>
+      </mat-expansion-panel>
+    }
     @if (errorMessage()) {
       <p class="sm:col-span-2 rounded-app-control border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/25 dark:text-red-200" role="alert">{{ errorMessage() }}</p>
     }

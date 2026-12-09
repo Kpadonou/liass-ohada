@@ -180,6 +180,13 @@ const salesItems: readonly ShellNavItem[] = [
     productCode: 'SALES',
     route: '/sales/invoices',
   },
+  {
+    icon: 'settings',
+    labelKey: 'SHELL.NAV.SALES_SETTINGS',
+    page: 'sales.settings',
+    productCode: 'SALES',
+    route: '/sales/settings',
+  },
 ];
 const cabinetItems: readonly ShellNavItem[] = [
   {

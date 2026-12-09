@@ -40,3 +40,17 @@ export const resolveSalesCurrency = (
 
   return { code, minorUnits };
 };
+
+export const listSupportedSalesCurrencies = (): string[] => {
+  const values = (
+    Intl as typeof Intl & { supportedValuesOf(key: "currency"): string[] }
+  ).supportedValuesOf("currency");
+  return values.filter((code) => {
+    try {
+      resolveSalesCurrency(code);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+};

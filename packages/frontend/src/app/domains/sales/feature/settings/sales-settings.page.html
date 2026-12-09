@@ -1,0 +1,26 @@
+<div class="space-y-4">
+  <liass-page-header [eyebrow]="'SALES.SETTINGS.EYEBROW' | transloco" [title]="'SALES.SETTINGS.TITLE' | transloco" [subtitle]="'SALES.SETTINGS.SUBTITLE' | transloco" />
+  <liass-card>
+    @if (availability() === 'UNKNOWN') { <liass-skeleton variant="block" /> }
+    @else if (!canLoad()) { <p role="alert">{{ 'SALES.SETTINGS.ACCESS.UNAVAILABLE' | transloco }}</p> }
+    @else if (query.isPending()) { <liass-skeleton variant="block" /> }
+    @else if (query.isError()) { <p role="alert">{{ 'SALES.SETTINGS.LOAD_FAILED' | transloco }}</p><liass-button variant="outline" (pressed)="retry()">{{ 'COMMON.ACTIONS.RETRY' | transloco }}</liass-button> }
+    @else if (query.data(); as data) {
+      <form [formGroup]="form" class="grid gap-4 sm:max-w-2xl" (ngSubmit)="save()">
+        <mat-form-field appearance="outline"><mat-label>{{ 'SALES.SETTINGS.ENABLED_CURRENCIES' | transloco }}</mat-label>
+          <mat-select formControlName="enabledCurrencies" multiple>
+            @for (currency of currencies(); track currency) { <mat-option [value]="currency">{{ currencyLabel(currency) }}</mat-option> }
+          </mat-select><mat-hint>{{ 'SALES.SETTINGS.ENABLED_HINT' | transloco }}</mat-hint>
+        </mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>{{ 'SALES.SETTINGS.DEFAULT_CURRENCY' | transloco }}</mat-label>
+          <mat-select formControlName="defaultCurrency">
+            @for (currency of form.controls.enabledCurrencies.value; track currency) { <mat-option [value]="currency">{{ currencyLabel(currency) }}</mat-option> }
+          </mat-select><mat-hint>{{ 'SALES.SETTINGS.DEFAULT_HINT' | transloco }}</mat-hint>
+        </mat-form-field>
+        @if (error()) { <p role="alert" class="text-sm text-danger-600">{{ error() }}</p> }
+        @if (!canWrite()) { <p class="text-sm text-app-text-secondary">{{ 'SALES.SETTINGS.READ_ONLY' | transloco }}</p> }
+        <div><liass-button variant="solid" tone="brand" [disabled]="!canWrite() || saving() || !formValid() || form.pristine" [loading]="saving()" (pressed)="save()">{{ 'COMMON.ACTIONS.SAVE' | transloco }}</liass-button></div>
+      </form>
+    }
+  </liass-card>
+</div>

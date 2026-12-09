@@ -367,6 +367,11 @@ export const routes: Routes = [
             },
           },
           {
+            path: 'settings',
+            loadComponent: () => import('../../domains/sales/feature/settings/sales-settings.page').then(m => m.SalesSettingsPage),
+            data: { productCode: 'SALES', subtitleKey: 'SALES.SETTINGS.SUBTITLE', titleKey: 'SALES.SETTINGS.TITLE' },
+          },
+          {
             path: 'invoices',
             loadComponent: () =>
               import('../../domains/sales/feature/invoices/sales-invoices.page').then(

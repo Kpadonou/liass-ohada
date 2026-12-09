@@ -48,7 +48,7 @@ describe('SalesCustomerDialogComponent', () => {
                   DIALOG: { CREATE_TITLE: 'New customer', EDIT_TITLE: 'Edit customer', SUBTITLE: 'Customer details' },
                   ERRORS: { CONFLICT: 'Customer changed. Latest data reloaded.', CREATE_FAILED: 'Create failed.', UPDATE_FAILED: 'Update failed.' },
                   FORM: {
-                    ADDRESS_LINE_1: 'Address', ADDRESS_LINE_2: 'Address line 2', BILLING_ADDRESS: 'Billing address',
+                    ADDRESS_LINE_1: 'Address', ADDRESS_LINE_2: 'Address line 2', BILLING_ADDRESS: 'Billing address', BILLING_ADDRESS_OPTIONAL: 'Optional',
                     CITY: 'City', COUNTRY: 'Country', EMAIL: 'Email', NAME: 'Name', NO_COUNTRY: 'None',
                     BJ_IFU: 'IFU — Unique tax identifier', BJ_IFU_HINT: 'Exactly 13 digits', BJ_IFU_ERROR: 'Enter exactly 13 digits.', PHONE: 'Phone', POSTAL_CODE: 'Postal code', TAX_IDENTIFIER: 'Tax identifier', TYPE: 'Type'
                   },
@@ -86,6 +86,21 @@ describe('SalesCustomerDialogComponent', () => {
     expect(identifier.hasError('pattern')).toBe(country === 'BJ');
     identifier.setValue('');
     expect(identifier.valid).toBe(true);
+  });
+
+  it('keeps billing address collapsed while preserving its existing values', () => {
+    const fixture = TestBed.createComponent(SalesCustomerDialogComponent);
+    fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector('mat-expansion-panel');
+    const header = panel.querySelector('mat-expansion-panel-header');
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect(fixture.nativeElement.querySelector('[formControlName="name"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[formControlName="email"]')).toBeTruthy();
+    expect(fixture.componentInstance['form'].controls.line1.value).toBe('1 rue du Port');
+    expect(fixture.componentInstance['form'].controls.city.value).toBe('Cotonou');
+    header.click();
+    fixture.detectChanges();
+    expect(header.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('submits only mutable customer fields with the authoritative expectedVersion', async () => {

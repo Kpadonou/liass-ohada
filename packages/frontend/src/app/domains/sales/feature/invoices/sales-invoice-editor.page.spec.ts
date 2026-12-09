@@ -15,6 +15,7 @@ import { NotificationService } from '../../../../core/notifications/notification
 import { SalesInvoicesApi } from '../../data-access/sales-invoices.api';
 import { SalesCustomersApi } from '../../data-access/sales-customers.api';
 import { SalesItemsApi } from '../../data-access/sales-items.api';
+import { SalesSettingsApi } from '../../data-access/sales-settings.api';
 
 const timestamp = '2026-12-05T10:00:00.000Z';
 const item = {
@@ -135,6 +136,7 @@ describe('Sales invoice composer', () => {
           },
         },
         { provide: SalesItemsApi, useValue: { list: async () => ({ items: [item] }) } },
+        { provide: SalesSettingsApi, useValue: { get: async () => ({ settings: { orgId: 'org-1', defaultCurrency: 'XOF', enabledCurrencies: ['XOF', 'EUR'], version: 1, createdAt: timestamp, updatedAt: timestamp }, availableCurrencies: ['XOF', 'EUR'] }) } },
         { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
     }).compileComponents();

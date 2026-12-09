@@ -19,6 +19,7 @@ import {
   SalesCatalogItemRepository,
   SalesCatalogItemWriteConflictError,
 } from "./sales-catalog-item-repository";
+import { SalesSettingsService } from "../settings/sales-settings-service";
 
 const OrganizationIdSchema = z.string().min(1);
 const ItemIdSchema = z.string().trim().min(1).max(200);
@@ -45,6 +46,9 @@ export class SalesCatalogItemService {
   ): Promise<SalesCatalogItem> {
     const tenantId = OrganizationIdSchema.parse(orgId);
     const request = CreateSalesCatalogItemRequestSchema.parse(input);
+    const settings = await SalesSettingsService.getSalesSettings(tenantId);
+    if (!settings) throw new AppError(409, "SALES_SETTINGS_NOT_FOUND");
+    assertSellingPricesEnabled(request, settings.enabledCurrencies);
     const now = new Date().toISOString();
     const item = SalesCatalogItemSchema.parse({
       ...request,
@@ -110,7 +114,7 @@ export class SalesCatalogItemService {
     this.assertVersion(current, request.expectedVersion);
 
     const mutable = { ...current } as Record<string, unknown>;
-    for (const field of ["itemType", "name", "unit", "fiscalClassification", "referenceSellingPrice"] as const) {
+    for (const field of ["itemType", "name", "unit", "fiscalClassification", "referenceSellingPrice", "additionalSellingPrices"] as const) {
       if (!Object.prototype.hasOwnProperty.call(request, field)) continue;
       const value = request[field];
       if (value === undefined) delete mutable[field];
@@ -123,6 +127,11 @@ export class SalesCatalogItemService {
       version: current.version + 1,
       updatedAt: now,
     });
+    if (Object.hasOwn(request, "referenceSellingPrice") || Object.hasOwn(request, "additionalSellingPrices")) {
+      const settings = await SalesSettingsService.getSalesSettings(tenantId);
+      if (!settings) throw new AppError(409, "SALES_SETTINGS_NOT_FOUND");
+      assertSellingPricesEnabled(next, settings.enabledCurrencies, current);
+    }
     await this.persistMutation(tenantId, next, request.expectedVersion);
     audit({
       action: "SALES_ITEM_UPDATED",
@@ -207,5 +216,25 @@ export class SalesCatalogItemService {
       }
       throw error;
     }
+  }
+}
+
+function assertSellingPricesEnabled(
+  item: Pick<SalesCatalogItem, "referenceSellingPrice" | "additionalSellingPrices">,
+  enabledCurrencies: readonly string[],
+  previous?: Pick<SalesCatalogItem, "referenceSellingPrice" | "additionalSellingPrices">,
+): void {
+  const priorByCurrency = new Map([
+    ...(previous?.referenceSellingPrice ? [[previous.referenceSellingPrice.currency, previous.referenceSellingPrice.amount] as const] : []),
+    ...(previous?.additionalSellingPrices ?? []).map((price) => [price.currency, price.amount] as const),
+  ]);
+  const prices = [
+    ...(item.referenceSellingPrice ? [item.referenceSellingPrice] : []),
+    ...(item.additionalSellingPrices ?? []),
+  ];
+  if (prices.some((price) =>
+    !enabledCurrencies.includes(price.currency) && priorByCurrency.get(price.currency) !== price.amount,
+  )) {
+    throw new AppError(409, "SALES_CURRENCY_NOT_ENABLED");
   }
 }

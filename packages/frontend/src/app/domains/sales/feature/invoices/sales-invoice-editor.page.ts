@@ -17,6 +17,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { firstValueFrom } from 'rxjs';
@@ -49,6 +50,7 @@ import { SalesInvoicesApi } from '../../data-access/sales-invoices.api';
 import { SalesInvoicesQueries } from '../../data-access/sales-invoices.queries';
 import { SalesCustomersQueries } from '../../data-access/sales-customers.queries';
 import { SalesItemsQueries } from '../../data-access/sales-items.queries';
+import { SalesSettingsQueries } from '../../data-access/sales-settings.queries';
 import { SalesCapabilities } from '../../data-access/sales-capabilities';
 import { salesApprovedRate } from '../../utils/sales-approved-rate';
 import { formatExactMoney } from '../../utils/exact-money-display';
@@ -74,6 +76,7 @@ import {
     RouterLink,
     MatFormFieldModule,
     MatInputModule,
+    MatSelectModule,
     LiassPageHeaderComponent,
     LiassCardComponent,
     LiassButtonComponent,
@@ -93,6 +96,7 @@ export class SalesInvoiceEditorPage {
   private readonly queries = inject(SalesInvoicesQueries);
   private readonly customers = inject(SalesCustomersQueries);
   private readonly items = inject(SalesItemsQueries);
+  private readonly settingsQueries = inject(SalesSettingsQueries);
   private readonly fiscality = inject(FiscalityApi);
   private readonly access = inject(ProductAccessState);
   protected readonly capabilities = inject(SalesCapabilities);
@@ -139,6 +143,14 @@ export class SalesInvoiceEditorPage {
   protected readonly itemsQuery = injectQuery(() =>
     this.items.list({ limit: 50, cursor: this.itemCursor() }, this.allowed()),
   );
+  protected readonly settingsQuery = injectQuery(() => this.settingsQueries.settings(this.allowed()));
+  protected readonly enabledCurrencies = computed(() => {
+    this.value();
+    const currencies = this.settingsQuery.data()?.settings.enabledCurrencies ?? [];
+    const current = this.form.controls.currency.value;
+    return [...new Set([...currencies, ...(current ? [current] : [])])];
+  });
+  protected currencyLocked(): boolean { return (this.saved()?.lineCount ?? 0) > 0 || this.form.controls.lines.controls.some(line => !!line.controls.catalogItemId.value); }
   protected readonly rulesQuery = injectQuery(() => ({
     queryKey: [...fiscalityKey(this.rulesContext, 'TEST'), 'rules'],
     queryFn: () => this.fiscality.rules(this.rulesContext),
@@ -173,12 +185,12 @@ export class SalesInvoiceEditorPage {
     return [...values.values()];
   });
   protected readonly itemOptions = computed(() =>
-    [...new Map([
-      ...(this.itemsQuery.data()?.items ?? []).filter(i => i.isActive).map(i => [i.id, { value: i.id, label: i.name + (i.fiscalClassification ? ` (${i.fiscalClassification.group})` : '') }] as const),
+    (this.value(), [...new Map([
+      ...(this.itemsQuery.data()?.items ?? []).filter(i => i.isActive && this.priceForCurrency(i, this.form.controls.currency.value)).map(i => [i.id, { value: i.id, label: i.name + (i.fiscalClassification ? ` (${i.fiscalClassification.group})` : '') }] as const),
       ...(this.saved()?.lines ?? []).flatMap(l => l.catalogItemId ? [[l.catalogItemId, { value: l.catalogItemId, label: l.description + (l.fiscalClassification ? ` (${l.fiscalClassification.group})` : '') }] as const] : []),
       ...this.selectedItems().map(i => [i.id, { value: i.id, label: i.name + (i.fiscalClassification ? ` (${i.fiscalClassification.group})` : '') }] as const),
       ...this.createdItems().map(i => [i.id, { value: i.id, label: i.name + (i.fiscalClassification ? ` (${i.fiscalClassification.group})` : '') }] as const),
-    ]).values()],
+    ]).values()]),
   );
   protected readonly preview = computed(() => {
     this.value();
@@ -284,9 +296,13 @@ export class SalesInvoiceEditorPage {
         this.form.disable({ emitEvent: false });
       else {
         this.form.enable({ emitEvent: false });
-        if ((this.saved()?.lineCount ?? 0) > 0)
+        if ((this.saved()?.lineCount ?? 0) > 0 || this.form.controls.lines.controls.some(line => !!line.controls.catalogItemId.value))
           this.form.controls.currency.disable({ emitEvent: false });
       }
+    });
+    effect(() => {
+      const settings = this.settingsQuery.data()?.settings;
+      if (settings && !this.invoiceId && this.form.pristine) this.form.controls.currency.setValue(settings.defaultCurrency, { emitEvent: false });
     });
     effect(() => {
       this.rulesQuery.data();
@@ -307,9 +323,9 @@ export class SalesInvoiceEditorPage {
             .data()
             ?.items.find(
               (item) => item.id === line.controls.catalogItemId.value,
-            )?.referenceSellingPrice;
+            );
           line.controls.unitPrice.setValue(
-            price?.currency === currency ? price.amount : '',
+            price ? this.priceForCurrency(price, currency) ?? '' : '',
           );
         }
       }
@@ -371,13 +387,13 @@ export class SalesInvoiceEditorPage {
       return;
     }
     this.selectedItems.update(values => [...values.filter(value => value.id !== item.id), item]);
-    const price = item.referenceSellingPrice;
+    const price = this.priceForCurrency(item, this.form.controls.currency.value);
     form.patchValue({
       description: item.name,
       catalogItemVersion: item.version,
       unit: item.unit ?? '',
       group: item.fiscalClassification?.group ?? '',
-      unitPrice: price?.currency === this.form.controls.currency.value ? price.amount : '',
+      unitPrice: price ?? '',
       taxRate: '0',
     });
   }
@@ -613,13 +629,13 @@ export class SalesInvoiceEditorPage {
   protected async createItem(index: number): Promise<void> {
     const result = (await firstValueFrom(
       this.dialog.open(SalesItemDialogComponent, {
-        data: { mode: 'create', currency: this.form.controls.currency.value }, disableClose: true, panelClass: 'liass-dialog-panel',
+        data: { mode: 'create', currency: this.form.controls.currency.value, enabledCurrencies: this.settingsQuery.data()?.settings.enabledCurrencies }, disableClose: true, panelClass: 'liass-dialog-panel',
         width: '720px', maxWidth: 'calc(100vw - 24px)',
       }).afterClosed(),
     )) as SalesCatalogItem | null;
     if (result && this.allowed()) {
       this.createdItems.update(values => [...values.filter(value => value.id !== result.id), result]);
-      if (result.referenceSellingPrice?.currency !== this.form.controls.currency.value) {
+      if (!this.priceForCurrency(result, this.form.controls.currency.value)) {
         this.error.set(this.i18n.translate('SALES.COMPOSER.PRICE_CURRENCY_MISMATCH'));
         return;
       }
@@ -627,6 +643,9 @@ export class SalesInvoiceEditorPage {
       this.selectItem(index);
       void this.itemsQuery.refetch();
     }
+  }
+  private priceForCurrency(item: SalesCatalogItem, currency: string) {
+    return [item.referenceSellingPrice, ...(item.additionalSellingPrices ?? [])].find(price => price?.currency === currency)?.amount;
   }
   protected back(): void {
     void this.router.navigate(['/sales/invoices']);

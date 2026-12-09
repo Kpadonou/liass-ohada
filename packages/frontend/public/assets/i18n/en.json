@@ -509,6 +509,7 @@
       "SALES_CUSTOMERS": "Customers",
       "SALES_ITEMS": "Items & services",
       "SALES_INVOICES": "Invoices",
+      "SALES_SETTINGS": "Sales settings",
       "SECTION_LABEL": "Workspace",
       "SYCEBNL_BADGE": "SYCEBNL",
       "THIRD_PARTIES": "Third parties",
@@ -540,6 +541,7 @@
       "SALES_CUSTOMERS": "Customers",
       "SALES_ITEMS": "Items & services",
       "SALES_INVOICES": "Invoices",
+      "SALES_SETTINGS": "Sales settings",
       "THIRD_PARTIES": "Third parties",
       "TRIAL_BALANCE": "Trial balance"
     },
@@ -3762,6 +3764,7 @@
         "PHONE": "Phone",
         "TAX_IDENTIFIER": "Tax identifier",
         "BILLING_ADDRESS": "Billing address",
+        "BILLING_ADDRESS_OPTIONAL": "Optional",
         "ADDRESS_LINE_1": "Address",
         "ADDRESS_LINE_2": "Address line 2",
         "CITY": "City",
@@ -3878,6 +3881,15 @@
         "UNIT": "Unit",
         "UNIT_PLACEHOLDER": "Search for a unit",
         "UNIT_HINT": "Choose a standard unit. An unlisted existing unit is retained unless you replace it.",
+        "PRIMARY_TTC_PRICE": "Primary TTC selling price",
+        "PRIMARY_TTC_HINT": "This price uses the organization's default currency.",
+        "ADDITIONAL_PRICES": "Additional currency prices",
+        "ADDITIONAL_PRICES_HINT": "Optional prices are stored as entered; no exchange conversion is applied.",
+        "PRICE_CURRENCY": "Currency",
+        "PRICE_CURRENCY_PLACEHOLDER": "Search a currency",
+        "ADDITIONAL_TTC_PRICE": "TTC price",
+        "REMOVE_PRICE": "Remove currency price",
+        "ADD_PRICE": "Add a currency price",
         "EXISTING_UNIT": "current unit",
         "MAX_LENGTH": "Maximum {{count}} characters."
       },
@@ -3925,6 +3937,21 @@
         "STATUS_FAILED": "The item or service status could not be changed.",
         "CONFLICT": "This item or service changed in the meantime. The latest information was reloaded; review your changes before trying again."
       }
+    },
+    "SETTINGS": {
+      "EYEBROW": "Sales",
+      "TITLE": "Sales settings",
+      "SUBTITLE": "Choose the currencies available for catalog prices and invoices.",
+      "ACCESS": { "UNAVAILABLE": "Your Sales access does not allow these settings to be displayed." },
+      "ENABLED_CURRENCIES": "Enabled currencies",
+      "ENABLED_HINT": "Only enabled currencies can be used for new catalog prices and invoices.",
+      "DEFAULT_CURRENCY": "Organization default currency",
+      "DEFAULT_HINT": "New catalog prices and invoices use this currency by default.",
+      "LOADING": "Loading currency settings…",
+      "LOAD_FAILED": "Sales currency settings could not be loaded.",
+      "SAVE_FAILED": "Sales currency settings could not be saved.",
+      "SAVED": "Sales currency settings saved.",
+      "READ_ONLY": "You have read-only access to these settings."
     },
     "INVOICES": {
       "PAGE": {
@@ -4462,6 +4489,7 @@
       "CREATE_ITEM": "Create product or service",
       "STALE_ITEM": "This item changed in the catalog. Review its new price and select it again before saving.",
       "PRICE_CURRENCY_MISMATCH": "This item's tax-inclusive price is unavailable in the invoice currency.",
+      "CURRENCY_LOCKED_HINT": "Currency is fixed after an invoice line is selected.",
       "SAVE_TO_REFRESH_RULE": "An approved rule is available. Save the draft to refresh the amounts, then review them before issuing."
     }
   },

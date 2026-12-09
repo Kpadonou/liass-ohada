@@ -18,7 +18,7 @@ export class SalesEndpoints extends DomainConstructFactory {
     const map = (
       method: apigw.HttpMethod,
       routePath: string,
-      area: "catalog" | "customers" | "invoices",
+      area: "catalog" | "customers" | "invoices" | "settings",
       handlerName: string,
       documentAccess?: "READ" | "READ_WRITE",
       runtimeOptions?: { memorySize?: number; timeout?: Duration },
@@ -84,6 +84,9 @@ export class SalesEndpoints extends DomainConstructFactory {
     map(apigw.HttpMethod.PATCH, "/sales/items/{itemId}", "catalog", "update-sales-catalog-item");
     map(apigw.HttpMethod.POST, "/sales/items/{itemId}/activate", "catalog", "activate-sales-catalog-item");
     map(apigw.HttpMethod.POST, "/sales/items/{itemId}/deactivate", "catalog", "deactivate-sales-catalog-item");
+
+    map(apigw.HttpMethod.GET, "/sales/settings", "settings", "get-sales-settings");
+    map(apigw.HttpMethod.PATCH, "/sales/settings", "settings", "update-sales-settings");
 
     map(
       apigw.HttpMethod.POST,

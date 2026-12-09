@@ -124,7 +124,10 @@ export class SalesInvoiceService {
         throw new AppError(409, "SALES_INVOICE_CREATE_CONFLICT");
       }
     }
-    const currency = request.currency ?? (await this.defaultCurrency(tenantId));
+    const salesSettings = await SalesSettingsService.getSalesSettings(tenantId);
+    if (!salesSettings) throw new AppError(409, "SALES_SETTINGS_NOT_FOUND");
+    const currency = request.currency ?? salesSettings.defaultCurrency;
+    if (!salesSettings.enabledCurrencies.includes(currency)) throw new AppError(400, "UNSUPPORTED_CURRENCY");
     calculationBinding(currency);
     const snapshot = request.customerId
       ? await customerSnapshot(tenantId, request.customerId)
@@ -240,6 +243,11 @@ export class SalesInvoiceService {
 
     let nextCurrency = current.currency;
     if (request.currency) {
+      if (request.currency !== current.currency) {
+        const settings = await SalesSettingsService.getSalesSettings(tenantId);
+        if (!settings) throw new AppError(409, "SALES_SETTINGS_NOT_FOUND");
+        if (!settings.enabledCurrencies.includes(request.currency)) throw new AppError(400, "UNSUPPORTED_CURRENCY");
+      }
       if (current.calculationBinding) calculationBinding(request.currency);
       else resolveSalesCurrency(request.currency);
       if (request.currency !== current.currency && current.lineCount > 0) {
@@ -336,11 +344,15 @@ export class SalesInvoiceService {
         if (!item.isActive) throw new AppError(409, "SALES_ITEM_INACTIVE");
         if (input.catalogItemVersion !== undefined && item.version !== input.catalogItemVersion)
           throw new AppError(409, "SALES_ITEM_VERSION_CONFLICT");
-        if (!item.referenceSellingPrice || item.referenceSellingPrice.currency !== invoice.currency)
+        const sellingPrice = [
+          ...(item.referenceSellingPrice ? [item.referenceSellingPrice] : []),
+          ...(item.additionalSellingPrices ?? []),
+        ].find((price) => price.currency === invoice.currency);
+        if (!sellingPrice)
           throw new AppError(409, "SALES_ITEM_TTC_PRICE_REQUIRED");
         unit = item.unit;
         description = item.name;
-        sellingUnitPrice = item.referenceSellingPrice.amount;
+        sellingUnitPrice = sellingPrice.amount;
         catalogItemVersion = item.version;
         classification = item.fiscalClassification;
         if (item.fiscalClassification) source = { catalogItemId: item.id, catalogItemVersion: item.version, group: item.fiscalClassification.group };
@@ -821,9 +833,4 @@ export class SalesInvoiceService {
     }
   }
 
-  private static async defaultCurrency(orgId: string): Promise<string> {
-    const settings = await SalesSettingsService.getSalesSettings(orgId);
-    if (!settings) throw new AppError(409, "SALES_SETTINGS_NOT_FOUND");
-    return settings.defaultCurrency;
-  }
 }
