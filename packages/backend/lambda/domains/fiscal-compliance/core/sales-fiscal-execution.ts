@@ -136,7 +136,8 @@ export class SalesFiscalExecutionService {
     const identity: FiscalObligationIdentity = { orgId, environment: "TEST", sourceDomain: "sales",
       sourceDocumentType: "INVOICE", sourceDocumentId: invoiceId, jurisdiction: "BJ", obligation: "NORMALIZE" };
     const state = await new FiscalAttemptStore().readForStatus(identity);
-    return { ...status(state), activationAvailable: process.env.SALES_FISCAL_TEST_AVAILABLE === "1" &&
+    return { ...status(state), activationAvailable: salesFiscalTestExecutionEnabled(orgId) &&
+      process.env.SALES_FISCAL_TEST_AVAILABLE === "1" &&
       process.env.SALES_FISCAL_TEST_ORG_ID === orgId };
   }
 }
