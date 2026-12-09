@@ -192,6 +192,66 @@ Before any proposed stateful-resource move, the implementer **MUST** inspect `cd
 - When domains exchange data, use explicit APIs or versioned domain/integration events with shared contracts. **MUST NOT** duplicate infrastructure, move unrelated resources merely to eliminate a typed reference, create cross-domain DynamoDB tables, or use shared code as a backdoor for cross-domain persistence writes.
 - Logical domain separation comes before physical separation. A new service, API, event bus, queue, or table **MUST NOT** be introduced solely to demonstrate domain separation.
 
+## Replacement-safe nested-stack release preparation
+
+CloudFormation nested change sets can report replacement for unchanged child
+resources when a child template receives a parent-owned physical identifier
+(such as the shared HTTP API ID or authorizer ID) through a nested-stack
+parameter reference. Treat every reported replacement as real until the
+resource properties and change metadata explain it. A matching logical ID or
+an unchanged synthesized child template alone is not proof that replacement
+is harmless.
+
+For a release whose nested change set reports replacement risk:
+
+1. Synthesize the normal CDK release and run the required builds, tests,
+   resource-count guard and `cdk diff`. Save the currently deployed root and
+   affected nested templates. Compare resource logical IDs and properties in
+   the deployed and synthesized templates, and record the physical IDs of
+   protected API routes, integrations, authorizers, Lambda permissions and
+   stateful resources.
+2. Create a fresh root change set with nested change sets included. Do not
+   execute it while any replacement, deletion, or out-of-scope change remains
+   unexplained. For each reported replacement inspect the full `Details`
+   metadata: `Evaluation`, `ChangeSource`, `CausingEntity`, `Target` and
+   `RequiresRecreation`. Trace parameter references to the parent resource
+   attributes they resolve, and compare those resolved values and the child
+   resource properties with the deployed versions. Dynamic evaluation or a
+   CDK diff summary is not sufficient evidence by itself.
+3. If the resource-level comparison proves that a replacement warning is an
+   evaluation artifact caused by an unchanged cross-stack reference, prepare a
+   release-only copy of the synthesized **root API template**. Pin only the
+   affected nested-stack parameters to the exact current physical values read
+   from CloudFormation (and verify any Lambda name or ARN against its owning
+   stack). Do not edit the domain child templates, application code, or
+   unrelated nested-stack parameters to suppress a warning. Keep the normal
+   synthesized template as the source of truth for subsequent development.
+4. Upload the release-only template under a unique, traceable key in the CDK
+   bootstrap asset bucket. Create a new full nested change set from that
+   template and inspect its complete root and child scope. Execute only when
+   there are zero `Replacement=True` changes, no deletes or stateful-resource
+   changes, and all remaining `Conditional` changes are supported by explicit
+   identity and property evidence. Stop if any replacement remains ambiguous
+   or any change falls outside the approved release scope.
+5. Execute the root change set through CloudFormation; do not update child
+   stacks or Lambdas directly. After completion, verify root and nested stack
+   statuses, the protected physical-ID snapshot, route methods/paths and
+   authorizers, deployed Lambda code hashes, activation/security gates, and
+   existing domain configuration. Record the release-template object key and
+   hash together with the change-set identity and verification results.
+6. Before a later deployment, repeat this preflight. Normal CDK synthesis can
+   restore the cross-stack references that were pinned in the one-time release
+   template, so the replacement metadata must be evaluated again for every
+   change set. Never copy old pinned values into CDK source or use them to
+   bypass a genuine resource replacement.
+
+This procedure was applied to the DEV Sales e-MECeF release following `06d516f5`:
+the full nested change set was inspected after pinning only the affected root
+parameters, no replacement or deletion remained, existing Sales and
+Restaurants API resource identities were preserved, and the Restaurants
+nested stack was not changed. The release artifact was a CloudFormation input
+only; no direct Lambda update or fiscal provider activation was used.
+
 ## Adding an endpoint or domain resource
 
 Before creating any backend endpoint, the implementer **MUST**:
