@@ -1,5 +1,23 @@
 # Sales fiscal preparation architecture decision package
 
+## 2026-12-09 — Restaurants / Sales ordinary invoice parity checkpoint
+
+This checkpoint covers only domestic XOF FV invoices with reviewed groups A/B, no AIB and no specific tax. It records local adapter evidence separately from Restaurants DGI TEST evidence.
+
+| Capability | Restaurants | Sales |
+| --- | --- | --- |
+| Immutable source | Frozen restaurant sale/receipt and outlet/session provenance | Issued invoice with immutable commercial, customer and reviewed fiscal-treatment snapshots |
+| Ordinary FV A/B mapping | Existing application mapper; exact TEST fixtures include B1 Case 02 and A/B cases 01/03/04 | Existing Sales V1 mapper reads the authorized immutable revision; TTC line and payment totals are checked before attempt reservation |
+| Shared lifecycle | Fiscal Compliance executor, durable attempt state, CREATE → GET exact reconciliation → CONFIRM | Same Fiscal Compliance executor and attempt store composed only with MOCK under tests; Sales real-provider composition is explicitly denied |
+| Confirmed normalized evidence | Restaurants application exposes normalized receipt, DGI status, QR and security data for confirmed TEST cases | Synthetic lifecycle captures equivalent typed security fields locally; no Sales DGI receipt, QR or DGI status is claimed |
+| Operational status/recovery | Restaurants routes and application service support status, reconciliation and recovery under restaurant authorization | No Sales fiscalization route/status/confirmation path; Sales real evidence read and execution remain independently gated |
+| DGI TEST evidence | Cases 01–04 have recorded Restaurants TEST confirmations; visual/portable acceptance artifacts remain partial in the 20-case matrix | No Sales-origin DGI TEST evidence |
+| AIB / specialized taxes | Not part of the ordinary parity scope in this checkpoint | Rejected/blocked by the current mapper and explicitly out of scope |
+
+Local validation added a Case 02-shaped Sales source (B1, quantity 1, 1,000 XOF) and exercised the shared MOCK lifecycle, exact detail reconciliation, and normalized security capture. It is a protocol/adapter simulation only. It neither changes the DGI matrix nor upgrades the Restaurants evidence to Sales evidence. FV is the only document type in scope here; FA/EV/EA enum or schema presence is not proof of end-to-end support.
+
+Remaining integration boundary: Sales needs a reviewed authorization contract that binds Sales invoice evidence and tenant access, plus completion of documented A05/XOF applicability and Sales B01 runtime evidence gates, before a controlled real TEST execution can be enabled. Do not reuse the outlet/session-bound Restaurants authorization service or bypass the Sales deny gate. Once those gates are satisfied, the next controlled step is one authorized Sales-origin ordinary B1 FV TEST invoice, with immutable source digest captured, shared CREATE, authenticated GET exact comparison, explicit operator confirmation, then retained normalized receipt/QR and independent DGI verification. No AIB case is part of that step.
+
 ## 2026-12-02 — guarded real-mode Sales evidence read
 
 `SalesV1RealEvidenceReader` adds a separate, default-disabled, DEV/TEST-only read boundary without widening the synthetic-only V1 writer/getter. It requires direct active COMPANY OWNER authority, strongly reads and schema-verifies the existing V1 certification, checks domestic XOF FV, immutable reviewed A/B evidence, zero AIB and exact payment sum, then resolves the bound Platform fiscal TEST connection and current verified taxpayer authority. The seller IFU must match the current verified organization IFU, bound connection and immutable issuance seller/provenance exactly. The existing Sales TTC mapper can consume this reader behind the hard-coded Sales provider deny gate; no provider operation is possible through this path. Current source readiness still records unresolved A05/XOF and fiscal applicability, and the reader returns these as blockers rather than granting execution. The DGI source register and scenario matrix continue to show no Sales case 08/09 TEST evidence. Separate authorization of A05/legal applicability, real-mode reader use with actual data, and controlled provider activation is required; synthetic fixtures do not establish those approvals.

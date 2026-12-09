@@ -9,6 +9,7 @@ import { SalesV1RealEvidenceReader } from "@/lambda/domains/fiscal-compliance/co
 import { OrganizationFiscalRepository } from "@/lambda/shared/repositories/organization-fiscal-repository";
 import { salesBeninSyntheticPreparation } from "@/lambda/domains/fiscal-compliance/core/sales-benin-synthetic-preparation";
 import { salesBeninSyntheticWorkflow } from "@/lambda/domains/sales/references/sales-benin-synthetic-workflow";
+import { DefiniteFiscalRejection } from "@/lambda/domains/fiscal-compliance/core/synthetic-fiscal-orchestrator";
 import { salesBeninRealTestWorkflow, salesRealTestConfigurationSchema } from "@/lambda/domains/sales/references/sales-benin-real-test-workflow";
 import { FiscalAttemptStore } from "@/lambda/domains/fiscal-compliance/persistence/fiscal-attempt-store";
 import { canonicalBeninRequest } from "@/lambda/domains/fiscal-compliance/providers/benin-emecef/invoice-dtos";
@@ -84,6 +85,12 @@ async function setup() {
   beforeTransaction = afterTransaction = undefined;
   transactions.length = 0;
   installStore();
+  const salesSettings = {
+    PK: K.orgKey(orgId), SK: K.salesSettingsSK(), entityType: "SALES_SETTINGS",
+    orgId, defaultCurrency: "XOF", enabledCurrencies: ["XOF"], version: 1,
+    createdAt: "2026-11-04T12:00:00.000Z", updatedAt: "2026-11-04T12:00:00.000Z",
+  };
+  records.set(key(salesSettings), salesSettings);
   jest.spyOn(OrganizationRepository, "getOrganization").mockResolvedValue({ country: "BJ" } as never);
   // SDK transport only; evaluate all observed conditions before applying any put.
   sdk
@@ -230,6 +237,7 @@ async function issue(
   withAib = false,
   identified = false,
   automaticReview = false,
+  quantities: string[] = [],
 ) {
   const actualRules = withAib ? [rule("A", "A"), rule("B", "A")] : rules;
   if (!withAib) await OrganizationFiscalRules.approve(orgId, "reviewer", { expectedVersion: 0,
@@ -263,7 +271,7 @@ async function issue(
       expectedVersion: d.version,
       catalogItemId: item.id,
       catalogItemVersion: item.version,
-      quantity: i === 0 ? "2.500000" : "3.250000",
+      quantity: quantities[i] ?? (i === 0 ? "2.500000" : "3.250000"),
     });
   }
   if (withAib) {
@@ -363,6 +371,24 @@ async function durableInput(source: { invoice: { id: string }; commandId: string
       lines: projected.evidence.classifications.map(c => ({ sourceLineId: c.sourceLineId,
         taxGroup: c.declaredGroup, classificationEvidence: `${c.ruleReference}:${c.ruleVersion}:${c.ruleDigest}` })),
       paymentDeclaration: [{ method: "VIREMENT" as const, amountMinor: projected.document.totals.totalMinor }] } };
+}
+
+async function salesCase02Fixture(provider: Record<string, unknown>) {
+  const source = await issue(["B"], false, false, false, ["1"]);
+  const request = await durableInput(source);
+  process.env.SALES_FISCAL_V1_DURABLE_MODE = "synthetic-dev-only";
+  process.env.FISCAL_SYNTHETIC_STORAGE = "1";
+  await SalesV1DurablePreparation.create(request);
+  installAttemptWrites();
+  const principal = { orgId, actorId: "reviewer" };
+  const identity = { orgId, environment: "TEST" as const, sourceDomain: "sales",
+    sourceDocumentType: "INVOICE", sourceDocumentId: source.invoice.id,
+    jurisdiction: "BJ", obligation: "NORMALIZE" };
+  const authorize = jest.fn(async () => {});
+  const workflow = () => salesBeninSyntheticWorkflow({ invoiceId: source.invoice.id,
+    sellerIfu: "synthetic-seller-only", operatorUserId: "reviewer",
+    provider: provider as never, authorize });
+  return { source, principal, identity, authorize, workflow };
 }
 
 function installAttemptWrites() {
@@ -517,6 +543,83 @@ test("Sales maps TTC invoices to the shared offline lifecycle", async () => {
   expect(calls).toEqual(["CREATE", "GET", "CONFIRM"]);
   expect(authorize).toHaveBeenCalledTimes(3);
   await expect(workflow().create(principal, identity, "other-attempt", "another-create")).rejects.toThrow();
+});
+
+test("Sales Case 02 B1 fixture reconciles through shared CREATE, GET and CONFIRM", async () => {
+  const calls: string[] = [];
+  const provider = { kind: "MOCK" as const,
+    async createInvoice(prepared: { total: number }) { calls.push("CREATE"); return {
+      uid: "case02-synthetic-uid", total: prepared.total, reconciled: true }; },
+    async getInvoice() { calls.push("GET"); return { observed: true }; },
+    async verifyInvoice() { calls.push("GET"); return { observed: true, exact: true }; },
+    async confirmInvoice() { calls.push("CONFIRM"); return { dateTime: "synthetic-date",
+      qrCode: "synthetic-qr", codeMECeFDGI: "synthetic-code", counters: "1/1", nim: "synthetic-device" }; },
+  };
+  const { source, principal, identity, workflow } = await salesCase02Fixture(provider);
+  const prepare = salesBeninSyntheticPreparation({ invoiceId: source.invoice.id,
+    sellerIfu: "synthetic-seller-only", operatorUserId: "reviewer" });
+  const mapped = await prepare(principal, identity);
+  expect(mapped.total).toBe(1000);
+  expect(mapped.fiscalGroupTotals).toEqual({ B: { gross: 1000, net: 847, tax: 153 } });
+  expect(mapped.fiscalAdditionalTotals).toEqual({ aib: 0, ts: 0 });
+  expect((mapped.payload as { invoice: { items: unknown[]; payment: unknown[] } }).invoice).toMatchObject({
+    items: [{ price: 1000, quantity: 1, taxGroup: "B" }], payment: [{ name: "VIREMENT", amount: 1000 }],
+  });
+  const created = await workflow().create(principal, identity, "case02-attempt", "case02-create");
+  expect(created.state.status).toBe("CREATED");
+  const observation = await workflow().reconcile(principal, identity);
+  expect(observation.observation).toEqual({ observed: true, exact: true });
+  await workflow().confirm(principal, identity, "case02-confirm", { confirm: true });
+  const state = await new FiscalAttemptStore().read(identity);
+  expect(state).toMatchObject({ status: "CONFIRMED", expectedTotal: 1000,
+    security: { qrCode: "synthetic-qr", codeMECeFDGI: "synthetic-code" } });
+  expect(calls).toEqual(["CREATE", "GET", "CONFIRM"]);
+});
+
+test("Sales shared lifecycle records definite CREATE rejection without retry", async () => {
+  const calls: string[] = [];
+  const provider = { kind: "MOCK" as const,
+    async createInvoice() { calls.push("CREATE"); throw new DefiniteFiscalRejection("rejected"); },
+    async getInvoice() { calls.push("GET"); return {}; },
+    async confirmInvoice() { calls.push("CONFIRM"); return {}; },
+  };
+  const { principal, identity, workflow } = await salesCase02Fixture(provider);
+  const result = await workflow().create(principal, identity, "reject-attempt", "reject-create");
+  expect(result.state).toMatchObject({ status: "FAILED", failedOperation: "CREATE" });
+  expect(calls).toEqual(["CREATE"]);
+  await expect(workflow().create(principal, identity, "reject-replay", "reject-replay-create")).rejects.toThrow();
+  expect(calls).toEqual(["CREATE"]);
+});
+
+test("Sales shared lifecycle fences interrupted CREATE as unknown outcome", async () => {
+  const calls: string[] = [];
+  const provider = { kind: "MOCK" as const,
+    async createInvoice() { calls.push("CREATE"); throw new Error("transport interrupted"); },
+    async getInvoice() { calls.push("GET"); return {}; },
+    async confirmInvoice() { calls.push("CONFIRM"); return {}; },
+  };
+  const { principal, identity, workflow } = await salesCase02Fixture(provider);
+  const result = await workflow().create(principal, identity, "timeout-attempt", "timeout-create");
+  expect(result.state).toMatchObject({ status: "UNKNOWN_OUTCOME", uncertainOperation: "CREATE" });
+  await expect(workflow().create(principal, identity, "timeout-retry", "timeout-retry-create")).rejects.toThrow();
+  expect(calls).toEqual(["CREATE"]);
+});
+
+test("Sales exact GET reconciliation mismatch is surfaced without confirmation", async () => {
+  const calls: string[] = [];
+  const provider = { kind: "MOCK" as const,
+    async createInvoice(prepared: { total: number }) { calls.push("CREATE"); return {
+      uid: "mismatch-uid", total: prepared.total, reconciled: true }; },
+    async getInvoice() { calls.push("GET"); return {}; },
+    async verifyInvoice() { calls.push("GET"); throw Object.assign(new Error("detail mismatch"), {
+      reconciliationDiagnostic: { classification: "INVOICE_DETAIL_MISMATCH" } }); },
+    async confirmInvoice() { calls.push("CONFIRM"); return {}; },
+  };
+  const { principal, identity, workflow } = await salesCase02Fixture(provider);
+  await workflow().create(principal, identity, "mismatch-attempt", "mismatch-create");
+  await expect(workflow().reconcile(principal, identity)).rejects.toThrow("FISCAL_INVOICE_DETAIL_MISMATCH");
+  expect((await new FiscalAttemptStore().read(identity))?.status).toBe("CREATED");
+  expect(calls).toEqual(["CREATE", "GET"]);
 });
 
 test("Sales provider mapping rejects authentic unrepresentable TTC prices before reservation", async () => {
