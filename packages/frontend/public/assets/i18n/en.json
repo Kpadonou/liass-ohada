@@ -203,26 +203,30 @@
       "MORE_POINTS": "More establishments",
       "POINTS_ERROR": "Establishments are unavailable. Organization policy remains available."
     },
-    "RULES": {
-      "TITLE": "Organization fiscal rules",
-      "DESCRIPTION": "Organization approval is not DGI certification. Select the applicable group explicitly and provide its legal basis. Approval replaces the organization rule set; revocation blocks new fiscal capture.",
-      "GROUP": "Classification",
-      "TREATMENT": "Tax treatment",
-      "VAT": "VAT",
-      "OTHER": "Other tax",
-      "LABEL": "Treatment label",
-      "RATE": "Rate (%)",
-      "REFERENCE": "Legal reference",
-      "JUSTIFICATION": "Justification",
-      "CONSENT": "I explicitly approve the entire displayed rule set and its legal applicability for this organization.",
-      "APPROVE": "Approve rules",
-      "REVOKE": "Revoke rules",
-      "MISSING": "No approved rules",
-      "APPROVED": "Approved",
-      "REVOKED": "Revoked",
-      "VERSION": "Version",
-      "ERROR": "Unable to complete this action. Refresh and review the current version and your permissions.",
-      "RELOAD": "Refresh"
+    "TAX_GROUPS": {
+      "TITLE": "Taxation groups — Benin",
+      "DESCRIPTION": "Official reference maintained by Fiscal Compliance. These entries are not all supported invoice calculation rules.",
+      "GROUP": "Group",
+      "DESIGNATION": "Designation",
+      "TREATMENT": "Reference VAT treatment",
+      "LOADING": "Loading the fiscal reference…",
+      "UNAVAILABLE": "The official reference is temporarily unavailable. No tax values are shown as a substitute.",
+      "RETRY": "Try again",
+      "B_GENERAL_RATE_NOTE": "General rate under the 2026 CGI, Article 241, for transactions legally subject to VAT; exemptions and applicability conditions still need to be checked.",
+      "HISTORICAL_EXAMPLE": "Historical DGI example: {{rate}}%.",
+      "CURRENT_RULE_UNVERIFIED": "This example does not establish a currently verified calculation rule; the applicable treatment remains to be established.",
+      "NON_SELECTABLE": "Reserved — not selectable.",
+      "OPERATIONAL_SCOPE": "Supported Sales commercial calculations are limited to groups A and B in XOF. Other treatments are informational and are not enabled for invoicing.",
+      "SOURCE_VERSION": "Reference version:",
+      "SOURCE_REVIEWED": "Sources reviewed on:",
+      "TREATMENTS": {
+        "EXEMPTION": "VAT exemption under the DGI classification. No VAT rate is inferred from the historical example.",
+        "ORDINARY_VAT": "Ordinary VAT — general reference rate: {{rate}}%.",
+        "EXPORT": "Export classification; eligibility and applicable calculation are not established by this classification alone.",
+        "EXCEPTIONAL": "Exceptional VAT regime; no universal rate or eligibility rule is established.",
+        "TPS": "TPS treatment; the reference does not define a universal rate.",
+        "RESERVED": "Reserved group; no rate is defined."
+      }
     }
   },
   "RESTO_SERVICE": {

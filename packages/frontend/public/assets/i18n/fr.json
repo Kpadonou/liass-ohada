@@ -203,26 +203,30 @@
       "MORE_POINTS": "Autres établissements",
       "POINTS_ERROR": "Les établissements ne sont pas disponibles. La politique de l’organisation reste accessible."
     },
-    "RULES": {
-      "TITLE": "Règles fiscales de l’organisation",
-      "DESCRIPTION": "L’approbation interne ne vaut pas certification DGI. Choisissez explicitement le groupe applicable et sa base légale. L’approbation remplace les règles de l’organisation ; la révocation bloque toute nouvelle capture fiscale.",
-      "GROUP": "Classification",
-      "TREATMENT": "Traitement fiscal",
-      "VAT": "TVA",
-      "OTHER": "Autre taxe",
-      "LABEL": "Libellé du traitement",
-      "RATE": "Taux (%)",
-      "REFERENCE": "Référence légale",
-      "JUSTIFICATION": "Justification",
-      "CONSENT": "J’approuve explicitement toutes les règles affichées et leur applicabilité légale pour cette organisation.",
-      "APPROVE": "Approuver les règles",
-      "REVOKE": "Révoquer les règles",
-      "MISSING": "Aucune règle approuvée",
-      "APPROVED": "Approuvées",
-      "REVOKED": "Révoquées",
-      "VERSION": "Version",
-      "ERROR": "Action impossible. Actualisez et vérifiez la version actuelle et vos droits.",
-      "RELOAD": "Actualiser"
+    "TAX_GROUPS": {
+      "TITLE": "Groupes de taxation — Bénin",
+      "DESCRIPTION": "Référence officielle maintenue par Fiscalité. Ces informations ne constituent pas toutes des règles de calcul de facture.",
+      "GROUP": "Groupe",
+      "DESIGNATION": "Désignation",
+      "TREATMENT": "Traitement TVA de référence",
+      "LOADING": "Chargement de la référence fiscale…",
+      "UNAVAILABLE": "La référence officielle est momentanément indisponible. Aucune valeur fiscale n’est affichée comme solution de remplacement.",
+      "RETRY": "Réessayer",
+      "B_GENERAL_RATE_NOTE": "Taux général prévu par le CGI 2026, article 241, pour les opérations légalement soumises à la TVA ; les exonérations et conditions d’applicabilité restent à vérifier.",
+      "HISTORICAL_EXAMPLE": "Exemple historique DGI : {{rate}} %.",
+      "CURRENT_RULE_UNVERIFIED": "Cet exemple ne définit pas une règle de calcul actuellement vérifiée ; le traitement applicable doit être établi.",
+      "NON_SELECTABLE": "Réservé — non sélectionnable.",
+      "OPERATIONAL_SCOPE": "Les calculs commerciaux Sales pris en charge sont limités aux groupes A et B en XOF. Les autres traitements restent informatifs et ne sont pas activés pour la facturation.",
+      "SOURCE_VERSION": "Version de référence :",
+      "SOURCE_REVIEWED": "Sources examinées le :",
+      "TREATMENTS": {
+        "EXEMPTION": "Exonération de TVA selon la classification DGI. Aucun taux de TVA n’est déduit de l’exemple historique.",
+        "ORDINARY_VAT": "TVA ordinaire — taux général de référence : {{rate}} %.",
+        "EXPORT": "Classification exportation ; l’éligibilité et le calcul applicable ne sont pas établis par cette seule classification.",
+        "EXCEPTIONAL": "Régime de TVA exceptionnel ; aucune règle universelle de taux ou d’éligibilité n’est établie.",
+        "TPS": "Traitement TPS ; aucun taux universel n’est défini par la référence.",
+        "RESERVED": "Groupe réservé ; aucun taux n’est défini."
+      }
     }
   },
   "RESTO_SERVICE": {

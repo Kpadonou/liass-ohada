@@ -8,8 +8,10 @@ import { FiscalityPage } from './fiscality.page';
 import { FiscalConnectionDialogComponent } from './fiscal-connection-dialog.component';
 import { FiscalVerificationDialogComponent } from './fiscal-verification-dialog.component';
 import { FiscalityApi } from '../../data-access/fiscality.api';
+import { FiscalComplianceReferenceApi } from '../../../../core/fiscality/fiscal-compliance-reference.api';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import fr from '../../../../../../public/assets/i18n/fr.json';
+import en from '../../../../../../public/assets/i18n/en.json';
 
 const context = { org: 'org-a', user: 'owner', revision: 1 };
 const connection = {
@@ -35,16 +37,34 @@ const api = {
 };
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const notification = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
+const source = {
+  title: 'Bénin CGI 2026', kind: 'BENIN_CGI', version: '2026 edition',
+  location: 'https://example.test/cgi-2026.pdf',
+};
+const referenceApi = { beninTaxReference: vi.fn() };
+const reference = {
+  country: 'BJ', catalogId: 'BENIN_DGI_TAX_GROUPS', catalogVersion: '2026-12-10.1',
+  maintainedBy: 'FISCAL_COMPLIANCE', sourceReviewedAt: '2026-12-10', sources: [source],
+  groups: [
+    { code: 'A', label: 'EXO', description: 'Exonéré', treatment: 'EXEMPTION', rate: { value: 0, basis: 'HISTORICAL_DGI_EXAMPLE', source: { ...source, kind: 'DGI_API_DOCUMENT', version: '2021-01-15' } }, selectable: true, clarificationRequired: false, sources: [source] },
+    { code: 'B', label: 'TAX', description: 'Taxable', treatment: 'ORDINARY_VAT', rate: { value: 18, basis: 'OFFICIAL_LEGAL_RULE', source }, selectable: true, clarificationRequired: true, sources: [source] },
+    { code: 'C', label: 'EXP', description: 'Exportation', treatment: 'EXPORT', rate: { value: 0, basis: 'HISTORICAL_DGI_EXAMPLE', source: { ...source, kind: 'DGI_API_DOCUMENT', version: '2021-01-15' } }, selectable: true, clarificationRequired: true, sources: [source] },
+    { code: 'D', label: 'MP', description: 'Régime exceptionnel', treatment: 'EXCEPTIONAL', rate: { value: 18, basis: 'HISTORICAL_DGI_EXAMPLE', source: { ...source, kind: 'DGI_API_DOCUMENT', version: '2021-01-15' } }, selectable: true, clarificationRequired: true, sources: [source] },
+    { code: 'E', label: 'TPS', description: 'TPS', treatment: 'TPS', selectable: true, clarificationRequired: true, sources: [source] },
+    { code: 'F', label: 'RES', description: 'Réservé', treatment: 'RESERVED', selectable: false, clarificationRequired: true, sources: [source] },
+  ],
+};
 const translations = () =>
   TranslocoTestingModule.forRoot({
-    langs: { fr },
-    translocoConfig: { availableLangs: ['fr'], defaultLang: 'fr' },
+    langs: { fr, en },
+    translocoConfig: { availableLangs: ['fr', 'en'], defaultLang: 'fr' },
     preloadLangs: true,
   });
 beforeEach(() => {
   vi.resetAllMocks();
   current.set(true);
   client.clear();
+  referenceApi.beninTaxReference.mockResolvedValue(reference);
   api.approval.mockResolvedValue({ status: 'UNAVAILABLE', approval: null });
   api.profile.mockResolvedValue({
     country: 'BJ',
@@ -87,10 +107,71 @@ beforeEach(() => {
     ],
     providers: [
       { provide: FiscalityApi, useValue: api },
+      { provide: FiscalComplianceReferenceApi, useValue: referenceApi },
       { provide: FiscalIssuancePoints, useValue: { list: async () => ({ items: [] }) } },
       { provide: QueryClient, useValue: client },
       { provide: NotificationService, useValue: notification },
     ],
+  });
+});
+it('shows the shared A–F reference in a read-only three-column table', async () => {
+  const fixture = TestBed.createComponent(FiscalityPage);
+  fixture.detectChanges();
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('liass-fiscal-tax-groups tbody tr')).toHaveLength(6);
+  });
+  const table = fixture.nativeElement.querySelector('liass-fiscal-tax-groups table');
+  expect([...table.querySelectorAll('thead th')].map((cell: HTMLElement) => cell.textContent.trim()))
+    .toEqual(['Groupe', 'Désignation', 'Traitement TVA de référence']);
+  const text = fixture.nativeElement.querySelector('liass-fiscal-tax-groups').textContent;
+  expect(text).toContain('EXO');
+  expect(text).toContain('18 %');
+  expect(text).toContain('Exemple historique DGI : 0 %');
+  expect(text).toContain('Exemple historique DGI : 18 %');
+  expect(text).toContain('Réservé — non sélectionnable');
+  expect(text).toContain('2026-12-10.1');
+  expect(fixture.nativeElement.querySelector('liass-fiscal-tax-groups input, liass-fiscal-tax-groups textarea, liass-fiscal-tax-groups mat-select, liass-fiscal-tax-groups mat-checkbox')).toBeNull();
+  expect(text).not.toMatch(/Approuver les règles|Révoquer les règles|Justification|Référence légale/);
+  expect(fixture.nativeElement.textContent).toContain('Régime fiscal');
+  expect(en.FISCALITY.TAX_GROUPS.TITLE).toBe('Taxation groups — Benin');
+  expect(en.FISCALITY.TAX_GROUPS.TREATMENT).toBe('Reference VAT treatment');
+  expect(en.FISCALITY.TAX_GROUPS.TREATMENTS.ORDINARY_VAT).toContain('{{rate}}%');
+});
+it('shows translated loading feedback while waiting for the shared reference', async () => {
+  let resolveReference!: (catalog: typeof reference) => void;
+  referenceApi.beninTaxReference.mockImplementationOnce(
+    () => new Promise<typeof reference>((resolve) => { resolveReference = resolve; }),
+  );
+  const fixture = TestBed.createComponent(FiscalityPage);
+  fixture.detectChanges();
+  const section = fixture.nativeElement.querySelector('liass-fiscal-tax-groups');
+  expect(section.textContent).toContain('Chargement de la référence fiscale');
+  expect(section.querySelector('table')).toBeNull();
+  resolveReference(reference);
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(section.querySelectorAll('table tbody tr')).toHaveLength(6);
+  });
+});
+it('shows no substitute tax data when the shared reference is unavailable and permits retry', async () => {
+  referenceApi.beninTaxReference.mockRejectedValueOnce(new Error('not deployed'));
+  const fixture = TestBed.createComponent(FiscalityPage);
+  fixture.detectChanges();
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('liass-fiscal-tax-groups [role="alert"]')).toBeTruthy();
+  });
+  const section = fixture.nativeElement.querySelector('liass-fiscal-tax-groups');
+  expect(section.textContent).toContain('La référence officielle est momentanément indisponible');
+  expect(section.querySelector('table')).toBeNull();
+  expect(section.textContent).not.toContain('18 %');
+  expect(referenceApi.beninTaxReference).toHaveBeenCalledTimes(1);
+  (section.querySelector('liass-button button') as HTMLButtonElement | null)?.click();
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(referenceApi.beninTaxReference).toHaveBeenCalledTimes(2);
+    expect(section.querySelector('table tbody tr')).toBeTruthy();
   });
 });
 it('renders the complete accessible four-step guide and official DGI actions', async () => {

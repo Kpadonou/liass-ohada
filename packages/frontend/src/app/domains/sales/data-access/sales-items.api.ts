@@ -15,9 +15,10 @@ import {
 } from '@liass-ohada/shared/sales-multicurrency';
 import { firstValueFrom } from 'rxjs';
 import { z } from 'zod';
-import { BeninFiscalReferenceCatalogSchema, type BeninFiscalReferenceCatalog } from '@liass-ohada/shared/fiscal-compliance';
+import type { BeninFiscalReferenceCatalog } from '@liass-ohada/shared/fiscal-compliance';
 
 import { environment } from '../../../../environments/environment';
+import { FiscalComplianceReferenceApi } from '../../../core/fiscality/fiscal-compliance-reference.api';
 import { userMessageFromResponse, type ApiMutationResult } from '../../../core/notifications/notification-message';
 
 const ItemResponseSchema = z.object({ data: SalesCatalogItemSchema, message: z.unknown().optional() });
@@ -27,6 +28,7 @@ const ItemListEnvelopeSchema = z.object({ data: SalesCatalogItemListResponseSche
 export class SalesItemsApi {
   private readonly apiBaseUrl = environment.apiBaseUrl.replace(/\/$/, '');
   private readonly http = inject(HttpClient);
+  private readonly fiscalReference = inject(FiscalComplianceReferenceApi);
 
   async list(options: ListSalesCatalogItemsRequest = { limit: 50 }): Promise<SalesCatalogItemListResponse> {
     const request = ListSalesCatalogItemsRequestSchema.parse(options);
@@ -37,8 +39,7 @@ export class SalesItemsApi {
   }
 
   async beninTaxReference(): Promise<BeninFiscalReferenceCatalog> {
-    const response = await firstValueFrom(this.http.get<unknown>(`${this.apiBaseUrl}/fiscal-compliance/references/benin/tax-groups`));
-    return z.object({ data: BeninFiscalReferenceCatalogSchema }).parse(response).data;
+    return this.fiscalReference.beninTaxReference();
   }
 
   async get(itemId: string): Promise<SalesCatalogItem> {

@@ -1,0 +1,108 @@
+<liass-card
+  [title]="'FISCALITY.TAX_GROUPS.TITLE' | transloco"
+  [description]="'FISCALITY.TAX_GROUPS.DESCRIPTION' | transloco"
+>
+  @if (query.isPending()) {
+    <div class="space-y-3" role="status" aria-live="polite">
+      <span class="text-sm text-app-text-secondary">{{
+        'FISCALITY.TAX_GROUPS.LOADING' | transloco
+      }}</span>
+      <liass-skeleton [lines]="4" />
+    </div>
+  } @else if (query.isError()) {
+    <div class="flex flex-col items-start gap-3" role="alert">
+      <p class="text-sm text-danger-600">{{ 'FISCALITY.TAX_GROUPS.UNAVAILABLE' | transloco }}</p>
+      <liass-button icon="refresh" variant="outline" (pressed)="query.refetch()">
+        {{ 'FISCALITY.TAX_GROUPS.RETRY' | transloco }}
+      </liass-button>
+    </div>
+  } @else if (query.data(); as catalog) {
+    <div class="overflow-x-auto">
+      <table class="liass-data-table w-full table-fixed border-collapse text-left">
+        <caption class="sr-only">
+          {{
+            'FISCALITY.TAX_GROUPS.TITLE' | transloco
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" class="w-[12%]">{{ 'FISCALITY.TAX_GROUPS.GROUP' | transloco }}</th>
+            <th scope="col" class="w-[28%]">
+              {{ 'FISCALITY.TAX_GROUPS.DESIGNATION' | transloco }}
+            </th>
+            <th scope="col">{{ 'FISCALITY.TAX_GROUPS.TREATMENT' | transloco }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (group of catalog.groups; track group.code) {
+            <tr>
+              <th scope="row" class="font-semibold">{{ group.code }}</th>
+              <td class="break-words">
+                <span class="font-medium">{{ group.label }}</span>
+                <span class="block text-xs text-app-text-secondary">{{ group.description }}</span>
+              </td>
+              <td class="break-words">
+                @if (
+                  group.treatment === 'ORDINARY_VAT' && group.rate?.basis === 'OFFICIAL_LEGAL_RULE'
+                ) {
+                  <p>
+                    {{
+                      'FISCALITY.TAX_GROUPS.TREATMENTS.' + group.treatment
+                        | transloco: { rate: group.rate?.value }
+                    }}
+                  </p>
+                  <p class="mt-1 text-xs text-app-text-secondary">
+                    {{ 'FISCALITY.TAX_GROUPS.B_GENERAL_RATE_NOTE' | transloco }}
+                  </p>
+                } @else if (group.treatment === 'EXEMPTION') {
+                  <p>{{ 'FISCALITY.TAX_GROUPS.TREATMENTS.' + group.treatment | transloco }}</p>
+                } @else if (group.rate?.basis === 'HISTORICAL_DGI_EXAMPLE') {
+                  <p>
+                    {{
+                      'FISCALITY.TAX_GROUPS.HISTORICAL_EXAMPLE'
+                        | transloco: { rate: group.rate?.value }
+                    }}
+                  </p>
+                  <p class="mt-1 text-xs text-app-text-secondary">
+                    {{ 'FISCALITY.TAX_GROUPS.TREATMENTS.' + group.treatment | transloco }}
+                    {{ 'FISCALITY.TAX_GROUPS.CURRENT_RULE_UNVERIFIED' | transloco }}
+                  </p>
+                } @else {
+                  <p>{{ 'FISCALITY.TAX_GROUPS.TREATMENTS.' + group.treatment | transloco }}</p>
+                  @if (group.treatment !== 'RESERVED') {
+                    <p class="mt-1 text-xs text-app-text-secondary">
+                      {{ 'FISCALITY.TAX_GROUPS.CURRENT_RULE_UNVERIFIED' | transloco }}
+                    </p>
+                  }
+                }
+                @if (!group.selectable) {
+                  <p class="mt-1 text-xs font-medium text-app-text-secondary">
+                    {{ 'FISCALITY.TAX_GROUPS.NON_SELECTABLE' | transloco }}
+                  </p>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="mt-3 space-y-1 text-xs text-app-text-secondary">
+      <p>{{ 'FISCALITY.TAX_GROUPS.OPERATIONAL_SCOPE' | transloco }}</p>
+      <p>
+        {{ 'FISCALITY.TAX_GROUPS.SOURCE_VERSION' | transloco }} {{ catalog.catalogVersion }} ·
+        {{ 'FISCALITY.TAX_GROUPS.SOURCE_REVIEWED' | transloco }} {{ catalog.sourceReviewedAt }}
+      </p>
+      @for (source of catalog.sources; track source.title) {
+        @if (source.kind === 'BENIN_CGI' && source.location.startsWith('https://')) {
+          <a
+            class="text-brand-700 underline dark:text-brand-300"
+            [href]="source.location"
+            target="_blank"
+            rel="noopener noreferrer"
+            >{{ source.title }}</a
+          >
+        }
+      }
+    </div>
+  }
+</liass-card>
