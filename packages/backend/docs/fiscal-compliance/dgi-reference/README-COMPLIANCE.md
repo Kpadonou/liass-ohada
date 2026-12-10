@@ -17,6 +17,34 @@ Les documents historiques doivent être confrontés à l'API DGI TEST actuelleme
 
 ## Couverture et règles
 
+### Référentiel partagé des groupes fiscaux
+
+Fiscal Compliance owns the versioned, read-only reference contract exposed at
+`GET /fiscal-compliance/references/benin/tax-groups`. Other authenticated
+business domains can consume the DTO from `@liass-ohada/shared/fiscal-compliance`;
+the reference is platform maintained and requires no organization setting or
+approval. It is a classification reference, not an invoice mapper or tax
+calculation policy. Consumers must keep their own source evidence and issued
+facts immutable and must not copy the group definitions into product catalogs.
+
+Catalog `BENIN_DGI_TAX_GROUPS` version `2026-11-25.1` records labels from the
+DGI self-declaration Annex 1, API shape provenance from the pinned Swagger
+snapshot, and historical numeric examples separately. Rates shown for A–D are
+explicitly labeled as examples from the historical 15/01/2021 API document; they
+are not asserted as current universal rates. No rate is assigned to E or F.
+Group F remains reserved, non-selectable and unresolved; it is not specific tax
+or stay tax. The October 2026 Swagger exposes `taxGroups` values dynamically but
+does not define treatment descriptions or canonical current rates. Current legal
+eligibility, exceptions and any group-specific calculation remain subject to
+current DGI confirmation. Update the catalog version only with reviewed source
+evidence; never replace the official source artifacts in place.
+
+Source hashes recorded by this implementation:
+
+- Auto-declaration DOCX: `7d2d9f68904124c4490c4b944b7af0d9419e4f9ad62bf71a099639c449a34120`.
+- OpenAPI snapshot 2026-10-08: `d9de3f90a6ed78bb1ce970e81cfbacca780a999ddc09690c9acd893e47b47438`.
+- Historical e-MECeF API v1.0 PDF: `45d8fa9cf87a391f1a68057bb6b1eec41c45b3ba5431720982ece875a0e6c3b7`.
+
 1. Quatre types de facture DGI : FV (vente intérieure), FA (avoir intérieur), EV (vente exportation) et EA (avoir exportation), avec leur référence fiscale originale pour FA/EA.
 2. Six groupes A (EXO), B (TAX), C (EXP), D (MP), E (TPS), F (RES). **F = réservé**, et non synonyme de taxe spécifique. Reconnaître F et sa restriction ; ne pas en inventer le calcul ni prétendre à une implémentation opérationnelle sans spécification DGI.
 3. AIB absent/1 %/5 %, taxe spécifique et taxe de séjour, conditions d'éligibilité, profils fiscaux et politiques applicables avec preuves.

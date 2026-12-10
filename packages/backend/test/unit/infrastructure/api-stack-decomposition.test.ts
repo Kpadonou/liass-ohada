@@ -531,17 +531,18 @@ describe("API stack decomposition", () => {
     const routes = owned.filter(
       (item): item is apigwv2.CfnRoute => item instanceof apigwv2.CfnRoute,
     );
-    expect(functions).toHaveLength(11);
-    expect(routes).toHaveLength(10);
+    expect(functions).toHaveLength(12);
+    expect(routes).toHaveLength(11);
     expect(
       owned.filter((item) => item instanceof apigwv2.CfnIntegration),
-    ).toHaveLength(10);
+    ).toHaveLength(11);
     expect(routes.every((route) => route.authorizationType === "JWT")).toBe(
       true,
     );
     expect(routes.map((route) => route.routeKey)).toEqual(
       expect.arrayContaining([
         "GET /fiscal-compliance/benin/profile",
+        "GET /fiscal-compliance/references/benin/tax-groups",
         "PUT /fiscal-compliance/benin/profile",
         "POST /fiscal-compliance/certifications",
         "POST /fiscal-compliance/readiness",

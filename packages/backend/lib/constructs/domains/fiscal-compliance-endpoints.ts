@@ -12,6 +12,7 @@ export class FiscalComplianceEndpoints extends DomainConstructFactory {
       handlerEntry: path.join(root, "lambda/domains/fiscal-compliance/handlers", `${handler}.ts`),
       lambdaRole: props.lambdaRole, method, routePath, routeInDomainStack: true, stage: props.stage, table: props.table,
     });
+    map(apigw.HttpMethod.GET, "/fiscal-compliance/references/benin/tax-groups", "get-tax-reference");
     map(apigw.HttpMethod.GET, "/fiscal-compliance/benin/profile", "get-profile");
     map(apigw.HttpMethod.PUT, "/fiscal-compliance/benin/profile", "put-profile");
     map(apigw.HttpMethod.POST, "/fiscal-compliance/benin/connections", "create-connection");

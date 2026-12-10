@@ -2,6 +2,7 @@ import { z } from "zod";
 import { SalesFiscalizableDocumentSchema } from "../sales/sales-fiscalizable-document";
 
 export * from "./preparation-input";
+export * from "./benin-tax-reference";
 import { BeninStayTaxComponentSchema } from "./preparation-input";
 import { FiscalIdSchema, FiscalEnvironmentSchema, FiscalSourceTypeSchema, FiscalCertificationStatusSchema, BeninDocumentTypeSchema, BeninTaxGroupSchema, BeninPreparationInputSchema, BeninFiscalProfileSchema, BeninEMecefConnectionSchema, FiscalCredentialAliasSchema } from "./preparation-input";
 const text = (max: number) => z.string().trim().min(1).max(max);
