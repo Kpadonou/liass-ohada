@@ -20,6 +20,8 @@ import {
   SalesCatalogItemWriteConflictError,
 } from "./sales-catalog-item-repository";
 import { SalesSettingsMulticurrencyService } from "../settings/sales-settings-multicurrency-service";
+import { OrganizationRepository } from "@/lambda/shared/repositories/organization-repository";
+import { BENIN_DGI_TAX_GROUPS } from "../../fiscal-compliance/references/benin-tax-groups";
 
 const OrganizationIdSchema = z.string().min(1);
 const ItemIdSchema = z.string().trim().min(1).max(200);
@@ -46,6 +48,11 @@ export class SalesCatalogItemService {
   ): Promise<SalesCatalogItem> {
     const tenantId = OrganizationIdSchema.parse(orgId);
     const request = CreateSalesCatalogItemRequestSchema.parse(input);
+    const country = (await OrganizationRepository.getOrganization(tenantId))?.country;
+    if (country === "BJ") {
+      const selected = request.fiscalClassification && BENIN_DGI_TAX_GROUPS.groups.find(group => group.code === request.fiscalClassification?.group);
+      if (!selected?.selectable) throw new AppError(400, "SALES_FISCAL_CLASSIFICATION_REQUIRED");
+    }
     const settings = await SalesSettingsMulticurrencyService.getSalesSettings(tenantId);
     if (!settings) throw new AppError(409, "SALES_SETTINGS_NOT_FOUND");
     assertSellingPricesEnabled(request, settings.enabledCurrencies);
@@ -110,6 +117,7 @@ export class SalesCatalogItemService {
     const tenantId = OrganizationIdSchema.parse(orgId);
     const id = ItemIdSchema.parse(itemId);
     const request = UpdateSalesCatalogItemRequestSchema.parse(input);
+    if (request.fiscalClassification?.group === "F") throw new AppError(400, "SALES_FISCAL_GROUP_NOT_SELECTABLE");
     const current = await this.get(tenantId, id);
     this.assertVersion(current, request.expectedVersion);
 

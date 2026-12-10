@@ -35,7 +35,6 @@ import {
 } from '@liass-ohada/shared/sales';
 import type { SalesCatalogItem } from '@liass-ohada/shared/sales-multicurrency';
 import { AuthStore } from '../../../identity/data-access/auth.store';
-import { FiscalityApi, fiscalityKey } from '../../../identity/data-access/fiscality.api';
 import { ProductAccessState } from '../../../../core/product-access/product-access.state';
 import { safeMessageFromError } from '../../../../core/notifications/notification-message';
 import { NotificationService } from '../../../../core/notifications/notification.service';
@@ -52,7 +51,8 @@ import { SalesCustomersQueries } from '../../data-access/sales-customers.queries
 import { SalesItemsQueries } from '../../data-access/sales-items.queries';
 import { SalesSettingsQueries } from '../../data-access/sales-settings.queries';
 import { SalesCapabilities } from '../../data-access/sales-capabilities';
-import { salesApprovedRate } from '../../utils/sales-approved-rate';
+import { beninSalesCommercialRate, type BeninFiscalReferenceCatalog } from '@liass-ohada/shared/fiscal-compliance';
+import { SalesItemsApi } from '../../data-access/sales-items.api';
 import { formatExactMoney } from '../../utils/exact-money-display';
 import { salesUnitLabel } from '../../utils/sales-unit-label';
 import {
@@ -73,7 +73,6 @@ import {
   imports: [
     ReactiveFormsModule,
     TranslocoModule,
-    RouterLink,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
@@ -97,7 +96,7 @@ export class SalesInvoiceEditorPage {
   private readonly customers = inject(SalesCustomersQueries);
   private readonly items = inject(SalesItemsQueries);
   private readonly settingsQueries = inject(SalesSettingsQueries);
-  private readonly fiscality = inject(FiscalityApi);
+  private readonly itemsApi = inject(SalesItemsApi);
   private readonly access = inject(ProductAccessState);
   protected readonly capabilities = inject(SalesCapabilities);
   private readonly route = inject(ActivatedRoute);
@@ -109,7 +108,6 @@ export class SalesInvoiceEditorPage {
   private readonly initialOrg = this.auth.effectiveOrgId();
   private readonly initialUser = this.auth.currentUserId();
   private readonly initialRevision = this.auth.contextRevision();
-  private readonly rulesContext = this.fiscality.context();
   protected readonly invoiceId = this.route.snapshot.paramMap.get('invoiceId') ?? '';
   protected readonly isBenin = this.auth.activeWorkspace()?.country === 'BJ';
   protected readonly allowed = computed(
@@ -151,10 +149,10 @@ export class SalesInvoiceEditorPage {
     return [...new Set([...currencies, ...(current ? [current] : [])])];
   });
   protected currencyLocked(): boolean { return (this.saved()?.lineCount ?? 0) > 0 || this.form.controls.lines.controls.some(line => !!line.controls.catalogItemId.value); }
-  protected readonly rulesQuery = injectQuery(() => ({
-    queryKey: [...fiscalityKey(this.rulesContext, 'TEST'), 'rules'],
-    queryFn: () => this.fiscality.rules(this.rulesContext),
-    enabled: this.allowed() && this.isBenin && this.fiscality.current(this.rulesContext),
+  protected readonly taxReferenceQuery = injectQuery(() => ({
+    queryKey: ['fiscal-compliance', 'references', 'BJ', 'tax-groups'],
+    queryFn: () => this.itemsApi.beninTaxReference(),
+    enabled: this.allowed() && this.isBenin,
     retry: false,
     staleTime: 0,
   }));
@@ -233,8 +231,8 @@ export class SalesInvoiceEditorPage {
           continue;
         }
         const price = raw.unitPrice;
-        const rate = raw.group && this.isBenin ? (raw.taxRate || null) : '0';
-        if (rate === null) {
+        const rate = this.isBenin ? this.taxRate(raw.group, payload.currency ?? 'XOF') : '0';
+        if (rate === undefined) {
           const total = salesCommercialSubtotal(line.quantity, price, scale);
           const amount = minor(total);
           commercialTtcSubtotal += amount;
@@ -305,7 +303,7 @@ export class SalesInvoiceEditorPage {
       if (settings && !this.invoiceId && this.form.pristine) this.form.controls.currency.setValue(settings.defaultCurrency, { emitEvent: false });
     });
     effect(() => {
-      this.rulesQuery.data();
+      this.taxReferenceQuery.data();
       this.applyRates();
     });
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.applyRates());
@@ -353,9 +351,6 @@ export class SalesInvoiceEditorPage {
         this.isBenin ? [] : [Validators.required, decimalValidator(SalesInvoiceTaxRateSchema)],
       ],
     });
-    form.controls.group.valueChanges.subscribe((group) => {
-      if (!group && this.isBenin) form.controls.taxRate.setValue('0');
-    });
     form.controls.catalogItemId.valueChanges.subscribe(() => {
       const index = this.form.controls.lines.controls.indexOf(form);
       if (index >= 0) this.selectItem(index);
@@ -394,23 +389,18 @@ export class SalesInvoiceEditorPage {
       unit: item.unit ?? '',
       group: item.fiscalClassification?.group ?? '',
       unitPrice: price ?? '',
-      taxRate: '0',
+      taxRate: this.taxRate(item.fiscalClassification?.group ?? '', this.form.controls.currency.value) ?? '',
     });
   }
   protected rateMissing(index: number): boolean {
     this.value();
-    this.rulesQuery.data();
+    this.taxReferenceQuery.data();
     const group = this.form.controls.lines.at(index).controls.group.value;
-    return (
-      this.isBenin &&
-      !!group &&
-      (!this.fiscality.current(this.rulesContext) ||
-        salesApprovedRate(this.rulesQuery.data(), group) === undefined)
-    );
+    return this.isBenin && !this.taxRate(group, this.form.controls.currency.value);
   }
   protected hasMissingFiscalRules(): boolean {
     this.value();
-    this.rulesQuery.data();
+    this.taxReferenceQuery.data();
     return this.form.controls.lines.controls.some((_line, index) => this.rateMissing(index));
   }
   protected priceUnavailable(index: number): boolean {
@@ -418,24 +408,26 @@ export class SalesInvoiceEditorPage {
     return !!line.catalogItemId && !line.unitPrice;
   }
   protected pendingReviewAvailable(): boolean {
-    this.rulesQuery.data();
+    this.taxReferenceQuery.data();
     const invoice = this.saved();
     return invoice?.status === 'DRAFT' && invoice.taxResolution === 'PENDING_RULE_TTC' &&
       invoice.lines.some(line => line.fiscalClassification?.status === 'DECLARED') &&
       invoice.lines.every(line => !line.fiscalClassification ||
-        salesApprovedRate(this.rulesQuery.data(), line.fiscalClassification.group) !== undefined);
+        this.taxRate(line.fiscalClassification.group, invoice.currency) !== undefined);
   }
   private applyRates(): void {
     if (!this.isBenin) return;
     for (const line of this.form.controls.lines.controls) {
       const group = line.controls.group.value;
-      // Unclassified is an explicit commercial-only choice. Never clear a classification.
-      if (!group) continue;
-      const rate = this.fiscality.current(this.rulesContext)
-        ? salesApprovedRate(this.rulesQuery.data(), group)
-        : undefined;
+      const rate = this.taxRate(group, this.form.controls.currency.value);
       if (line.controls.taxRate.value !== (rate ?? '')) line.controls.taxRate.setValue(rate ?? '');
     }
+  }
+  private taxRate(group: string, currency: string): string | undefined {
+    if (!group || !this.isBenin) return undefined;
+    const catalog = this.taxReferenceQuery.data() as BeninFiscalReferenceCatalog | undefined;
+    if (!catalog) return undefined;
+    return beninSalesCommercialRate(group as 'A' | 'B' | 'C' | 'D' | 'E' | 'F', currency, catalog);
   }
   protected money(value: string | null): string {
     return value === null ? this.i18n.translate('SALES.COMPOSER.PENDING') : formatExactMoney(value, this.form.controls.currency.value, this.i18n.getActiveLang());
@@ -488,17 +480,15 @@ export class SalesInvoiceEditorPage {
         this.error.set(this.i18n.translate('SALES.COMPOSER.INVALID'));
         return;
       }
-      if (this.isBenin && this.form.getRawValue().lines.some(l => !!l.group)) {
-        const view = await this.rulesQuery.refetch().catch(() => null);
-        if (view?.data && !view.isError) this.applyRates();
-        const stale = view?.data?.status === 'APPROVED' && this.form.getRawValue().lines.some(l => {
-          if (!l.group || !l.taxRate) return false;
-          return salesApprovedRate(view.data, l.group) !== l.taxRate;
-        });
-        if (stale) {
-          this.error.set(this.i18n.translate('SALES.INVOICES.FISCAL_RATE.CHANGED'));
+      if (this.isBenin) {
+        const view = await this.taxReferenceQuery.refetch().catch(() => null);
+        if (!view?.data || view.isError) {
+          this.error.set(this.i18n.translate('SALES.ITEMS.FISCAL.REFERENCE_UNAVAILABLE'));
           return;
         }
+        this.applyRates();
+        const stale = this.form.getRawValue().lines.some(l => !!l.group && (this.taxRate(l.group, this.form.controls.currency.value) ?? '') !== l.taxRate);
+        if (stale) { this.error.set(this.i18n.translate('SALES.INVOICES.FISCAL_RATE.CHANGED')); return; }
       }
       if (!this.allowed()) return;
       this.attempt = {

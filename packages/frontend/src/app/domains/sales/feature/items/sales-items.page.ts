@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
+import { AuthStore } from '../../../identity/data-access/auth.store';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
@@ -34,6 +35,7 @@ const PAGE_SIZE = 50;
 })
 export class SalesItemsPage {
   private readonly api = inject(SalesItemsApi);
+  protected readonly isBenin = inject(AuthStore).activeWorkspace()?.country === 'BJ';
   protected readonly capabilities = inject(SalesCapabilities);
   private readonly dialog = inject(MatDialog);
   private readonly notification = inject(NotificationService);
@@ -59,6 +61,9 @@ export class SalesItemsPage {
     return salesUnitLabel(unit, (key) => this.transloco.translate(key), this.transloco.translate('COMMON.EMPTY_VALUE'));
   }
   protected statusKey(item: SalesCatalogItem): string { return item.isActive ? 'SALES.ITEMS.STATUS.ACTIVE' : 'SALES.ITEMS.STATUS.INACTIVE'; }
+  protected fiscalClassificationKey(item: SalesCatalogItem): string {
+    return item.fiscalClassification?.group ?? 'SALES.ITEMS.FISCAL.UNCLASSIFIED';
+  }
 
   protected nextPage(): void {
     const next = this.itemsQuery.data()?.nextCursor;

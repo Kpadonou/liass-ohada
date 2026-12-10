@@ -27,7 +27,7 @@ export const SalesResolvedDraftFinancialStateSchema = z.object({
 export const SalesPendingDraftFinancialStateSchema = z.object({
   ...commercialFields,
   status: z.literal('PENDING_RULE'),
-  fiscalClassification: SalesCatalogFiscalClassificationSchema,
+  fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable(),
   taxRate: z.null(),
   taxAmount: z.null(),
   total: z.null(),
@@ -38,7 +38,7 @@ export const SalesPendingInclusiveDraftFinancialStateSchema = z.object({
   unitPrice: commercialFields.unitPrice,
   currency: commercialFields.currency,
   status: z.literal('PENDING_RULE_TTC'),
-  fiscalClassification: SalesCatalogFiscalClassificationSchema,
+  fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable(),
   subtotal: z.null(), taxRate: z.null(), taxAmount: z.null(),
   total: SalesInvoiceMoneySchema,
 }).strict();

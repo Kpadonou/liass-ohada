@@ -105,7 +105,7 @@ export class SalesInvoiceCalculator {
         description: line.description, quantity: line.quantity, unitPrice: line.unitPrice,
         currency, subtotal: line.subtotal,
         status: line.taxResolution ?? "RESOLVED",
-        ...(line.taxResolution === "PENDING_RULE" || line.taxResolution === "PENDING_RULE_TTC" ? { fiscalClassification: line.fiscalClassification } : {}),
+        ...(line.taxResolution === "PENDING_RULE" || line.taxResolution === "PENDING_RULE_TTC" ? { fiscalClassification: line.fiscalClassification ?? null } : {}),
         taxRate: line.taxRate, taxAmount: line.taxAmount, total: line.total,
       });
     }

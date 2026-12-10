@@ -9,7 +9,6 @@ import { of } from 'rxjs';
 import type { SalesDraftInvoice } from '@liass-ohada/shared/sales';
 import { SalesInvoiceEditorPage } from './sales-invoice-editor.page';
 import { AuthStore } from '../../../identity/data-access/auth.store';
-import { FiscalityApi } from '../../../identity/data-access/fiscality.api';
 import { ProductAccessState } from '../../../../core/product-access/product-access.state';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { SalesInvoicesApi } from '../../data-access/sales-invoices.api';
@@ -69,7 +68,6 @@ function pendingDraftLine(id: string, position: number, quantity: string): Sales
 describe('Sales invoice composer', () => {
   const create = vi.fn(),
     update = vi.fn();
-  const rules = vi.fn();
   const customerRecords: Array<{ id: string; name: string; isActive: boolean }> = [];
   let customerReadFails = false;
   const org = signal('org-1');
@@ -77,10 +75,9 @@ describe('Sales invoice composer', () => {
     org.set('org-1');
     customerRecords.splice(0);
     customerReadFails = false;
+    TestBed.resetTestingModule();
     create.mockReset();
     update.mockReset();
-    rules.mockReset();
-    rules.mockResolvedValue({ status: 'APPROVED', rules: [{ group: 'B', ratePercent: '7.5' }] });
     await TestBed.configureTestingModule({
       imports: [
         SalesInvoiceEditorPage,
@@ -116,14 +113,6 @@ describe('Sales invoice composer', () => {
           },
         },
         { provide: ProductAccessState, useValue: { availability: () => 'AVAILABLE' } },
-        {
-          provide: FiscalityApi,
-          useValue: {
-            context: () => ({ org: 'org-1', user: 'user-1', revision: 1 }),
-            current: () => org() === 'org-1',
-            rules,
-          },
-        },
         { provide: SalesInvoicesApi, useValue: { create, update, get: vi.fn() } },
         {
           provide: SalesCustomersApi,
@@ -135,7 +124,7 @@ describe('Sales invoice composer', () => {
             },
           },
         },
-        { provide: SalesItemsApi, useValue: { list: async () => ({ items: [item] }) } },
+        { provide: SalesItemsApi, useValue: { list: async () => ({ items: [item] }), beninTaxReference: async () => ({ country: 'BJ', catalogId: 'BENIN_DGI_TAX_GROUPS', catalogVersion: '2026-12-10.1', maintainedBy: 'FISCAL_COMPLIANCE', sourceReviewedAt: '2026-12-10', sources: [], groups: [{ code: 'A', label: 'EXO', description: 'Exempt', treatment: 'EXEMPTION', selectable: true, clarificationRequired: false, sources: [] }, { code: 'B', label: 'TAX', description: 'Taxable', treatment: 'ORDINARY_VAT', rate: { value: 18, basis: 'OFFICIAL_LEGAL_RULE', source: { title: 'CGI', kind: 'BENIN_CGI', version: '2026', location: 'official' } }, selectable: true, clarificationRequired: true, sources: [] }, { code: 'C', label: 'EXP', description: 'Export', treatment: 'EXPORT', selectable: true, clarificationRequired: true, sources: [] }, { code: 'D', label: 'MP', description: 'Exceptional', treatment: 'EXCEPTIONAL', selectable: true, clarificationRequired: true, sources: [] }, { code: 'E', label: 'TPS', description: 'TPS', treatment: 'TPS', selectable: true, clarificationRequired: true, sources: [] }, { code: 'F', label: 'RES', description: 'Reserved', treatment: 'RESERVED', selectable: false, clarificationRequired: true, sources: [] }] }) } },
         { provide: SalesSettingsApi, useValue: { get: async () => ({ settings: { orgId: 'org-1', defaultCurrency: 'XOF', enabledCurrencies: ['XOF', 'EUR'], version: 1, createdAt: timestamp, updatedAt: timestamp }, availableCurrencies: ['XOF', 'EUR'] }) } },
         { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
@@ -144,6 +133,9 @@ describe('Sales invoice composer', () => {
   async function editor() {
     const fixture = TestBed.createComponent(SalesInvoiceEditorPage);
     fixture.detectChanges();
+    if (fixture.componentInstance['isBenin']) await vi.waitFor(() => expect(fixture.componentInstance['taxReferenceQuery'].isSuccess()).toBe(true));
+    await vi.waitFor(() => expect(fixture.componentInstance['itemsQuery'].isSuccess()).toBe(true));
+    await vi.waitFor(() => expect(fixture.componentInstance['settingsQuery'].isSuccess()).toBe(true));
     await new Promise((resolve) => setTimeout(resolve, 10));
     fixture.detectChanges();
     return { fixture, page: fixture.componentInstance };
@@ -162,45 +154,49 @@ describe('Sales invoice composer', () => {
       unit: 'box',
       group: 'B',
       unitPrice: '250',
-      taxRate: '7.5',
+      taxRate: '18',
     });
     page['form'].controls.lines.at(0).controls.quantity.setValue('2.5');
-    expect(page['preview']()).toEqual({ subtotal: '581', taxTotal: '44', total: '625', lineTotals: ['625'] });
+    expect(page['preview']()).toEqual({ subtotal: '530', taxTotal: '95', total: '625', lineTotals: ['625'] });
     expect(fixture.nativeElement.querySelector('[formcontrolname="taxRate"]')).toBeNull();
   });
-  it('saves the classified 48888 XOF draft with pending tax and restores it', async () => {
-    rules.mockResolvedValue({ status: 'UNAVAILABLE', rules: [] });
+  it('saves the classified 48888 XOF draft with shared-reference tax and restores it', async () => {
     const { page, fixture } = await editor();
     fill(page);
     page['form'].controls.lines.at(0).patchValue({ description: 'LENOVO THINK PAD', quantity: '2', unitPrice: '24444' });
     fixture.detectChanges();
-    expect(page['rateMissing'](0)).toBe(true);
+    expect(page['rateMissing'](0)).toBe(false);
     expect(page['form'].controls.lines.at(0).controls.group.value).toBe('B');
-    expect(page['preview']()).toEqual({ subtotal: null, taxTotal: null, total: '48888', lineTotals: ['48888'] });
+    expect(page['preview']()).toEqual({ subtotal: '41431', taxTotal: '7457', total: '48888', lineTotals: ['48888'] });
     const saved: SalesDraftInvoice = { ...draft, customerId: 'C-1', customerSnapshot: { name: 'Client' },
-      taxResolution: 'PENDING_RULE_TTC', subtotal: null, taxTotal: null, total: '48888', lineCount: 1,
+      taxResolution: 'RESOLVED', subtotal: '41431', taxTotal: '7457', total: '48888', lineCount: 1,
       lines: [{ id: 'L-1', position: 1, catalogItemId: item.id, catalogItemVersion: 1, description: 'LENOVO THINK PAD',
-        unit: 'box', quantity: '2', unitPrice: '24444', sellingPrice: { amount: '24444', taxBasis: 'INCLUSIVE' }, taxResolution: 'PENDING_RULE_TTC',
-        fiscalClassification: { group: 'B', status: 'DECLARED' }, taxRate: null,
-        subtotal: null, taxAmount: null, total: '48888', createdAt: timestamp, updatedAt: timestamp }] };
+        unit: 'box', quantity: '2', unitPrice: '20715.5', sellingPrice: { amount: '24444', taxBasis: 'INCLUSIVE' }, taxResolution: 'RESOLVED',
+        fiscalClassification: { group: 'B', status: 'DECLARED' }, taxRate: '18',
+        subtotal: '41431', taxAmount: '7457', total: '48888', createdAt: timestamp, updatedAt: timestamp }] };
     create.mockResolvedValue({ data: saved, message: null });
     await page['save']();
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ lines: [{
       catalogItemId: item.id, catalogItemVersion: 1, quantity: '2'
     }] }));
     expect(page['saved']()).toEqual(saved);
-    expect(page['preview']()).toEqual({ subtotal: null, taxTotal: null, total: '48888', lineTotals: ['48888'] });
-    expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.TAX_PENDING_INDICATOR');
-    expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.TAX_RULES_PENDING');
+    expect(page['preview']()).toEqual({ subtotal: '41431', taxTotal: '7457', total: '48888', lineTotals: ['48888'] });
+    expect(fixture.nativeElement.textContent).not.toContain('SALES.COMPOSER.TAX_PENDING_INDICATOR');
+    expect(fixture.nativeElement.textContent).not.toContain('SALES.COMPOSER.TAX_RULES_PENDING');
     expect(fixture.nativeElement.textContent).not.toContain('SALES.INVOICES.FISCAL_RATE.MISSING');
-    expect(fixture.nativeElement.querySelectorAll('a[href="/settings/fiscality"]')).toHaveLength(1);
-    expect(fixture.nativeElement.textContent).toContain('SALES.COMPOSER.PENDING');
-    expect(fixture.nativeElement.querySelector('button[disabled]')?.textContent).toBeDefined();
+    expect(fixture.nativeElement.querySelectorAll('a[href="/settings/fiscality"]')).toHaveLength(0);
+    expect(fixture.nativeElement.textContent).not.toContain('SALES.COMPOSER.PENDING');
   });
   it('keeps a saved and rehydrated EUR TTC draft pending while preserving its 300 EUR total', async () => {
     const eurItem = { ...item, name: 'HP Elite Book', referenceSellingPrice: { amount: '300', currency: 'EUR' } };
-    TestBed.overrideProvider(SalesItemsApi, { useValue: { list: async () => ({ items: [eurItem] }) } });
-    rules.mockResolvedValue({ status: 'UNAVAILABLE', rules: [] });
+    TestBed.overrideProvider(SalesItemsApi, { useValue: { list: async () => ({ items: [eurItem] }), beninTaxReference: async () => ({ country: 'BJ', catalogId: 'BENIN_DGI_TAX_GROUPS', catalogVersion: '2026-12-10.1', maintainedBy: 'FISCAL_COMPLIANCE', sourceReviewedAt: '2026-12-10', sources: [], groups: [
+      { code: 'A', label: 'EXO', description: 'Exempt', treatment: 'EXEMPTION', selectable: true, clarificationRequired: false, sources: [] },
+      { code: 'B', label: 'TAX', description: 'Taxable', treatment: 'ORDINARY_VAT', rate: { value: 18, basis: 'OFFICIAL_LEGAL_RULE', source: { title: 'CGI', kind: 'BENIN_CGI', version: '2026', location: 'official' } }, selectable: true, clarificationRequired: true, sources: [] },
+      { code: 'C', label: 'EXP', description: 'Export', treatment: 'EXPORT', selectable: true, clarificationRequired: true, sources: [] },
+      { code: 'D', label: 'MP', description: 'Exceptional', treatment: 'EXCEPTIONAL', selectable: true, clarificationRequired: true, sources: [] },
+      { code: 'E', label: 'TPS', description: 'TPS', treatment: 'TPS', selectable: true, clarificationRequired: true, sources: [] },
+      { code: 'F', label: 'RES', description: 'Reserved', treatment: 'RESERVED', selectable: false, clarificationRequired: true, sources: [] }
+    ] }) } });
     const saved: SalesDraftInvoice = {
       ...draft, currency: 'EUR', customerId: 'C-1', customerSnapshot: { name: 'DOSSA' },
       taxResolution: 'PENDING_RULE_TTC', subtotal: null, taxTotal: null, total: '300', lineCount: 1,
@@ -231,9 +227,15 @@ describe('Sales invoice composer', () => {
     expect(page['preview']()).toMatchObject({ subtotal: null, taxTotal: null, total: '300' });
     expect(page['rateMissing'](0)).toBe(true);
   });
-  it('inherits a TTC reference price and keeps the gross amount while tax is pending', async () => {
-    rules.mockResolvedValue({ status: 'UNAVAILABLE', rules: [] });
-    TestBed.overrideProvider(SalesItemsApi, { useValue: { list: async () => ({ items: [{ ...item,
+  it('inherits a TTC reference price and calculates tax from the shared reference', async () => {
+    TestBed.overrideProvider(SalesItemsApi, { useValue: { beninTaxReference: async () => ({ country: 'BJ', catalogId: 'BENIN_DGI_TAX_GROUPS', catalogVersion: '2026-12-10.1', maintainedBy: 'FISCAL_COMPLIANCE', sourceReviewedAt: '2026-12-10', sources: [], groups: [
+      { code: 'A', label: 'EXO', description: 'Exempt', treatment: 'EXEMPTION', selectable: true, clarificationRequired: false, sources: [] },
+      { code: 'B', label: 'TAX', description: 'Taxable', treatment: 'ORDINARY_VAT', rate: { value: 18, basis: 'OFFICIAL_LEGAL_RULE', source: { title: 'CGI', kind: 'BENIN_CGI', version: '2026', location: 'official' } }, selectable: true, clarificationRequired: true, sources: [] },
+      { code: 'C', label: 'EXP', description: 'Export', treatment: 'EXPORT', selectable: true, clarificationRequired: true, sources: [] },
+      { code: 'D', label: 'MP', description: 'Exceptional', treatment: 'EXCEPTIONAL', selectable: true, clarificationRequired: true, sources: [] },
+      { code: 'E', label: 'TPS', description: 'TPS', treatment: 'TPS', selectable: true, clarificationRequired: true, sources: [] },
+      { code: 'F', label: 'RES', description: 'Reserved', treatment: 'RESERVED', selectable: false, clarificationRequired: true, sources: [] }
+    ] }), list: async () => ({ items: [{ ...item,
       name: 'LENOVO THINK PAD', referenceSellingPrice: { amount: '24444', currency: 'XOF' } }] }) } });
     const { page, fixture } = await editor();
     fill(page);
@@ -242,7 +244,7 @@ describe('Sales invoice composer', () => {
     fixture.detectChanges();
     expect(line.getRawValue()).toMatchObject({ description: 'LENOVO THINK PAD', group: 'B',
       unitPrice: '24444' });
-    expect(page['preview']()).toEqual({ subtotal: null, taxTotal: null, total: '48888',
+    expect(page['preview']()).toEqual({ subtotal: '41431', taxTotal: '7457', total: '48888',
       lineTotals: ['48888'] });
     expect(fixture.nativeElement.querySelector('[formcontrolname="unit"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[formcontrolname="taxRate"]')).toBeNull();
@@ -271,11 +273,11 @@ describe('Sales invoice composer', () => {
     await page['save']();
     expect(create).not.toHaveBeenCalled();
   });
-  it('previews fractional quantities and two-decimal currencies with exact half-up arithmetic', async () => {
+  it('preserves fractional TTC totals when Benin EUR tax calculation is unsupported', async () => {
     const { page } = await editor();
     page['form'].controls.currency.setValue('EUR'); fill(page);
     page['form'].controls.lines.at(0).patchValue({ quantity: '2.5', unitPrice: '10.01' });
-    expect(page['preview']()).toEqual({ subtotal: '23.28', taxTotal: '1.75', total: '25.03', lineTotals: ['25.03'] });
+    expect(page['preview']()).toEqual({ subtotal: null, taxTotal: null, total: '25.03', lineTotals: ['25.03'] });
   });
   it('formats displayed money with currency grouping and the active language decimal separator', async () => {
     const { page } = await editor();
@@ -378,17 +380,14 @@ describe('Sales invoice composer', () => {
   });
   it('locks an older HT draft rather than silently presenting its price as TTC', async () => {
     const { page } = await editor();
-    page['hydrate']({ ...draft, lineCount: 1, lines: [{ id: 'L-1', position: 1, description: 'Legacy line', quantity: '1', unitPrice: '100', taxRate: '7.5', subtotal: '100', taxAmount: '8', total: '108', createdAt: timestamp, updatedAt: timestamp }] });
+    page['hydrate']({ ...draft, lineCount: 1, lines: [{ id: 'L-1', position: 1, description: 'Legacy line', quantity: '1', unitPrice: '100', taxRate: '18', subtotal: '100', taxAmount: '8', total: '108', createdAt: timestamp, updatedAt: timestamp }] });
     expect(page['locked']()).toBe(true);
     expect(page['error']()).toBeTruthy();
   });
-  it('does not send a command if tenant changes during approval refresh', async () => {
+  it('does not send a command if tenant changes before save', async () => {
     const { page } = await editor(); fill(page);
-    let finish!: (value: unknown) => void;
-    rules.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    const saving = page['save']();
-    org.set('org-2'); finish({ status: 'APPROVED', rules: [{ group: 'B', ratePercent: '7.5' }] });
-    await saving; expect(create).not.toHaveBeenCalled();
+    org.set('org-2');
+    await page['save'](); expect(create).not.toHaveBeenCalled();
   });
   it('preserves uncertain successful-response parsing as the same retryable save intent', async () => {
     const { page } = await editor(); fill(page);
@@ -466,7 +465,6 @@ describe('Sales invoice composer', () => {
     expect(originalLine.controls.quantity.value).toBe('2');
   });
   it('saves appended line order and restores that order from the saved draft', async () => {
-    rules.mockResolvedValue({ status: 'UNAVAILABLE', rules: [] });
     const { page, fixture } = await editor();
     const saved: SalesDraftInvoice = {
       ...draft,

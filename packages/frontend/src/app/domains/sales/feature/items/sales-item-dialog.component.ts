@@ -15,6 +15,8 @@ import {
 } from '@liass-ohada/shared/sales-multicurrency';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { QueryClient } from '@tanstack/angular-query-experimental';
+import { injectQuery } from '@tanstack/angular-query-experimental';
+import type { BeninTaxGroupCode } from '@liass-ohada/shared/fiscal-compliance';
 
 import { safeMessageFromError } from '../../../../core/notifications/notification-message';
 import { NotificationService } from '../../../../core/notifications/notification.service';
@@ -74,11 +76,17 @@ export class SalesItemDialogComponent {
   protected readonly form = this.formBuilder.group({
     referencePrice: [this.data.item?.referenceSellingPrice?.amount ?? '', [Validators.required, Validators.pattern(/^(0|[1-9]\d{0,17})(\.\d{1,6})?$/)]],
     additionalSellingPrices: this.formBuilder.array((this.data.item?.additionalSellingPrices ?? []).map((price) => this.priceForm(price.currency, price.amount))),
-    fiscalGroup: [this.data.item?.fiscalClassification?.group ?? ''],
+    fiscalGroup: [this.data.item?.fiscalClassification?.group ?? '', this.isBenin ? Validators.required : []],
     itemType: [this.data.item?.itemType ?? 'PRODUCT', Validators.required],
     name: [this.data.item?.name ?? '', [Validators.required, Validators.maxLength(160)]],
     unit: [this.data.item?.unit ?? '', [Validators.required, Validators.maxLength(80)]]
   });
+  protected readonly taxReferenceQuery = injectQuery(() => ({
+    queryKey: ['fiscal-compliance', 'references', 'BJ', 'tax-groups'],
+    queryFn: () => this.api.beninTaxReference(), enabled: this.isBenin, retry: false,
+    staleTime: 5 * 60 * 1000,
+  }));
+  protected readonly fiscalGroups = computed(() => this.taxReferenceQuery.data()?.groups.filter(group => group.selectable) ?? []);
   protected readonly primaryCurrency = computed(() => this.authoritativeItem()?.referenceSellingPrice?.currency ?? this.data.currency ?? 'XOF');
   protected readonly availableCurrencies = [...new Set(this.data.enabledCurrencies ?? [this.data.currency ?? 'XOF'])];
   protected unusedCurrencies(): string[] { return this.availableCurrencies.filter((currency) =>
@@ -138,7 +146,7 @@ export class SalesItemDialogComponent {
       itemType: raw.itemType as SalesCatalogItemType,
       referenceSellingPrice: { amount: raw.referencePrice, currency: this.primaryCurrency() },
       additionalSellingPrices: raw.additionalSellingPrices.map((price) => ({ amount: price.amount, currency: price.currency })),
-      fiscalClassification: raw.fiscalGroup ? { group: raw.fiscalGroup as 'A' | 'B', status: 'DECLARED' } : null,
+      fiscalClassification: raw.fiscalGroup ? { group: raw.fiscalGroup as BeninTaxGroupCode, status: 'DECLARED' } : null,
       name: raw.name.trim(),
       unit: raw.unit.trim()
     };

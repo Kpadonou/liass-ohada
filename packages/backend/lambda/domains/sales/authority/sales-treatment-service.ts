@@ -22,6 +22,8 @@ import { AppError } from "@/lambda/shared/app-error";
 import { verifyIssuedAuthority } from "./sales-issuance-authority-service";
 import { SalesInvoiceRepository } from "../invoices/sales-invoice-repository";
 import { BeninSalesProjectionScopeSchema } from "@liass-ohada/shared/fiscal-compliance";
+import { beninSalesCommercialRate } from "@liass-ohada/shared/fiscal-compliance";
+import { BENIN_DGI_TAX_GROUPS } from "../../fiscal-compliance/references/benin-tax-groups";
 
 const ref = z.string().min(1).max(200);
 const artifact = z
@@ -49,6 +51,7 @@ const grantSchema = z
   })
   .strict();
 const organizationApprovalSchema = OrganizationRuleApprovalSchema;
+const platformTaxReferenceSchema = z.object({ catalogVersion: ref, catalogDigest: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 async function organizationApproval(orgId: string, _actor: string) {
   return (await OrganizationFiscalRules.current(orgId)).approval;
 }
@@ -73,6 +76,7 @@ const reviewSchema = z
     reviewer: ref,
     reviewedAt: z.string().datetime(),
     organizationRuleApproval: organizationApprovalSchema.optional(),
+    platformTaxReference: platformTaxReferenceSchema.optional(),
     grant: grantSchema,
     entries: z.array(SalesTreatmentEntrySchema).min(1).max(100),
     artifacts: z.array(artifact).min(3).max(300),
@@ -99,6 +103,25 @@ function grant(orgId: string, actor: string) {
     throw new AppError(403, "SALES_TREATMENT_REVIEW_NOT_AUTHORIZED");
   return matches[0];
 }
+function platformRules() {
+  return (["A", "B"] as const).map((taxGroup) => {
+    const ratePercent = beninSalesCommercialRate(taxGroup, "XOF", BENIN_DGI_TAX_GROUPS);
+    if (ratePercent === undefined) throw new AppError(409, "SALES_FISCAL_REFERENCE_UNAVAILABLE");
+    const bytes = canonical({ protocol: "LIASS-SALES-BJ-PROJECTION-SCOPE-1", version: 1, country: "BJ", currency: "XOF",
+      documentType: "FV", aib: "NONE", taxGroup,
+      commercialTreatment: { kind: "VAT", label: taxGroup === "A" ? "EXO" : "TVA", ratePercent, effect: "ADDED_TO_NET" } });
+    const reference = `BENIN_DGI_TAX_GROUPS:${taxGroup}`;
+    return { reference, version: BENIN_DGI_TAX_GROUPS.catalogVersion, bytes, digest: hash(bytes) };
+  });
+}
+function platformGrant(orgId: string, actor: string) {
+  return { orgId, userId: actor, authorityReference: BENIN_DGI_TAX_GROUPS.catalogId,
+    authorityVersion: BENIN_DGI_TAX_GROUPS.catalogVersion,
+    rules: platformRules().map(rule => ({ id: rule.reference, version: rule.version, digest: rule.digest })) };
+}
+function currentPlatformTaxReference() {
+  return { catalogVersion: BENIN_DGI_TAX_GROUPS.catalogVersion, catalogDigest: hash(canonical(BENIN_DGI_TAX_GROUPS)) };
+}
 function draftDigest(source: unknown) {
   return hash(canonical(clean(SalesInvoiceSchema.parse(source))));
 }
@@ -121,6 +144,10 @@ export function validateTreatmentReview(
       r.organizationRuleApproval.approvalReference !== r.grant.authorityReference ||
       r.organizationRuleApproval.approvalVersion !== r.grant.authorityVersion ||
       canonical(r.organizationRuleApproval.rules.map((rule) => ({ id: rule.reference, version: rule.version, digest: rule.digest }))) !== canonical(r.grant.rules)
+    )) || (r.platformTaxReference !== undefined && (
+      canonical(r.platformTaxReference) !== canonical(currentPlatformTaxReference()) ||
+      canonical(r.grant) !== canonical(platformGrant(orgId, r.reviewer)) ||
+      r.organizationRuleApproval !== undefined
     ))
   )
     throw new AppError(409, "SALES_TREATMENT_BINDING_INVALID");
@@ -194,7 +221,7 @@ export function validateTreatmentReview(
         evidenceReference,
         evidenceVersion,
         evidenceDigest,
-        decision: "ACCEPTED",
+        decision: r.platformTaxReference ? "PLATFORM_RULE_APPLIED" : "ACCEPTED",
         reviewedByUserId: r.reviewer,
         reviewedAt: r.reviewedAt,
         authorityReference: r.grant.authorityReference,
@@ -225,23 +252,23 @@ export class SalesTreatmentService {
       current = await store(draft.id).current(orgId);
     } catch (error) {
       if (!(error instanceof AppError) || error.messageCode !== "AUTHORITY_UNAVAILABLE") throw error;
-      const approval = await organizationApproval(orgId, issuer);
+      const taxReference = currentPlatformTaxReference();
+      const rules = platformRules();
       const entries = draft.lines.map((line) => {
         const declared = line.fiscalClassification;
         if (declared?.status !== "DECLARED") throw new AppError(409, "SALES_TREATMENT_DECLARATION_INCOMPLETE");
-        if (line.taxRate === null) throw new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE");
-        const candidates = approval.rules.filter((rule) => {
-          const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(rule.bytes));
-          return scope.taxGroup === declared.group && normalize(scope.commercialTreatment.ratePercent) === normalize(line.taxRate);
-        });
-        if (candidates.length !== 1) throw new AppError(409, "SALES_ORGANIZATION_RULE_SELECTION_AMBIGUOUS");
-        const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(candidates[0].bytes));
+        const rate = beninSalesCommercialRate(declared.group, draft.currency, BENIN_DGI_TAX_GROUPS);
+        if (rate === undefined || line.taxRate === null || normalize(rate) !== normalize(line.taxRate))
+          throw new AppError(409, "SALES_FISCAL_TREATMENT_UNSUPPORTED");
+        const rule = rules.find((candidate) => candidate.reference.endsWith(`:${declared.group}`));
+        if (!rule) throw new AppError(409, "SALES_FISCAL_REFERENCE_UNAVAILABLE");
+        const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(rule.bytes));
         return { sourceLineId: line.id, lineKind: "ITEM" as const, taxId: "commercial-added-1" as const,
-          ...scope.commercialTreatment, ruleId: candidates[0].reference, ruleVersion: candidates[0].version,
-          justification: `Organization rule approval ${approval.approvalReference}:${approval.approvalVersion}` };
+          ...scope.commercialTreatment, ruleId: rule.reference, ruleVersion: rule.version,
+          justification: `Platform fiscal reference ${BENIN_DGI_TAX_GROUPS.catalogId}:${BENIN_DGI_TAX_GROUPS.catalogVersion}` };
       });
-      await this.review(orgId, approval.ownerUserId, draft.id, { expectedVersion: draft.version,
-        selectionBaseVersion: 0, entries, rules: approval.rules }, approval);
+      await this.review(orgId, issuer, draft.id, { expectedVersion: draft.version,
+        selectionBaseVersion: 0, entries, rules }, undefined, taxReference, issuedAt);
       current = await store(draft.id).current(orgId);
     }
     const reviewReference = String(current.revision.revisionId);
@@ -263,6 +290,8 @@ export class SalesTreatmentService {
     invoiceId: string,
     input: unknown,
     approvedOrganizationRules?: z.infer<typeof organizationApprovalSchema>,
+    platformTaxReference?: z.infer<typeof platformTaxReferenceSchema>,
+    reviewedAtOverride?: string,
   ) {
     const request = z
       .object({
@@ -280,17 +309,23 @@ export class SalesTreatmentService {
     const approved = approvedOrganizationRules && await organizationApproval(orgId, actor);
     if (approvedOrganizationRules && canonical(approved) !== canonical(approvedOrganizationRules))
       throw new AppError(403, "SALES_ORGANIZATION_RULE_APPROVAL_CHANGED");
-    const g = approved ? {
+    if (platformTaxReference && canonical(platformTaxReference) !== canonical(currentPlatformTaxReference()))
+      throw new AppError(409, "SALES_FISCAL_REFERENCE_UNAVAILABLE");
+    const g = platformTaxReference ? platformGrant(orgId, actor) : approved ? {
       orgId, userId: actor, authorityReference: approved.approvalReference,
       authorityVersion: approved.approvalVersion,
       rules: approved.rules.map((r) => ({ id: r.reference, version: r.version, digest: r.digest })),
     } : grant(orgId, actor);
+    if (platformTaxReference && (canonical(request.rules) !== canonical(platformRules()) || request.entries.some(entry => {
+      const group = entry.ruleId.split(":").at(-1) ?? "";
+      const rate = beninSalesCommercialRate(group as "A" | "B" | "C" | "D" | "E" | "F", "XOF", BENIN_DGI_TAX_GROUPS);
+      return rate === undefined || normalize(rate) !== normalize(entry.ratePercent) ||
+        entry.kind !== "VAT" || entry.effect !== "ADDED_TO_NET" || entry.label !== (group === "A" ? "EXO" : "TVA");
+    })))
+      throw new AppError(409, "SALES_FISCAL_REFERENCE_UNAVAILABLE");
     if (approved && canonical(request.rules) !== canonical(approved.rules))
       throw new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_CHANGED");
-    const ownerCheck = await TenantAccessService.directOwnerAuthority(
-      orgId,
-      actor,
-    );
+    const ownerCheck = platformTaxReference ? undefined : await TenantAccessService.directOwnerAuthority(orgId, actor);
     const draft = await SalesInvoiceRepository.get(orgId, invoiceId);
     if (
       !draft ||
@@ -312,7 +347,7 @@ export class SalesTreatmentService {
     )
       throw new AppError(409, "SALES_TREATMENT_LINE_MISMATCH");
     const id = randomUUID(),
-      reviewedAt = new Date().toISOString();
+      reviewedAt = reviewedAtOverride ?? new Date().toISOString();
     const artifacts = [...request.rules];
     const makeArtifact = (reference: string, payload: unknown) => {
       const bytes = canonical(payload);
@@ -337,7 +372,7 @@ export class SalesTreatmentService {
           evidenceReference: evidence.reference,
           evidenceVersion: evidence.version,
           evidenceDigest: evidence.digest,
-          decision: "ACCEPTED",
+          decision: platformTaxReference ? "PLATFORM_RULE_APPLIED" : "ACCEPTED",
           reviewedByUserId: actor,
           reviewedAt,
           authorityReference: g.authorityReference,
@@ -371,6 +406,7 @@ export class SalesTreatmentService {
         reviewer: actor,
         reviewedAt,
         ...(approved ? { organizationRuleApproval: approved } : {}),
+        ...(platformTaxReference ? { platformTaxReference } : {}),
         grant: g,
         entries,
         artifacts,
@@ -389,7 +425,7 @@ export class SalesTreatmentService {
       id,
       { review, configurationDigest },
       actor,
-      [ownerCheck, draftCheck],
+      [...(ownerCheck ? [ownerCheck] : []), draftCheck],
     );
     // A failed/ambiguous selection is not reported successful. Revision remains immutable and harmless.
     await store(invoiceId).select(
@@ -399,7 +435,7 @@ export class SalesTreatmentService {
       actor,
       "ACTIVE",
       { configurationDigest },
-      [ownerCheck, draftCheck],
+      [...(ownerCheck ? [ownerCheck] : []), draftCheck],
     );
     return { reviewReference: id, digest: configurationDigest };
   }
@@ -444,21 +480,18 @@ export class SalesTreatmentService {
       (r.organizationRuleApproval ? r.organizationRuleApproval.approvedAt > issuedAt : r.reviewedAt > issuedAt)
     )
       throw new AppError(409, "SALES_TREATMENT_SOURCE_CONFLICT");
-    if (issuer === r.reviewer && !r.organizationRuleApproval)
+    if (issuer === r.reviewer && !r.organizationRuleApproval && !r.platformTaxReference)
       throw new AppError(403, "SALES_TREATMENT_SELF_ISSUANCE_DENIED");
     const organizationAuthority = r.organizationRuleApproval ? await OrganizationFiscalRules.current(orgId) : undefined;
     if (organizationAuthority && canonical(organizationAuthority.approval) !== canonical(r.organizationRuleApproval))
       throw new AppError(403, "SALES_ORGANIZATION_RULE_APPROVAL_CHANGED");
-    const currentGrant = organizationAuthority ? {
+    const currentGrant = r.platformTaxReference ? platformGrant(orgId, r.reviewer) : organizationAuthority ? {
       orgId, userId: r.reviewer, authorityReference: organizationAuthority.approval.approvalReference,
       authorityVersion: organizationAuthority.approval.approvalVersion,
       rules: organizationAuthority.approval.rules.map(rule => ({ id: rule.reference, version: rule.version, digest: rule.digest })),
     } : grant(orgId, r.reviewer);
     if (canonical(currentGrant) !== canonical(r.grant)) throw new AppError(403, "SALES_TREATMENT_AUTHORITY_CHANGED");
-    const ownerCheck = await TenantAccessService.directOwnerAuthority(
-      orgId,
-      r.reviewer,
-    );
+    const ownerCheck = r.platformTaxReference ? undefined : await TenantAccessService.directOwnerAuthority(orgId, r.reviewer);
     const snapshot = SalesTreatmentSnapshotSchema.parse({
       protocol: "LIASS-SALES-LINE-TREATMENT-1",
       version: 1,
@@ -476,7 +509,7 @@ export class SalesTreatmentService {
       lineTreatmentSnapshot: snapshot,
       lineTreatmentDigest: hash(canonical(snapshot)),
       treatmentReviewReference: reviewReference,
-      checks: [current.check, ownerCheck, ...(organizationAuthority ? [organizationAuthority.check] : [])],
+      checks: [current.check, ...(ownerCheck ? [ownerCheck] : []), ...(organizationAuthority ? [organizationAuthority.check] : [])],
     };
   }
   /** Additive trusted issued-evidence read; callers supply verified org/source permission. */

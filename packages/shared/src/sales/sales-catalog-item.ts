@@ -12,7 +12,7 @@ const optionalTrimmedString = (maxLength: number) =>
 export const SalesCatalogItemTypeSchema = z.enum(["PRODUCT", "SERVICE"]);
 /** User declaration only; never approved fiscal treatment evidence. Null clears it. */
 export const SalesCatalogFiscalClassificationSchema = z.object({
-  group: z.enum(["A", "B"]),
+  group: z.enum(["A", "B", "C", "D", "E", "F"]),
   status: z.literal("DECLARED"),
 }).strict();
 

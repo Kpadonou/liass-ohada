@@ -6,22 +6,22 @@ import type { SalesDraftInvoice, SalesInvoice } from '@liass-ohada/shared/sales'
 import { TranslocoTestingModule } from '@ngneat/transloco';
 import { vi } from 'vitest';
 import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
-import { FiscalityApi } from '../../../identity/data-access/fiscality.api';
+import { AuthStore } from '../../../identity/data-access/auth.store';
+import { SalesItemsApi } from '../../data-access/sales-items.api';
 
 import { SalesInvoicesApi } from '../../data-access/sales-invoices.api';
 import { SalesInvoiceIssueDialogComponent } from './sales-invoice-issue-dialog.component';
 
 describe('SalesInvoiceIssueDialogComponent', () => {
   const issue = vi.fn();
-  const rules = vi.fn(async () => ({version:0,status:'UNCONFIGURED',rules:[] as Array<{group:string;ratePercent:string}>,canManage:false}));
   const get = vi.fn(async (): Promise<SalesInvoice> => draft());
   const close = vi.fn();
   const requestId = '00000000-0000-4000-8000-000000000001';
 
   beforeEach(async () => {
+    TestBed.resetTestingModule();
     vi.clearAllMocks();
     get.mockResolvedValue(draft());
-    rules.mockReset().mockResolvedValue({version:0,status:'UNCONFIGURED',rules:[],canManage:false});
     vi.spyOn(crypto, 'randomUUID').mockReturnValue(requestId);
     await TestBed.configureTestingModule({
       imports: [
@@ -34,15 +34,17 @@ describe('SalesInvoiceIssueDialogComponent', () => {
       ],
       providers: [
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
-        { provide: FiscalityApi, useValue: { context: () => ({org:'org',user:'issuer',revision:1}), current: () => true, rules } },
+        { provide: AuthStore, useValue: { activeWorkspace: () => ({ country: 'TG' }) } },
         { provide: MAT_DIALOG_DATA, useValue: draft() },
         { provide: MatDialogRef, useValue: { close } },
-        { provide: SalesInvoicesApi, useValue: { issueInvoice: issue, get } }
+        { provide: SalesInvoicesApi, useValue: { issueInvoice: issue, get } },
+        { provide: SalesItemsApi, useValue: { beninTaxReference: async () => ({ country: 'BJ', catalogId: 'BENIN_DGI_TAX_GROUPS', catalogVersion: '2026-12-10.1', maintainedBy: 'FISCAL_COMPLIANCE', sourceReviewedAt: '2026-12-10', sources: [], groups: [{ code: 'A', label: 'EXO', description: 'Exempt', treatment: 'EXEMPTION', selectable: true, clarificationRequired: false, sources: [] }, { code: 'B', label: 'TAX', description: 'Taxable', treatment: 'ORDINARY_VAT', rate: { value: 18, basis: 'OFFICIAL_LEGAL_RULE', source: { title: 'CGI', kind: 'BENIN_CGI', version: '2026', location: 'official' } }, selectable: true, clarificationRequired: true, sources: [] }, { code: 'C', label: 'EXP', description: 'Export', treatment: 'EXPORT', selectable: true, clarificationRequired: true, sources: [] }, { code: 'D', label: 'MP', description: 'Exceptional', treatment: 'EXCEPTIONAL', selectable: true, clarificationRequired: true, sources: [] }, { code: 'E', label: 'TPS', description: 'TPS', treatment: 'TPS', selectable: true, clarificationRequired: true, sources: [] }, { code: 'F', label: 'RES', description: 'Reserved', treatment: 'RESERVED', selectable: false, clarificationRequired: true, sources: [] }] }) } },
       ]
     }).compileComponents();
   });
 
   it('reviews authoritative customer, currency and exact totals without a client date', () => {
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { ...draft(), lines: [{ ...line(), fiscalClassification: undefined }] } });
     const fixture = TestBed.createComponent(SalesInvoiceIssueDialogComponent);
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent;
@@ -54,30 +56,32 @@ describe('SalesInvoiceIssueDialogComponent', () => {
     expect(text).not.toMatch(/000000\d{2}/);
     expect(text).not.toMatch(/certif|fiscal|DGI|e-MECeF/i);
   });
-  it('explains the exact missing organization-rule 409 and links Fiscal Settings', async () => {
-    issue.mockRejectedValue(new HttpErrorResponse({ status: 409, error: { error: { code: 'SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE' } } }));
+  it('explains that the shared reference cannot calculate an unsupported line', async () => {
+    TestBed.overrideProvider(AuthStore, { useValue: { activeWorkspace: () => ({ country: 'BJ' }) } });
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { ...draft(), currency: 'XOF', lines: [{ ...line(), fiscalClassification: { group: 'C', status: 'DECLARED' }, taxRate: null, subtotal: null, taxAmount: null }] } });
+    issue.mockRejectedValue(new HttpErrorResponse({ status: 409, error: { error: { code: 'SALES_FISCAL_TREATMENT_UNSUPPORTED' } } }));
     const fixture = TestBed.createComponent(SalesInvoiceIssueDialogComponent);
     fixture.detectChanges();
     issueButton(fixture.nativeElement).click();
     await settle(fixture);
-    expect(fixture.nativeElement.textContent).toContain('Owner must approve rules');
-    expect(fixture.nativeElement.querySelector('a[href="/settings/fiscality"]')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Owner must approve rules');
+    expect(fixture.nativeElement.querySelector('a[href="/settings/fiscality"]')).toBeNull();
   });
-  it('shows rule readiness before issuing a classified draft', async () => {
+  it('uses the shared fiscal reference for classified draft readiness', async () => {
+    TestBed.overrideProvider(AuthStore, { useValue: { activeWorkspace: () => ({ country: 'BJ' }) } });
     TestBed.overrideProvider(MAT_DIALOG_DATA, {useValue:{...draft(),currency:'XOF',lines:[{...line(),taxRate:'18',fiscalClassification:{group:'B',status:'DECLARED'}}]}});
     const fixture=TestBed.createComponent(SalesInvoiceIssueDialogComponent);
     fixture.detectChanges();
-    await vi.waitFor(()=>expect(fixture.componentInstance['rulesQuery'].isSuccess()).toBe(true));
+    await vi.waitFor(()=>expect(fixture.componentInstance['taxReferenceQuery'].isSuccess()).toBe(true));
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Owner must approve rules');
-    rules.mockResolvedValue({version:1,status:'APPROVED',canManage:false,rules:[{group:'B',ratePercent:'18'}]});
-    await fixture.componentInstance['rulesQuery'].refetch();
-    await vi.waitFor(() => expect(fixture.componentInstance['rulesReady']()).toBe(true));
+    expect(fixture.componentInstance['taxReferenceQuery'].data()?.catalogVersion).toBe('2026-12-10.1');
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Approved rules match');
+    expect(fixture.nativeElement.textContent).not.toContain('Owner must approve rules');
+    expect(fixture.nativeElement.querySelector('a[href="/settings/fiscality"]')).toBeNull();
   });
 
   it('keeps a pending classified draft out of the issuance command', async () => {
+    TestBed.overrideProvider(AuthStore, { useValue: { activeWorkspace: () => ({ country: 'BJ' }) } });
     TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { ...draft(), currency: 'XOF',
       taxResolution: 'PENDING_RULE', subtotal: '48888', taxTotal: null, total: null,
       lines: [{ ...line(), description: 'LENOVO THINK PAD', quantity: '2', unitPrice: '24444',
@@ -85,11 +89,11 @@ describe('SalesInvoiceIssueDialogComponent', () => {
         subtotal: '48888', taxRate: null, taxAmount: null, total: null }] } });
     const fixture = TestBed.createComponent(SalesInvoiceIssueDialogComponent);
     fixture.detectChanges();
-    await vi.waitFor(() => expect(fixture.componentInstance['rulesQuery'].isSuccess()).toBe(true));
+    await vi.waitFor(() => expect(fixture.componentInstance['taxReferenceQuery'].isSuccess()).toBe(true));
     fixture.detectChanges();
     expect(issueButton(fixture.nativeElement).disabled).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Pending');
-    expect(fixture.nativeElement.querySelector('a[href="/settings/fiscality"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/settings/fiscality"]')).toBeNull();
     await fixture.componentInstance['submit']();
     expect(issue).not.toHaveBeenCalled();
   });
@@ -111,11 +115,11 @@ describe('SalesInvoiceIssueDialogComponent', () => {
   });
 
   it.each([
-    'Approve the applicable rule in Fiscal Settings before issuance.',
-    'Approuvez la règle applicable dans les paramètres fiscaux avant l’émission.'
-  ])('preserves actionable server fiscal diagnostics: %s', async (message) => {
+    'The fiscal treatment is unsupported for this invoice.',
+    'Le traitement fiscal n’est pas pris en charge pour cette facture.'
+  ])('preserves actionable fiscal diagnostics: %s', async (message) => {
     issue.mockRejectedValue(new HttpErrorResponse({ status: 409,
-      error: { message: { code: 'SALES_TREATMENT_RULE_UNAPPROVED', message } } }));
+      error: { message: { code: 'SALES_FISCAL_TREATMENT_UNSUPPORTED', message } } }));
     const fixture = TestBed.createComponent(SalesInvoiceIssueDialogComponent);
     fixture.detectChanges();
     issueButton(fixture.nativeElement).click();
@@ -232,8 +236,8 @@ const translations = {
       IRREVERSIBLE_TITLE: 'Irreversible', IRREVERSIBLE_DESCRIPTION: 'Commercial information can no longer be changed.',
       DATE_HINT: 'Past or future', BACK_TO_EDIT: 'Return to editing', RETRY: 'Try again',
       RETRY_SAME_ATTEMPT: 'Try again to complete this same issuance request.',
-      RULES_CHECKING: 'Checking rules', RULES_READY: 'Approved rules match',
-      ERRORS: { INVALID_DATE: 'Invalid date', AMBIGUOUS: 'Unknown result', FAILED: 'Failed', RULES_REQUIRED: 'Owner must approve rules' }
+      RULES_CHECKING: 'Checking shared reference', RULES_READY: 'Shared reference supports the classification',
+      ERRORS: { INVALID_DATE: 'Invalid date', AMBIGUOUS: 'Unknown result', FAILED: 'Failed', RULES_REQUIRED: 'Shared reference cannot calculate this classification' }
     }
   } }
 };

@@ -44,12 +44,14 @@
     @if (isBenin) {
       <mat-form-field appearance="outline" class="sm:col-span-2">
         <mat-label>{{ 'SALES.ITEMS.FISCAL.LABEL' | transloco }}</mat-label>
-        <mat-select formControlName="fiscalGroup">
-          <mat-option value="">{{ 'SALES.ITEMS.FISCAL.NONE' | transloco }}</mat-option>
-          <mat-option value="A">A</mat-option>
-          <mat-option value="B">B</mat-option>
+        <mat-select formControlName="fiscalGroup" [disabled]="taxReferenceQuery.isPending() || taxReferenceQuery.isError()">
+          @for (group of fiscalGroups(); track group.code) {
+            <mat-option [value]="group.code">{{ group.code }} · {{ group.label }}</mat-option>
+          }
         </mat-select>
         <mat-hint>{{ 'SALES.ITEMS.FISCAL.HINT' | transloco }}</mat-hint>
+        @if (taxReferenceQuery.isError()) { <mat-error>{{ 'SALES.ITEMS.FISCAL.REFERENCE_UNAVAILABLE' | transloco }}</mat-error> }
+        @if (form.controls.fiscalGroup.invalid && form.controls.fiscalGroup.touched) { <mat-error>{{ 'SALES.ITEMS.FISCAL.REQUIRED' | transloco }}</mat-error> }
       </mat-form-field>
     }
     @if (availableCurrencies.length > 1 || form.controls.additionalSellingPrices.length) {

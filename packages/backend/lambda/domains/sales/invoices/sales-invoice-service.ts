@@ -16,8 +16,8 @@ import {
 import { randomUUID, createHash } from "crypto";
 import type { SalesInvoiceLine, SalesDraftInvoiceLine } from "@liass-ohada/shared/sales";
 import { SalesDraftInvoiceSchema, SalesIssuedInvoiceSchema } from "@liass-ohada/shared/sales";
-import { OrganizationFiscalRules } from "@/lambda/shared/services/organization-fiscal-rules";
-import { BeninSalesProjectionScopeSchema } from "@liass-ohada/shared/fiscal-compliance";
+import { beninSalesCommercialRate } from "@liass-ohada/shared/fiscal-compliance";
+import { BENIN_DGI_TAX_GROUPS } from "../../fiscal-compliance/references/benin-tax-groups";
 import { SalesV1DurablePreparation } from "../../fiscal-compliance/core/sales-v1-durable-preparation";
 import {
   AddSalesInvoiceLineRequest,
@@ -323,7 +323,6 @@ export class SalesInvoiceService {
         await SalesCatalogItemService.get(orgId, catalogItemId),
       ] as const)),
     );
-    let approvedRules: Awaited<ReturnType<typeof OrganizationFiscalRules.current>>["approval"]["rules"] | undefined;
     const seen = new Set<string>();
     const lines: SalesDraftInvoiceLine[] = [];
     for (const [index, input] of inputs.entries()) {
@@ -371,28 +370,18 @@ export class SalesInvoiceService {
         quantity: input.quantity, unitPrice: sellingUnitPrice,
         createdAt: existing?.createdAt ?? now, updatedAt: now,
       };
-      if (benin && classification?.status === "DECLARED") {
-        if (approvedRules === undefined) {
-          try { approvedRules = (await OrganizationFiscalRules.current(orgId)).approval.rules; }
-          catch (error) {
-            if (!(error instanceof AppError) || error.messageCode !== "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE") throw error;
-            approvedRules = [];
-          }
-        }
-        const candidates = approvedRules.filter(rule => {
-          const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(rule.bytes));
-          return scope.taxGroup === classification.group && scope.currency === invoice.currency;
-        });
-        if (candidates.length > 1) throw new AppError(409, "SALES_ORGANIZATION_RULE_SELECTION_AMBIGUOUS");
-        if (candidates.length === 0) {
+      if (benin) {
+        const rate = classification?.status === "DECLARED"
+          ? beninSalesCommercialRate(classification.group, invoice.currency, BENIN_DGI_TAX_GROUPS)
+          : undefined;
+        if (rate === undefined) {
           lines.push({ ...metadata, sellingPrice, fiscalClassification: classification,
             taxResolution: "PENDING_RULE_TTC", taxRate: null, subtotal: null, taxAmount: null,
             total: SalesInvoiceCalculator.calculateCommercialSubtotal(invoice.currency, input.quantity, sellingUnitPrice, invoice.calculationBinding) });
           continue;
         }
-        const scope = BeninSalesProjectionScopeSchema.parse(JSON.parse(candidates[0].bytes));
         lines.push({ ...SalesInvoiceCalculator.calculateInclusiveLine(invoice.currency, {
-          ...metadata, sellingUnitPrice, taxRate: scope.commercialTreatment.ratePercent,
+          ...metadata, sellingUnitPrice, taxRate: rate,
         }, invoice.calculationBinding), taxResolution: "RESOLVED" });
         continue;
       }
@@ -575,8 +564,10 @@ export class SalesInvoiceService {
           throw new AppError(409, "SALES_INVOICE_REVIEW_UPDATED_TOTALS");
         }
       }
+      if (beninJurisdiction && current.lines.some(line => !line.fiscalClassification || line.fiscalClassification.status !== "DECLARED"))
+        throw new AppError(409, "SALES_FISCAL_CLASSIFICATION_REQUIRED");
       if (current.taxResolution === "PENDING_RULE" || current.taxResolution === "PENDING_RULE_TTC" || current.lines.some(line => line.taxResolution === "PENDING_RULE" || line.taxResolution === "PENDING_RULE_TTC"))
-        throw new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE");
+        throw new AppError(409, "SALES_FISCAL_TREATMENT_UNSUPPORTED");
       if (current.subtotal === null || current.taxTotal === null || current.total === null || current.lines.some(line => line.subtotal === null || line.taxRate === null || line.taxAmount === null || line.total === null))
         throw new AppError(409, "SALES_INVOICE_REVIEW_UPDATED_TOTALS");
 
@@ -599,8 +590,10 @@ export class SalesInvoiceService {
       const hasFiscalDeclaration = beninJurisdiction && current.lines.some((line) => line.fiscalClassification?.status === "DECLARED");
       if (request.fiscalPreparation && !hasFiscalDeclaration)
         throw new AppError(409, "SALES_TREATMENT_DECLARATION_REQUIRED");
-      if (hasFiscalDeclaration && (current.currency !== "XOF" || current.lines.some((line) => !line.fiscalClassification || line.fiscalClassification.status !== "DECLARED")))
-        throw new AppError(409, "SALES_TREATMENT_DECLARATION_INCOMPLETE");
+      if (beninJurisdiction && current.lines.some((line) => !line.fiscalClassification || line.fiscalClassification.status !== "DECLARED"))
+        throw new AppError(409, "SALES_FISCAL_CLASSIFICATION_REQUIRED");
+      if (hasFiscalDeclaration && current.currency !== "XOF")
+        throw new AppError(409, "SALES_FISCAL_TREATMENT_UNSUPPORTED");
       const treatment = request.treatmentReviewReference
         ? await SalesTreatmentService.capture(
             tenantId,

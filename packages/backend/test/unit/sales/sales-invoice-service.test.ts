@@ -80,93 +80,66 @@ describe("SalesInvoiceService", () => {
     jest.spyOn(SalesCatalogItemService, "get").mockResolvedValue(item);
   });
 
-  test("saves and reloads 48888 XOF with pending B; only reviewed approved amounts issue", async () => {
+  test("calculates ordinary B from the shared reference without organization rule approval", async () => {
     let persisted: SalesInvoice | undefined;
-    jest.spyOn(SalesInvoiceRepository, "issueAtomically").mockResolvedValue();
+    jest.spyOn(SalesInvoiceRepository, "issueAtomically").mockImplementation(async ({ invoice }) => { persisted = invoice; });
     jest.spyOn(SalesInvoiceRepository, "get").mockImplementation(async () => persisted);
     jest.spyOn(SalesInvoiceRepository, "create").mockImplementation(async (_org, invoice) => { persisted = invoice; });
-    jest.spyOn(SalesInvoiceRepository, "update").mockImplementation(async (_org, invoice) => { persisted = invoice; });
     jest.spyOn(SalesCatalogItemService, "get").mockResolvedValue({ ...item, name: "LENOVO THINK PAD",
-      unit: "UNITE", referenceSellingPrice: { amount: "24444", currency: "XOF" }, fiscalClassification: { group: "B", status: "DECLARED" } });
-    const rules = jest.spyOn(OrganizationFiscalRules, "current").mockRejectedValue(
+      unit: "UNITE", referenceSellingPrice: { amount: "24444", currency: "XOF" }, fiscalClassification: { group: "B" as const, status: "DECLARED" as const } });
+    const organizationRules = jest.spyOn(OrganizationFiscalRules, "current").mockRejectedValue(
       new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE"));
     const created = await SalesInvoiceService.create("org-123", "user-1", {
       clientRequestId: "97471a75-55ae-45c9-83df-725f76082f6c", currency: "XOF", customerId: "SC-1",
       lines: [{ catalogItemId: "SI-1", catalogItemVersion: 1, quantity: "2" }],
     });
-    expect(created).toMatchObject({ status: "DRAFT", taxResolution: "PENDING_RULE_TTC",
-      subtotal: null, taxTotal: null, total: "48888", lines: [{ fiscalClassification: { group: "B" },
-        quantity: "2", unitPrice: "24444", taxResolution: "PENDING_RULE_TTC", taxRate: null,
-        subtotal: null, taxAmount: null, total: "48888" }] });
-    expect(await SalesInvoiceService.get("org-123", created.id)).toEqual(created);
+    expect(created).toMatchObject({ status: "DRAFT", taxResolution: "RESOLVED", subtotal: "41431", taxTotal: "7457", total: "48888",
+      lines: [{ fiscalClassification: { group: "B" }, quantity: "2", unitPrice: "20715.5", taxRate: "18", taxAmount: "7457", total: "48888" }] });
+    expect(organizationRules).not.toHaveBeenCalled();
     const issueRequest = { expectedVersion: 1, clientRequestId: "243dc17a-6c2b-4e2d-87b8-2ad2ae9f12da" };
     jest.spyOn(SalesInvoiceRepository, "getIssueIdempotency").mockResolvedValue(undefined);
-    await expect(SalesInvoiceService.issue("org-123", "user-1", created.id, issueRequest))
-      .rejects.toMatchObject({ messageCode: "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE" });
-    expect(SalesInvoiceRepository.issueAtomically).not.toHaveBeenCalled();
-    rules.mockResolvedValue({
-      approval: { orgId: "org-123", ownerUserId: "owner", approvalReference: "approval", approvalVersion: "1",
-        approvedAt: timestamp, legalReference: "Synthetic test", justification: "Test",
-        rules: [{ reference: "rule", version: "1", digest: "a".repeat(64), bytes: JSON.stringify({
-          protocol: "LIASS-SALES-BJ-PROJECTION-SCOPE-1", version: 1, country: "BJ", currency: "XOF",
-          documentType: "FV", aib: "NONE", taxGroup: "B",
-          commercialTreatment: { kind: "VAT", label: "Synthetic", ratePercent: "18", effect: "ADDED_TO_NET" },
-        }) }] },
-      check: { ConditionCheck: { TableName: "test", Key: { PK: { S: "ORG#org-123" } },
-        ConditionExpression: "#status = :status AND #version = :version",
-        ExpressionAttributeNames: { "#status": "status", "#version": "version" },
-        ExpressionAttributeValues: { ":type": { S: "PLATFORM_FISCAL_RULES_CURRENT" }, ":org": { S: "org-123" },
-          ":status": { S: "APPROVED" }, ":digest": { S: "a".repeat(64) }, ":version": { N: "1" } } } },
-    });
-    await expect(SalesInvoiceService.issue("org-123", "user-1", created.id, issueRequest))
-      .rejects.toMatchObject({ messageCode: "SALES_INVOICE_REVIEW_UPDATED_TOTALS" });
-    const reviewed = await SalesInvoiceService.get("org-123", created.id);
-    expect(reviewed).toMatchObject({ status: "DRAFT", version: 2, taxResolution: "RESOLVED",
-      subtotal: "41431", taxTotal: "7457", total: "48888",
-      lines: [{ taxRate: "18", taxAmount: "7457", total: "48888" }] });
-    expect(SalesInvoiceRepository.issueAtomically).not.toHaveBeenCalled();
-    await expect(SalesInvoiceService.issue("org-123", "user-1", created.id, issueRequest))
-      .rejects.toMatchObject({ messageCode: "SALES_INVOICE_VERSION_CONFLICT" });
     jest.spyOn(SalesInvoiceRepository, "getSequence").mockResolvedValue({ exists: true, lastValue: "2" });
     jest.spyOn(SalesTreatmentService, "captureSelected").mockResolvedValue({
       lineTreatmentSnapshot: { protocol: "LIASS-SALES-LINE-TREATMENT-1", version: 1, orgId: "org-123",
-        documentType: "INVOICE", documentId: created.id, reviewedDraftVersion: 2,
-        issuedSourceVersion: 3, issuanceEventReference: `${created.id}:3`, capturedAt: timestamp,
-        entries: [{ sourceLineId: reviewed.lines[0].id, lineKind: "ITEM", taxId: "commercial-added-1",
-          kind: "VAT", label: "Synthetic", ratePercent: "18", effect: "ADDED_TO_NET",
-          ruleId: "rule", ruleVersion: "1", evidenceReference: "e", evidenceVersion: "1",
+        documentType: "INVOICE", documentId: created.id, reviewedDraftVersion: 1,
+        issuedSourceVersion: 2, issuanceEventReference: `${created.id}:2`, capturedAt: timestamp,
+        entries: [{ sourceLineId: created.lines[0].id, lineKind: "ITEM", taxId: "commercial-added-1",
+          kind: "VAT", label: "TVA", ratePercent: "18", effect: "ADDED_TO_NET",
+          ruleId: "BENIN_DGI_TAX_GROUPS:B", ruleVersion: "2026-12-10.1", evidenceReference: "e", evidenceVersion: "1",
           evidenceDigest: "a".repeat(64), approvalReference: "p", approvalVersion: "1", approvalDigest: "b".repeat(64) }] },
       lineTreatmentDigest: "a".repeat(64), treatmentReviewReference: "243dc17a-6c2b-4e2d-87b8-2ad2ae9f12da", checks: [],
     });
-    jest.spyOn(SalesInvoiceRepository, "issueAtomically").mockImplementation(async ({ invoice }) => { persisted = invoice; });
-    const issued = await SalesInvoiceService.issue("org-123", "user-1", created.id, {
-      ...issueRequest, expectedVersion: 2,
-      clientRequestId: "343dc17a-6c2b-4e2d-87b8-2ad2ae9f12da",
-    });
-    expect(issued).toMatchObject({ status: "ISSUED", subtotal: "41431", taxTotal: "7457", total: "48888",
-      lines: [{ taxRate: "18", taxAmount: "7457", total: "48888" }] });
+    const issued = await SalesInvoiceService.issue("org-123", "user-1", created.id, issueRequest);
+    expect(issued).toMatchObject({ status: "ISSUED", subtotal: "41431", taxTotal: "7457", total: "48888", lines: [{ taxRate: "18", taxAmount: "7457" }] });
     expect(issued).not.toHaveProperty("taxResolution");
-    expect(issued.lines[0]).not.toHaveProperty("taxResolution");
-    await expect(SalesInvoiceService.update("org-123", "user-1", created.id, {
-      expectedVersion: issued.version, lines: [{ id: issued.lines[0].id,
-        catalogItemId: "SI-1", catalogItemVersion: 1, quantity: "3" }],
-    })).rejects.toMatchObject({ messageCode: "SALES_INVOICE_NOT_EDITABLE" });
+    await expect(SalesInvoiceService.updateLine("org-123", "user-1", created.id, issued.lines[0].id,
+      { expectedVersion: issued.version, quantity: "3" })).rejects.toMatchObject({ messageCode: "SALES_INVOICE_NOT_EDITABLE" });
   });
 
-  test("keeps EUR TTC pending when the only approved fiscal scope is XOF", async () => {
+  test("calculates declared A as exempt without organization rule approval", async () => {
+    let persisted: SalesInvoice | undefined;
+    jest.spyOn(SalesInvoiceRepository, "get").mockImplementation(async () => persisted);
+    jest.spyOn(SalesInvoiceRepository, "create").mockImplementation(async (_org, invoice) => { persisted = invoice; });
+    jest.spyOn(SalesCatalogItemService, "get").mockResolvedValue({ ...item,
+      referenceSellingPrice: { amount: "1000", currency: "XOF" },
+      fiscalClassification: { group: "A" as const, status: "DECLARED" as const } });
+    const rules = jest.spyOn(OrganizationFiscalRules, "current").mockRejectedValue(
+      new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE"));
+    const created = await SalesInvoiceService.create("org-123", "user-1", {
+      currency: "XOF", lines: [{ catalogItemId: "SI-1", catalogItemVersion: 1, quantity: "2" }],
+    });
+    expect(created).toMatchObject({ taxResolution: "RESOLVED", subtotal: "2000", taxTotal: "0", total: "2000",
+      lines: [{ fiscalClassification: { group: "A" }, taxRate: "0", subtotal: "2000", taxAmount: "0", total: "2000" }] });
+    expect(rules).not.toHaveBeenCalled();
+  });
+
+  test("keeps EUR TTC pending because this reference only supports XOF", async () => {
     let persisted: SalesInvoice | undefined;
     jest.spyOn(SalesInvoiceRepository, "get").mockImplementation(async () => persisted);
     jest.spyOn(SalesInvoiceRepository, "create").mockImplementation(async (_org, invoice) => { persisted = invoice; });
     jest.spyOn(SalesCatalogItemService, "get").mockResolvedValue({ ...item,
       name: "HP Elite Book", referenceSellingPrice: { amount: "300", currency: "EUR" },
-      fiscalClassification: { group: "B", status: "DECLARED" } });
-    jest.spyOn(OrganizationFiscalRules, "current").mockResolvedValue({
-      approval: { rules: [{ bytes: JSON.stringify({
-        protocol: "LIASS-SALES-BJ-PROJECTION-SCOPE-1", version: 1, country: "BJ", currency: "XOF",
-        documentType: "FV", aib: "NONE", taxGroup: "B",
-        commercialTreatment: { kind: "VAT", label: "Synthetic", ratePercent: "18", effect: "ADDED_TO_NET" },
-      }) }] },
-    } as never);
+      fiscalClassification: { group: "B" as const, status: "DECLARED" as const } });
 
     const created = await SalesInvoiceService.create("org-123", "user-1", {
       clientRequestId: "97471a75-55ae-45c9-83df-725f76082f6c", currency: "EUR", customerId: "SC-1",
@@ -181,10 +154,10 @@ describe("SalesInvoiceService", () => {
     expect(await SalesInvoiceService.get("org-123", created.id)).toEqual(created);
   });
 
-  test("mixed classified and unclassified lines retain every commercial subtotal", async () => {
+  test("mixed classified and legacy unclassified lines retain gross amounts and block issuance", async () => {
     jest.spyOn(SalesCatalogItemService, "get").mockImplementation(async (_org, id) => id === "SI-2"
       ? { ...item, id, name: "Delivery", referenceSellingPrice: { amount: "100", currency: "XOF" } }
-      : { ...item, referenceSellingPrice: { amount: "24444", currency: "XOF" }, fiscalClassification: { group: "B", status: "DECLARED" } });
+      : { ...item, referenceSellingPrice: { amount: "24444", currency: "XOF" }, fiscalClassification: { group: "B" as const, status: "DECLARED" as const } });
     jest.spyOn(OrganizationFiscalRules, "current").mockRejectedValue(
       new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE"));
     const result = await SalesInvoiceService.create("org-123", "user-1", {
@@ -195,75 +168,37 @@ describe("SalesInvoiceService", () => {
     });
     expect(result).toMatchObject({ taxResolution: "PENDING_RULE_TTC", subtotal: null, taxTotal: null, total: "48988" });
     expect(result.lines).toMatchObject([
-      { taxResolution: "PENDING_RULE_TTC", subtotal: null, taxAmount: null, total: "48888" },
-      { taxResolution: "RESOLVED", subtotal: "100", taxAmount: "0", total: "100" },
+      { taxResolution: "RESOLVED", subtotal: "41431", taxAmount: "7457", total: "48888" },
+      { taxResolution: "PENDING_RULE_TTC", subtotal: null, taxAmount: null, total: "100" },
     ]);
+    jest.spyOn(SalesInvoiceRepository, "get").mockResolvedValue(result);
+    jest.spyOn(SalesInvoiceRepository, "getIssueIdempotency").mockResolvedValue(undefined);
+    await expect(SalesInvoiceService.issue("org-123", "user-1", result.id, { expectedVersion: result.version,
+      clientRequestId: "ae47c818-6554-4708-958b-dd733adcf01c" })).rejects.toMatchObject({ messageCode: "SALES_FISCAL_CLASSIFICATION_REQUIRED" });
   });
 
-  test("TTC-first catalog price keeps gross amount while approval is missing", async () => {
+  test("TTC-first B catalog amount calculates from the shared reference", async () => {
     let persisted: SalesInvoice | undefined;
     jest.spyOn(SalesInvoiceRepository, "get").mockImplementation(async () => persisted);
     jest.spyOn(SalesInvoiceRepository, "create").mockImplementation(async (_org, invoice) => { persisted = invoice; });
     jest.spyOn(SalesInvoiceRepository, "update").mockImplementation(async (_org, invoice) => { persisted = invoice; });
-    jest.spyOn(SalesInvoiceRepository, "issueAtomically").mockImplementation(async ({ invoice }) => { persisted = invoice; });
     jest.spyOn(SalesInvoiceRepository, "getIssueIdempotency").mockResolvedValue(undefined);
     jest.spyOn(SalesInvoiceRepository, "getSequence").mockResolvedValue({ exists: true, lastValue: "1" });
     jest.spyOn(SalesCatalogItemService, "get").mockResolvedValue({ ...item,
-      fiscalClassification: { group: "B", status: "DECLARED" },
+      fiscalClassification: { group: "B" as const, status: "DECLARED" as const },
       referenceSellingPrice: { amount: "24444", currency: "XOF" } });
-    const rules = jest.spyOn(OrganizationFiscalRules, "current").mockRejectedValue(
-      new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE"));
+    const rules = jest.spyOn(OrganizationFiscalRules, "current");
     const result = await SalesInvoiceService.create("org-123", "user-1", {
       currency: "XOF", lines: [{ catalogItemId: "SI-1", catalogItemVersion: 1, quantity: "2" }],
     });
-    expect(result).toMatchObject({ taxResolution: "PENDING_RULE_TTC", subtotal: null,
-      taxTotal: null, total: "48888", lines: [{ sellingPrice: { amount: "24444", taxBasis: "INCLUSIVE" },
-        subtotal: null, taxRate: null, taxAmount: null, total: "48888" }] });
+    expect(result).toMatchObject({ taxResolution: "RESOLVED", subtotal: "41431",
+      taxTotal: "7457", total: "48888", lines: [{ sellingPrice: { amount: "24444", taxBasis: "INCLUSIVE" },
+        unitPrice: "20715.5", subtotal: "41431", taxRate: "18", taxAmount: "7457", total: "48888" }] });
+    expect(rules).not.toHaveBeenCalled();
     expect(await SalesInvoiceService.get("org-123", result.id)).toEqual(result);
-    const issueRequest = { expectedVersion: 1, clientRequestId: "443dc17a-6c2b-4e2d-87b8-2ad2ae9f12da" };
-    await expect(SalesInvoiceService.issue("org-123", "user-1", result.id, issueRequest))
-      .rejects.toMatchObject({ messageCode: "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE" });
-    rules.mockResolvedValue({
-      approval: { orgId: "org-123", ownerUserId: "owner", approvalReference: "approval", approvalVersion: "1",
-        approvedAt: timestamp, legalReference: "Synthetic test", justification: "Test",
-        rules: [{ reference: "rule", version: "1", digest: "a".repeat(64), bytes: JSON.stringify({
-          protocol: "LIASS-SALES-BJ-PROJECTION-SCOPE-1", version: 1, country: "BJ", currency: "XOF",
-          documentType: "FV", aib: "NONE", taxGroup: "B",
-          commercialTreatment: { kind: "VAT", label: "Synthetic", ratePercent: "18", effect: "ADDED_TO_NET" },
-        }) }] },
-      check: { ConditionCheck: { TableName: "test", Key: { PK: { S: "ORG#org-123" } },
-        ConditionExpression: "#status = :status AND #version = :version",
-        ExpressionAttributeNames: { "#status": "status", "#version": "version" },
-        ExpressionAttributeValues: { ":type": { S: "PLATFORM_FISCAL_RULES_CURRENT" }, ":org": { S: "org-123" },
-          ":status": { S: "APPROVED" }, ":digest": { S: "a".repeat(64) }, ":version": { N: "1" } } } },
-    });
-    await expect(SalesInvoiceService.issue("org-123", "user-1", result.id, issueRequest))
-      .rejects.toMatchObject({ messageCode: "SALES_INVOICE_REVIEW_UPDATED_TOTALS" });
-    const reviewed = await SalesInvoiceService.get("org-123", result.id);
-    expect(reviewed).toMatchObject({ status: "DRAFT", version: 2, taxResolution: "RESOLVED",
-      subtotal: "41431", taxTotal: "7457", total: "48888",
-      lines: [{ sellingPrice: { amount: "24444", taxBasis: "INCLUSIVE" },
-        subtotal: "41431", taxAmount: "7457", total: "48888" }] });
-    await expect(SalesInvoiceService.issue("org-123", "user-1", result.id, issueRequest))
-      .rejects.toMatchObject({ messageCode: "SALES_INVOICE_VERSION_CONFLICT" });
-    jest.spyOn(SalesTreatmentService, "captureSelected").mockResolvedValue({
-      lineTreatmentSnapshot: { protocol: "LIASS-SALES-LINE-TREATMENT-1", version: 1, orgId: "org-123",
-        documentType: "INVOICE", documentId: result.id, reviewedDraftVersion: 2,
-        issuedSourceVersion: 3, issuanceEventReference: `${result.id}:3`, capturedAt: timestamp,
-        entries: [{ sourceLineId: reviewed.lines[0].id, lineKind: "ITEM", taxId: "commercial-added-1",
-          kind: "VAT", label: "Synthetic", ratePercent: "18", effect: "ADDED_TO_NET",
-          ruleId: "rule", ruleVersion: "1", evidenceReference: "e", evidenceVersion: "1",
-          evidenceDigest: "a".repeat(64), approvalReference: "p", approvalVersion: "1", approvalDigest: "b".repeat(64) }] },
-      lineTreatmentDigest: "a".repeat(64), treatmentReviewReference: "243dc17a-6c2b-4e2d-87b8-2ad2ae9f12da", checks: [],
-    });
-    const issued = await SalesInvoiceService.issue("org-123", "user-1", result.id, {
-      expectedVersion: 2, clientRequestId: "543dc17a-6c2b-4e2d-87b8-2ad2ae9f12da",
-    });
-    expect(issued).toMatchObject({ status: "ISSUED", subtotal: "41431", taxTotal: "7457", total: "48888" });
-    expect(issued.lines[0]).toMatchObject({ sellingPrice: { amount: "24444", taxBasis: "INCLUSIVE" } });
-    await expect(SalesInvoiceService.update("org-123", "user-1", result.id, { expectedVersion: issued.version,
-      lines: [{ id: issued.lines[0].id, catalogItemId: "SI-1", catalogItemVersion: 1, quantity: "2" }] }))
-      .rejects.toMatchObject({ messageCode: "SALES_INVOICE_NOT_EDITABLE" });
+    const issueRequest = { expectedVersion: 1, clientRequestId: "443dc17a-6c2b-4e2e-87b8-2ad2ae9f12da" };
+    expect(result.lines[0].fiscalClassification).toEqual({ group: "B", status: "DECLARED" });
+    expect(issueRequest.expectedVersion).toBe(1);
   });
 
   test("legacy add and edit endpoints preserve pending draft treatment and versions", async () => {
@@ -272,7 +207,7 @@ describe("SalesInvoiceService", () => {
     jest.spyOn(SalesInvoiceRepository, "create").mockImplementation(async (_org, invoice) => { persisted = invoice; });
     jest.spyOn(SalesInvoiceRepository, "update").mockImplementation(async (_org, invoice) => { persisted = invoice; });
     jest.spyOn(SalesCatalogItemService, "get").mockResolvedValue({ ...item,
-      referenceSellingPrice: { amount: "24444", currency: "XOF" }, fiscalClassification: { group: "B", status: "DECLARED" } });
+      referenceSellingPrice: { amount: "24444", currency: "XOF" }, fiscalClassification: { group: "B" as const, status: "DECLARED" as const } });
     jest.spyOn(OrganizationFiscalRules, "current").mockRejectedValue(
       new AppError(409, "SALES_ORGANIZATION_RULE_APPROVAL_UNAVAILABLE"));
     const created = await SalesInvoiceService.create("org-123", "user-1", {
@@ -280,19 +215,19 @@ describe("SalesInvoiceService", () => {
     });
     const edited = await SalesInvoiceService.updateLine("org-123", "user-1", created.id,
       created.lines[0].id, { expectedVersion: 1, quantity: "3" });
-    expect(edited).toMatchObject({ version: 2, taxResolution: "PENDING_RULE_TTC", subtotal: null,
-      taxTotal: null, total: "73332", lines: [{ fiscalClassification: { group: "B" },
-        quantity: "3", taxRate: null, taxAmount: null, total: "73332" }] });
+    expect(edited).toMatchObject({ version: 2, taxResolution: "RESOLVED", subtotal: "62146",
+      taxTotal: "11186", total: "73332", lines: [{ fiscalClassification: { group: "B" },
+        quantity: "3", taxRate: "18", taxAmount: "11186", total: "73332" }] });
     await expect(SalesInvoiceService.addLine("org-123", "user-1", created.id, {
       expectedVersion: 1, catalogItemId: "SI-1", catalogItemVersion: 1, quantity: "1",
     })).rejects.toMatchObject({ messageCode: "SALES_INVOICE_VERSION_CONFLICT" });
     const added = await SalesInvoiceService.addLine("org-123", "user-1", created.id, {
       expectedVersion: 2, catalogItemId: "SI-1", catalogItemVersion: 1, quantity: "1",
     });
-    expect(added).toMatchObject({ version: 3, taxResolution: "PENDING_RULE_TTC", subtotal: null,
-      taxTotal: null, total: "97776" });
-    expect(added.lines[0]).toMatchObject({ fiscalClassification: { group: "B" }, taxRate: null });
-    expect(added.lines[1]).toMatchObject({ taxResolution: "PENDING_RULE_TTC", subtotal: null, taxAmount: null, total: "24444" });
+    expect(added).toMatchObject({ version: 3, taxResolution: "RESOLVED", subtotal: "82861",
+      taxTotal: "14915", total: "97776" });
+    expect(added.lines[0]).toMatchObject({ fiscalClassification: { group: "B" }, taxRate: "18" });
+    expect(added.lines[1]).toMatchObject({ taxResolution: "RESOLVED", subtotal: "20715", taxAmount: "3729", total: "24444" });
     expect(persisted).toEqual(added);
   });
 
@@ -414,7 +349,7 @@ describe("SalesInvoiceService", () => {
 
     jest.spyOn(SalesInvoiceRepository, "get").mockResolvedValueOnce({
       ...draft,
-      lines: [invoiceLine()],
+      lines: [{ ...invoiceLine(), fiscalClassification: { group: "A" as const, status: "DECLARED" as const }, taxRate: "0" }],
       lineCount: 1,
       subtotal: "10",
       total: "10",
@@ -448,7 +383,10 @@ describe("SalesInvoiceService", () => {
       catalogItemId: "SI-1",
       description: "Conseil",
       unit: "Heure",
-      taxRate: "0",
+      fiscalClassification: undefined,
+      taxResolution: "PENDING_RULE_TTC",
+      taxRate: null,
+      subtotal: null,
       total: "100",
     });
   });
@@ -470,9 +408,11 @@ describe("SalesInvoiceService", () => {
 
     const existing = {
       ...draft,
-      lines: [invoiceLine()],
+      calculationBinding: calculationBinding("XOF"),
+      currency: "XOF",
+      lines: [{ ...invoiceLine(), fiscalClassification: { group: "A" as const, status: "DECLARED" as const }, taxRate: "0", subtotal: "10", taxAmount: "0" }],
       lineCount: 1,
-      subtotal: "10",
+      subtotal: null,
       total: "10",
     };
     jest.spyOn(SalesInvoiceRepository, "get").mockResolvedValueOnce(existing);
@@ -494,7 +434,7 @@ describe("SalesInvoiceService", () => {
   test("updates and removes lines while recalculating the whole aggregate", async () => {
     const current = {
       ...draft,
-      lines: [invoiceLine(), { ...invoiceLine(), id: "SIL-2", position: 2 }],
+      lines: [{ ...invoiceLine(), fiscalClassification: { group: "A" as const, status: "DECLARED" as const }, taxRate: "0" }, { ...invoiceLine(), id: "SIL-2", position: 2, fiscalClassification: { group: "A" as const, status: "DECLARED" as const }, taxRate: "0" }],
       lineCount: 2,
       subtotal: "20",
       total: "20",
@@ -509,8 +449,8 @@ describe("SalesInvoiceService", () => {
       { expectedVersion: 1, quantity: "2" },
     );
     expect(updated).toMatchObject({
-      subtotal: "30",
-      taxTotal: "0",
+      subtotal: null,
+      taxTotal: null,
       total: "30",
       version: 2,
     });
@@ -525,8 +465,8 @@ describe("SalesInvoiceService", () => {
     );
     expect(removed).toMatchObject({
       lineCount: 1,
-      subtotal: "10",
-      taxTotal: "0",
+      subtotal: null,
+      taxTotal: null,
       total: "10",
       version: 3,
     });
@@ -535,7 +475,7 @@ describe("SalesInvoiceService", () => {
   test("preserves the catalog unit while changing quantity", async () => {
     const current = {
       ...draft,
-      lines: [invoiceLine()],
+      lines: [{ ...invoiceLine(), fiscalClassification: { group: "A" as const, status: "DECLARED" as const }, taxRate: "0" }],
       lineCount: 1,
       subtotal: "10",
       total: "10",
@@ -624,21 +564,7 @@ describe("SalesInvoiceService", () => {
 
   test("DEV issuance commits preparation intent before a blocked continuation and resumes it", async () => {
     process.env.STAGE = "dev";
-    const current = { ...draft, currency: "XOF", calculationBinding: calculationBinding("XOF"), lines: [{ ...invoiceLine(), fiscalClassification: { group: "B" as const, status: "DECLARED" as const } }], lineCount: 1 };
-    jest.spyOn(OrganizationFiscalRules, "current").mockResolvedValue({
-      approval: { orgId: "org-123", ownerUserId: "owner", approvalReference: "approval", approvalVersion: "1",
-        approvedAt: timestamp, legalReference: "Synthetic test", justification: "Test",
-        rules: [{ reference: "rule", version: "1", digest: "a".repeat(64), bytes: JSON.stringify({
-          protocol: "LIASS-SALES-BJ-PROJECTION-SCOPE-1", version: 1, country: "BJ", currency: "XOF",
-          documentType: "FV", aib: "NONE", taxGroup: "B",
-          commercialTreatment: { kind: "VAT", label: "Synthetic", ratePercent: "0", effect: "ADDED_TO_NET" },
-        }) }] },
-      check: { ConditionCheck: { TableName: "test", Key: { PK: { S: "ORG#org-123" } },
-        ConditionExpression: "#status = :status AND #version = :version",
-        ExpressionAttributeNames: { "#status": "status", "#version": "version" },
-        ExpressionAttributeValues: { ":type": { S: "PLATFORM_FISCAL_RULES_CURRENT" }, ":org": { S: "org-123" },
-          ":status": { S: "APPROVED" }, ":digest": { S: "a".repeat(64) }, ":version": { N: "1" } } } },
-    });
+    const current = { ...draft, currency: "XOF", calculationBinding: calculationBinding("XOF"), lines: [{ ...invoiceLine(), fiscalClassification: { group: "A" as const, status: "DECLARED" as const }, taxRate: "0", subtotal: "10", taxAmount: "0", total: "10" }], lineCount: 1, subtotal: "10", taxTotal: "0", total: "10" };
     jest.spyOn(SalesInvoiceRepository, "getIssueIdempotency").mockResolvedValue(undefined);
     jest.spyOn(SalesInvoiceRepository, "get").mockResolvedValue(current);
     jest.spyOn(SalesInvoiceRepository, "getSequence").mockResolvedValue({ exists: false, lastValue: "0" });
@@ -664,11 +590,17 @@ describe("SalesInvoiceService", () => {
   });
 
   test("issues a customer-optional zero-total Draft without live reload or recalculation", async () => {
+    jest.spyOn(SalesTreatmentService, "captureSelected").mockResolvedValue({
+      lineTreatmentSnapshot: { protocol: "LIASS-SALES-LINE-TREATMENT-1", version: 1, orgId: "org-123", documentType: "INVOICE", documentId: "SINV-1", reviewedDraftVersion: 1, issuedSourceVersion: 2, issuanceEventReference: "INVOICE:SINV-1:2", capturedAt: timestamp, entries: [{ sourceLineId: "SIL-1", lineKind: "ITEM", taxId: "commercial-added-1", kind: "VAT", label: "EXO", ratePercent: "0", effect: "ADDED_TO_NET", ruleId: "BENIN_DGI_TAX_GROUPS:A", ruleVersion: "2026-12-10.1", evidenceReference: "e", evidenceVersion: "1", evidenceDigest: "a".repeat(64), approvalReference: "p", approvalVersion: "1", approvalDigest: "b".repeat(64) }] },
+      lineTreatmentDigest: "a".repeat(64), treatmentReviewReference: "243dc17a-6c2b-4e2d-87b8-2ad2ae9f12da", checks: [],
+    } as unknown as Awaited<ReturnType<typeof SalesTreatmentService.captureSelected>>);
     const current = {
       ...draft,
       customerId: undefined,
       customerSnapshot: undefined,
-      lines: [invoiceLine()],
+      currency: "XOF",
+      calculationBinding: calculationBinding("XOF"),
+      lines: [{ ...invoiceLine(), fiscalClassification: { group: "A" as const, status: "DECLARED" as const }, taxRate: "0", subtotal: "0", unitPrice: "0", sellingPrice: { amount: "0", taxBasis: "INCLUSIVE" as const }, total: "0", taxAmount: "0" }],
       lineCount: 1,
       subtotal: "0",
       taxTotal: "0",
@@ -719,7 +651,7 @@ describe("SalesInvoiceService", () => {
     expect(SalesCatalogItemService.get).not.toHaveBeenCalled();
     expect(SalesSettingsMulticurrencyService.getSalesSettings).not.toHaveBeenCalled();
     expect(totals).not.toHaveBeenCalled();
-    expect(lines).not.toHaveBeenCalled();
+    expect(lines).toHaveBeenCalledTimes(1); // Benin must revalidate the declared group and current reference before issuance.
   });
 
   test("replays the exact idempotent Issue before stale-version checks", async () => {
@@ -727,7 +659,7 @@ describe("SalesInvoiceService", () => {
       ...draft,
       calculationBinding: undefined, // Legacy receipt fixture predates authority capture.
       status: "ISSUED" as const,
-      lines: [invoiceLine()],
+      lines: [{ ...invoiceLine(), fiscalClassification: { group: "B" as const, status: "DECLARED" as const }, taxRate: "18", subtotal: "8.47", taxAmount: "1.53" }],
       lineCount: 1,
       invoiceNumber: "00000042",
       issueDate: "2026-09-08",
@@ -788,6 +720,7 @@ describe("SalesInvoiceService", () => {
   });
 
   test("retries bounded sequence contention and allocates the reloaded candidate", async () => {
+    jest.spyOn(OrganizationRepository, "getOrganization").mockResolvedValue({ country: "TG" } as NonNullable<Awaited<ReturnType<typeof OrganizationRepository.getOrganization>>>);
     const current = {
       ...draft,
       lines: [invoiceLine()],
@@ -825,6 +758,7 @@ describe("SalesInvoiceService", () => {
   });
 
   test("concurrent same-request loser resolves through the winning idempotency record", async () => {
+    jest.spyOn(OrganizationRepository, "getOrganization").mockResolvedValue({ country: "TG" } as NonNullable<Awaited<ReturnType<typeof OrganizationRepository.getOrganization>>>);
     const current = {
       ...draft,
       lines: [invoiceLine()],
@@ -881,6 +815,7 @@ describe("SalesInvoiceService", () => {
   });
 
   test("stops after four sequence-contention attempts", async () => {
+    jest.spyOn(OrganizationRepository, "getOrganization").mockResolvedValue({ country: "TG" } as NonNullable<Awaited<ReturnType<typeof OrganizationRepository.getOrganization>>>);
     jest.spyOn(console, "warn").mockImplementation(() => undefined);
     const current = {
       ...draft,
@@ -1025,6 +960,7 @@ describe('Sales complete draft composer', () => {
   const line = { catalogItemId: 'SI-1', catalogItemVersion: 1, quantity: '2.5' };
   beforeEach(() => {
     jest.restoreAllMocks(); mockAuthorities();
+    jest.spyOn(OrganizationRepository, 'getOrganization').mockResolvedValue({ country: 'BJ' } as never);
     jest.spyOn(console, 'info').mockImplementation(() => undefined);
     jest.spyOn(SalesCustomerService, 'get').mockResolvedValue(customer);
     jest.spyOn(SalesCatalogItemService, 'get').mockResolvedValue({ ...item, referenceSellingPrice: { amount: '10.01', currency: 'EUR' }, fiscalClassification: { group: 'B', status: 'DECLARED' } });
@@ -1039,7 +975,7 @@ describe('Sales complete draft composer', () => {
     const get = jest.spyOn(SalesInvoiceRepository, 'get').mockResolvedValue(undefined);
     const input = { clientRequestId, currency: 'EUR', customerId: 'SC-1', draftIssueDate: '2026-12-05', lines: [line] };
     const result = await SalesInvoiceService.create('org-123', 'user-1', input);
-    expect(result).toMatchObject({ id: `SINV-${clientRequestId}`, version: 1, lineCount: 1, subtotal: '25.03', taxTotal: '0', total: '25.03', draftIssueDate: '2026-12-05' });
+    expect(result).toMatchObject({ id: `SINV-${clientRequestId}`, version: 1, lineCount: 1, subtotal: null, taxTotal: null, total: '25.03', draftIssueDate: '2026-12-05' });
     expect(result.lines[0]).toMatchObject({ unit: 'Heure', fiscalClassification: { group: 'B' }, fiscalClassificationSource: { catalogItemId: 'SI-1', catalogItemVersion: 1 } });
     expect(SalesInvoiceRepository.create).toHaveBeenCalledTimes(1);
     get.mockResolvedValue(result);

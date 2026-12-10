@@ -12,9 +12,18 @@ test("catalog contains every DGI group with source-backed, distinct treatment", 
   expect(BENIN_DGI_TAX_GROUPS.groups.find(group => group.code === "F")).not.toHaveProperty("rate");
   for (const group of BENIN_DGI_TAX_GROUPS.groups) {
     expect(group.sources.length).toBeGreaterThan(0);
-    if (group.rate) expect(group.rate.basis).toBe("HISTORICAL_DGI_EXAMPLE");
+    if (group.code === "B") expect(group.rate).toMatchObject({ value: 18, basis: "OFFICIAL_LEGAL_RULE", source: { kind: "BENIN_CGI" } });
+    else if (group.rate) expect(group.rate.basis).toBe("HISTORICAL_DGI_EXAMPLE");
   }
   expect(BENIN_DGI_TAX_GROUPS.groups.find(group => group.code === "E")).not.toHaveProperty("rate");
+});
+
+test("commercial calculator only supports declared A/B XOF treatments", () => {
+  const { beninSalesCommercialRate } = require("@liass-ohada/shared/fiscal-compliance");
+  expect(beninSalesCommercialRate("A", "XOF", BENIN_DGI_TAX_GROUPS)).toBe("0");
+  expect(beninSalesCommercialRate("B", "XOF", BENIN_DGI_TAX_GROUPS)).toBe("18");
+  for (const group of ["C", "D", "E", "F"] as const) expect(beninSalesCommercialRate(group, "XOF", BENIN_DGI_TAX_GROUPS)).toBeUndefined();
+  expect(beninSalesCommercialRate("B", "EUR", BENIN_DGI_TAX_GROUPS)).toBeUndefined();
 });
 
 test("catalog rejects duplicate and invented group F rate assignments", () => {

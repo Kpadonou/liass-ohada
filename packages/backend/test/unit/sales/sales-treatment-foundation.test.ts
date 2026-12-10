@@ -155,6 +155,13 @@ test("single owner issues from a pinned organization rule without a fictional re
   const classified = clean({ ...draft, lines: [{ ...draft.lines[0],
     fiscalClassification: { group: "B", status: "DECLARED" } }] });
   draftSpy.mockResolvedValue(classified);
+  await SalesTreatmentService.review(org, actor, draft.id, {
+    expectedVersion: classified.version, selectionBaseVersion: 0, rules: [approvedRule],
+    entries: [{ sourceLineId: classified.lines[0].id, lineKind: "ITEM", taxId: "commercial-added-1",
+      kind: "VAT", label: "Synthetic added tax", ratePercent: "18", effect: "ADDED_TO_NET",
+      ruleId: approvedRule.reference, ruleVersion: approvedRule.version,
+      justification: "Historical organization-approved evidence fixture" }],
+  }, saved);
   const selected = await SalesTreatmentService.captureSelected(org, classified, actor, new Date().toISOString());
   expect(selected.lineTreatmentSnapshot.entries).toHaveLength(1);
   const persisted = await SalesTreatmentService.resolve(org, draft.id, selected.treatmentReviewReference);

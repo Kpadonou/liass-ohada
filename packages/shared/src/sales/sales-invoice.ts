@@ -102,7 +102,7 @@ export const SalesInvoiceLineSchema = z
     catalogItemId: z.string().min(1).optional(),
     catalogItemVersion: z.number().int().positive().optional(),
     fiscalClassification: SalesCatalogFiscalClassificationSchema.nullable().optional(),
-    fiscalClassificationSource: z.object({ catalogItemId: z.string().min(1), catalogItemVersion: z.number().int().positive(), group: z.enum(["A", "B"]) }).strict().optional(),
+    fiscalClassificationSource: z.object({ catalogItemId: z.string().min(1), catalogItemVersion: z.number().int().positive(), group: z.enum(["A", "B", "C", "D", "E", "F"]) }).strict().optional(),
     description: z.string().trim().min(1).max(2000),
     unit: z.string().trim().min(1).max(80).optional(),
     quantity: SalesInvoiceQuantitySchema,
@@ -130,7 +130,6 @@ export const SalesResolvedDraftLineSchema = draftLineMetadata.extend({
 }).strict();
 export const SalesPendingRuleDraftLineSchema = draftLineMetadata.extend({
   taxResolution: z.literal("PENDING_RULE"),
-  fiscalClassification: SalesCatalogFiscalClassificationSchema,
   taxRate: z.null(),
   subtotal: SalesInvoiceMoneySchema,
   taxAmount: z.null(),
@@ -139,7 +138,6 @@ export const SalesPendingRuleDraftLineSchema = draftLineMetadata.extend({
 export const SalesPendingInclusiveDraftLineSchema = draftLineMetadata.extend({
   taxResolution: z.literal("PENDING_RULE_TTC"),
   sellingPrice: z.object({ amount: SalesInvoiceUnitPriceSchema, taxBasis: z.literal("INCLUSIVE") }).strict(),
-  fiscalClassification: SalesCatalogFiscalClassificationSchema,
   taxRate: z.null(), subtotal: z.null(), taxAmount: z.null(), total: SalesInvoiceMoneySchema,
 }).strict();
 export const SalesDraftInvoiceLineSchema = z.union([

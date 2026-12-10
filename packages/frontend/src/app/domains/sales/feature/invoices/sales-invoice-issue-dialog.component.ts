@@ -9,8 +9,9 @@ import {
 } from '@liass-ohada/shared/sales';
 import { TranslocoModule, TranslocoService } from '@ngneat/transloco';
 import { injectQuery } from '@tanstack/angular-query-experimental';
-import { FiscalityApi, fiscalityKey } from '../../../identity/data-access/fiscality.api';
-import { salesApprovedRate } from '../../utils/sales-approved-rate';
+import { AuthStore } from '../../../identity/data-access/auth.store';
+import { beninSalesCommercialRate } from '@liass-ohada/shared/fiscal-compliance';
+import { SalesItemsApi } from '../../data-access/sales-items.api';
 
 import { safeMessageFromError } from '../../../../core/notifications/notification-message';
 import { LiassButtonComponent } from '../../../../shared/ui/button/button.component';
@@ -51,7 +52,8 @@ export class SalesInvoiceIssueDialogComponent {
     MatDialogRef<SalesInvoiceIssueDialogComponent, SalesInvoiceIssueDialogResult | null>
   >(MatDialogRef);
   private readonly transloco = inject(TranslocoService);
-  private readonly fiscality = inject(FiscalityApi);
+  private readonly itemsApi = inject(SalesItemsApi);
+  protected readonly isBenin = inject(AuthStore).activeWorkspace()?.country === 'BJ';
 
   protected readonly submitting = signal(false);
   protected readonly submitted = signal(false);
@@ -59,18 +61,17 @@ export class SalesInvoiceIssueDialogComponent {
   protected readonly ambiguous = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly declaredFiscalLines = this.invoice.lines.filter((line) => line.fiscalClassification?.status === 'DECLARED');
-  private readonly rulesContext = this.fiscality.context();
-  protected readonly rulesQuery = injectQuery(() => ({
-    queryKey: [...fiscalityKey(this.rulesContext, 'TEST'), 'rules'],
-    queryFn: () => this.fiscality.rules(this.rulesContext),
-    enabled: this.declaredFiscalLines.length > 0 && this.fiscality.current(this.rulesContext),
+  protected readonly taxReferenceQuery = injectQuery(() => ({
+    queryKey: ['fiscal-compliance', 'references', 'BJ', 'tax-groups'],
+    queryFn: () => this.itemsApi.beninTaxReference(),
+    enabled: this.isBenin && this.declaredFiscalLines.length > 0,
     staleTime: 0,
     retry: false
   }));
   protected rulesReady(): boolean {
-    const view = this.rulesQuery.data();
-    return !!view && this.declaredFiscalLines.every(line => {
-      const rate = salesApprovedRate(view, line.fiscalClassification?.group ?? '');
+    const catalog = this.taxReferenceQuery.data();
+    return !!catalog && this.declaredFiscalLines.length === this.invoice.lines.length && this.declaredFiscalLines.every(line => {
+      const rate = beninSalesCommercialRate(line.fiscalClassification!.group, this.invoice.currency, catalog);
       return rate !== undefined && rate === line.taxRate;
     });
   }

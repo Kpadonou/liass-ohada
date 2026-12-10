@@ -3,10 +3,11 @@ import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import type { SalesCatalogItem } from '@liass-ohada/shared/sales';
 import { TranslocoTestingModule } from '@ngneat/transloco';
-import { QueryClient } from '@tanstack/angular-query-experimental';
+import { provideTanStackQuery, QueryClient } from '@tanstack/angular-query-experimental';
 import { vi } from 'vitest';
 
 import { NotificationService } from '../../../../core/notifications/notification.service';
+import { AuthStore } from '../../../identity/data-access/auth.store';
 import { SalesItemsApi } from '../../data-access/sales-items.api';
 import { SalesItemsQueries } from '../../data-access/sales-items.queries';
 import { SalesItemDialogComponent } from './sales-item-dialog.component';
@@ -15,10 +16,6 @@ describe('SalesItemDialogComponent', () => {
   const api = { create: vi.fn(), update: vi.fn() };
   const dialogRef = { close: vi.fn() };
   const notification = { error: vi.fn(), success: vi.fn() };
-  const queryClient = {
-    fetchQuery: vi.fn(),
-    invalidateQueries: vi.fn().mockResolvedValue(undefined)
-  };
   const queries = {
     detail: vi.fn((id: string) => ({ queryKey: ['sales', 'org-sales', 'items', id] })),
     detailKey: vi.fn((id: string) => ['sales', 'org-sales', 'items', id]),
@@ -26,8 +23,8 @@ describe('SalesItemDialogComponent', () => {
   };
 
   beforeEach(async () => {
+    TestBed.resetTestingModule();
     vi.clearAllMocks();
-    queryClient.invalidateQueries.mockResolvedValue(undefined);
     await TestBed.configureTestingModule({
       imports: [
         SalesItemDialogComponent,
@@ -38,10 +35,11 @@ describe('SalesItemDialogComponent', () => {
         })
       ],
       providers: [
+        provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
         { provide: MAT_DIALOG_DATA, useValue: { mode: 'edit', item: item() } },
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: NotificationService, useValue: notification },
-        { provide: QueryClient, useValue: queryClient },
+        { provide: AuthStore, useValue: { activeWorkspace: () => ({ country: 'TG' }) } },
         { provide: SalesItemsApi, useValue: api },
         { provide: SalesItemsQueries, useValue: queries }
       ]
@@ -100,14 +98,16 @@ describe('SalesItemDialogComponent', () => {
     api.update
       .mockRejectedValueOnce(new HttpErrorResponse({ status: 409, statusText: 'Conflict' }))
       .mockResolvedValueOnce({ data: item({ version: 9 }), message: null });
-    queryClient.fetchQuery.mockResolvedValue(item({ name: 'Concurrent service', version: 8 }));
+    const queryClient = TestBed.inject(QueryClient);
+    const fetchQuery = vi.spyOn(queryClient, 'fetchQuery').mockResolvedValue(item({ name: 'Concurrent service', version: 8 }));
+    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined);
     const fixture = TestBed.createComponent(SalesItemDialogComponent);
 
     await fixture.componentInstance['submit']();
 
     expect(dialogRef.close).not.toHaveBeenCalled();
     expect(notification.error).toHaveBeenCalledWith('Item changed. Latest data reloaded.');
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['sales', 'org-sales', 'items'] });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['sales', 'org-sales', 'items'] });
     expect(fixture.componentInstance['form'].controls.name.value).toBe('Concurrent service');
 
     await fixture.componentInstance['submit']();

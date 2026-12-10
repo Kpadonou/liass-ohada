@@ -27,18 +27,25 @@ approval. It is a classification reference, not an invoice mapper or tax
 calculation policy. Consumers must keep their own source evidence and issued
 facts immutable and must not copy the group definitions into product catalogs.
 
-Catalog `BENIN_DGI_TAX_GROUPS` version `2026-11-25.1` records labels from the
-DGI self-declaration Annex 1, API shape provenance from the pinned Swagger
-snapshot, and historical numeric examples separately. Rates shown for A–D are
-explicitly labeled as examples from the historical 15/01/2021 API document; they
-are not asserted as current universal rates. No rate is assigned to E or F.
-Group F remains reserved, non-selectable and unresolved; it is not specific tax
-or stay tax. The October 2026 Swagger exposes `taxGroups` values dynamically but
-does not define treatment descriptions or canonical current rates. Current legal
-eligibility, exceptions and any group-specific calculation remain subject to
-current DGI confirmation. Update the catalog version only with reviewed source
-evidence; never replace the official source artifacts in place.
+Catalog `BENIN_DGI_TAX_GROUPS` version `2026-12-10.1` records labels from the
+DGI self-declaration Annex 1 and API shape provenance from the pinned Swagger
+snapshot. `sourceReviewedAt` records when this repository last reviewed the
+sources; it is not a legally effective date. The catalog does not assert an
+effective date for the legal rules.
 
+Historical numeric examples for A, C and D remain labeled as examples from the
+15/01/2021 API document. They are not calculation authority. The DGI-hosted
+CGI 2026, article 241, establishes the ordinary general VAT rate of 18%; group
+B uses that rate only for commercially supported XOF calculations, subject to
+the CGI applicability and exemption conditions. Classification does not itself
+establish eligibility. Group A is a declared exemption classification and its
+commercial calculation is zero VAT for XOF; C–E remain non-calculable until the
+relevant export, exceptional regime or TPS eligibility and calculation rules
+are established. Group F remains reserved, non-selectable and unresolved; it is
+not specific tax or stay tax. The October 2026 Swagger exposes group values but
+does not establish those group-specific legal rules. Update the catalog version
+only with reviewed source evidence; never replace official source artifacts in
+place.
 Source hashes recorded by this implementation:
 
 - Auto-declaration DOCX: `7d2d9f68904124c4490c4b944b7af0d9419e4f9ad62bf71a099639c449a34120`.

@@ -3826,8 +3826,10 @@
     "ITEMS": {
       "FISCAL": {
         "LABEL": "Declared fiscal group",
-        "NONE": "Unclassified",
-        "HINT": "User declaration only. Fiscal approval is required before fiscalization."
+        "HINT": "Declare the DGI group for this item. Group choice does not establish eligibility for a tax treatment.",
+        "REQUIRED": "Select a fiscal group for every new Benin item or service.",
+        "REFERENCE_UNAVAILABLE": "The official fiscal reference is unavailable. Retry before saving.",
+        "UNCLASSIFIED": "Unclassified — correction required"
       },
       "PAGE": {
         "EYEBROW": "Sales",
@@ -3942,7 +3944,9 @@
       "EYEBROW": "Sales",
       "TITLE": "Sales settings",
       "SUBTITLE": "Choose the currencies available for catalog prices and invoices.",
-      "ACCESS": { "UNAVAILABLE": "Your Sales access does not allow these settings to be displayed." },
+      "ACCESS": {
+        "UNAVAILABLE": "Your Sales access does not allow these settings to be displayed."
+      },
       "ENABLED_CURRENCIES": "Enabled currencies",
       "ENABLED_HINT": "Only enabled currencies can be used for new catalog prices and invoices.",
       "DEFAULT_CURRENCY": "Organization default currency",
@@ -4033,8 +4037,8 @@
       "ISSUE": {
         "TITLE": "Issue this invoice?",
         "REVIEW_INTRO": "Review the information below before issuing.",
-        "FISCAL_REVIEW_TITLE": "Fiscal classification review",
-        "FISCAL_REVIEW_DESCRIPTION": "Declared A/B groups require an active approved review for this exact draft. Issuance checks and freezes that evidence. A declaration alone is not approval.",
+        "FISCAL_REVIEW_TITLE": "Fiscal classification",
+        "FISCAL_REVIEW_DESCRIPTION": "The platform fiscal reference validates supported treatments at issuance and records them in the invoice evidence.",
         "FISCAL_DECLARED_COUNT": "Classified lines: {{count}}",
         "IRREVERSIBLE_TITLE": "This action is irreversible.",
         "IRREVERSIBLE_DESCRIPTION": "After issuing, the number, date, customer, lines, amounts and other commercial information can no longer be changed.",
@@ -4047,17 +4051,17 @@
           "INVALID_DATE": "Enter a valid invoice date.",
           "AMBIGUOUS": "The issuance result could not be confirmed.",
           "FAILED": "The invoice could not be issued.",
-          "FISCAL_REVIEW": "Fiscal review evidence is missing, changed, or does not match the declared groups. Have an authorized reviewer approve the current draft before issuing.",
+          "FISCAL_REVIEW": "The invoice fiscal evidence is missing or does not match its declared classification. Refresh the draft before issuing.",
           "VERSION_CONFLICT": "This draft changed in the meantime. The information was refreshed. Review the invoice before issuing it.",
           "ALREADY_ISSUED": "This invoice has already been issued.",
           "IDEMPOTENCY_REUSED": "This issuance request cannot continue. The invoice was refreshed; review it before starting again.",
           "NO_LINES": "Add at least one line before issuing the invoice.",
           "TIMEZONE_SETUP": "The organization owner must confirm the invoice time zone in Settings → Organization.",
           "TIMEZONE_SETTINGS": "Open organization settings",
-          "RULES_REQUIRED": "Classified A/B lines require applicable fiscal rules approved by the owner. Open Fiscal Settings to configure them."
+          "RULES_REQUIRED": "The shared fiscal reference cannot calculate one or more declared groups for this country and currency."
         },
-        "RULES_CHECKING": "Checking approved fiscal rules…",
-        "RULES_READY": "Approved rules match the classified lines."
+        "RULES_CHECKING": "Loading the shared fiscal reference…",
+        "RULES_READY": "The shared reference supports the declared commercial treatments."
       },
       "LINES": {
         "DESCRIPTION": "Amounts shown are the invoice’s authoritative commercial values.",
@@ -4231,11 +4235,31 @@
       },
       "FISCAL": {
         "TITLE": "Fiscal preparation · TEST",
-        "ACTIONS": { "EXECUTE_TEST": "Normalize through e-MECeF TEST", "RECOVER": "Recover fiscal operation" },
-        "RECOVERY": { "TITLE": "Confirm recovery check", "DESCRIPTION": "Confirm that the previous fiscal execution has stopped. This records the uncertain outcome for controlled review; it does not resubmit the invoice.", "CONFIRM": "Record recovery check" },
-        "RECEIPT": { "QR_ALT": "e-MECeF TEST receipt QR code", "CODE": "DGI code", "DATE": "Fiscal date", "COUNTERS": "Counters", "NIM": "NIM", "DGI_TEST_ONLY": "e-MECeF TEST receipt — not valid for tax purposes." },
-        "NOTIFICATIONS": { "REQUESTED": "Fiscal execution completed. Review the TEST status and receipt.", "RECOVERY_RECORDED": "Recovery status refreshed." },
-        "ERRORS": { "EXECUTION_FAILED": "Fiscal execution could not be completed. Refresh the status before retrying.", "RECOVERY_FAILED": "Recovery status could not be refreshed." },
+        "ACTIONS": {
+          "EXECUTE_TEST": "Normalize through e-MECeF TEST",
+          "RECOVER": "Recover fiscal operation"
+        },
+        "RECOVERY": {
+          "TITLE": "Confirm recovery check",
+          "DESCRIPTION": "Confirm that the previous fiscal execution has stopped. This records the uncertain outcome for controlled review; it does not resubmit the invoice.",
+          "CONFIRM": "Record recovery check"
+        },
+        "RECEIPT": {
+          "QR_ALT": "e-MECeF TEST receipt QR code",
+          "CODE": "DGI code",
+          "DATE": "Fiscal date",
+          "COUNTERS": "Counters",
+          "NIM": "NIM",
+          "DGI_TEST_ONLY": "e-MECeF TEST receipt — not valid for tax purposes."
+        },
+        "NOTIFICATIONS": {
+          "REQUESTED": "Fiscal execution completed. Review the TEST status and receipt.",
+          "RECOVERY_RECORDED": "Recovery status refreshed."
+        },
+        "ERRORS": {
+          "EXECUTION_FAILED": "Fiscal execution could not be completed. Refresh the status before retrying.",
+          "RECOVERY_FAILED": "Recovery status could not be refreshed."
+        },
         "NOT_STARTED": "Not started",
         "PREPARED": "Prepared locally — no DGI certification",
         "CONFIRMED": "Confirmed — TEST",
@@ -4245,7 +4269,18 @@
         "RECONCILIATION_MISMATCH": "Fiscal details differ from the invoice. Confirmation remains blocked.",
         "RECOVERY_REQUIRED": "The operation has an uncertain outcome. Confirm it stopped before recording recovery.",
         "EXECUTION_REJECTED": "The provider rejected the fiscal operation.",
-        "PROVIDER_STATES": { "NOT_STARTED": "Not started", "RESERVED": "Not confirmed", "CREATE_IN_FLIGHT": "Creation in progress", "CREATED": "Awaiting confirmation", "CONFIRM_IN_FLIGHT": "Confirmation in progress", "CONFIRMED": "Confirmed — TEST", "UNKNOWN_OUTCOME": "Uncertain outcome — do not resubmit", "FAILED": "Fiscal operation rejected", "CANCEL_IN_FLIGHT": "Cancellation in progress", "CANCELLED": "Cancelled" },
+        "PROVIDER_STATES": {
+          "NOT_STARTED": "Not started",
+          "RESERVED": "Not confirmed",
+          "CREATE_IN_FLIGHT": "Creation in progress",
+          "CREATED": "Awaiting confirmation",
+          "CONFIRM_IN_FLIGHT": "Confirmation in progress",
+          "CONFIRMED": "Confirmed — TEST",
+          "UNKNOWN_OUTCOME": "Uncertain outcome — do not resubmit",
+          "FAILED": "Fiscal operation rejected",
+          "CANCEL_IN_FLIGHT": "Cancellation in progress",
+          "CANCELLED": "Cancelled"
+        },
         "PAYMENT_REQUIRED": "Record the remaining payment to resume preparation. Unpaid balances cannot be declared as CREDIT.",
         "BUYER_REQUIRED": "The issued customer identifier is incomplete or invalid. Check the customer IFU format; issued customer facts cannot be overwritten.",
         "OPERATOR_REQUIRED": "Fiscal operator information is missing. Ask an authorized administrator to complete it.",
@@ -4255,12 +4290,12 @@
         "EVIDENCE_INVALID": "Fiscal evidence needs review by an authorized administrator."
       },
       "FISCAL_RATE": {
-        "APPROVED": "Organization-approved rate for the selected fiscal group.",
-        "LOADING": "Loading approved fiscal rules.",
-        "MISSING": "No active approved rule matches this group. Ask the organization owner to approve it in Fiscal Settings.",
-        "UNAVAILABLE": "Approved fiscal rules could not be loaded. Check your access and retry saving.",
-        "CHANGED": "The approved rate changed. Review the updated rate and save again.",
-        "CONFIGURATION_REQUIRED": "Rate unavailable until the fiscal rule for this group is approved.",
+        "APPROVED": "Platform reference treatment for the selected group.",
+        "LOADING": "Loading the shared fiscal reference.",
+        "MISSING": "This group has no supported commercial calculation for the selected currency.",
+        "UNAVAILABLE": "The shared fiscal reference could not be loaded. Retry before saving.",
+        "CHANGED": "The shared fiscal reference changed. Review the updated calculation and save again.",
+        "CONFIGURATION_REQUIRED": "A commercial rate is not established for this group and currency.",
         "OPEN_SETTINGS": "Open Fiscal Settings"
       }
     },
@@ -4449,7 +4484,7 @@
       "CUSTOMER_NAME_LOADING": "Loading customer name…",
       "CUSTOMER_NAME_UNAVAILABLE": "Customer name unavailable. Search for and select the customer again.",
       "TAX_PENDING_INDICATOR": "Tax pending",
-      "TAX_RULES_PENDING": "An approved tax rule is missing for one or more lines. HT and tax amounts remain pending, and issuance is blocked until the rule is approved.",
+      "TAX_RULES_PENDING": "A group or commercial calculation is unresolved. HT and tax amounts remain pending, and issuance is blocked until the fiscal classification and supported treatment are available.",
       "CREATE_CUSTOMER": "Create customer",
       "LINES": "Invoice lines",
       "ITEM": "Product or service",

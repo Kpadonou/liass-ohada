@@ -3825,9 +3825,11 @@
     },
     "ITEMS": {
       "FISCAL": {
-        "LABEL": "Groupe de taxation déclaré",
-        "NONE": "Non classé",
-        "HINT": "Déclaration utilisateur uniquement. Une validation fiscale est requise avant fiscalisation."
+        "LABEL": "Groupe fiscal déclaré",
+        "HINT": "Déclarez le groupe DGI applicable à cet article. Le choix du groupe ne détermine pas à lui seul l’éligibilité à un traitement fiscal.",
+        "REQUIRED": "Sélectionnez un groupe fiscal pour chaque nouvel article ou service au Bénin.",
+        "REFERENCE_UNAVAILABLE": "Le référentiel fiscal officiel est indisponible. Réessayez avant l’enregistrement.",
+        "UNCLASSIFIED": "Non classé — correction requise"
       },
       "PAGE": {
         "EYEBROW": "Ventes",
@@ -3942,7 +3944,9 @@
       "EYEBROW": "Ventes",
       "TITLE": "Paramètres des ventes",
       "SUBTITLE": "Choisissez les devises disponibles pour les prix du catalogue et les factures.",
-      "ACCESS": { "UNAVAILABLE": "Votre accès aux ventes ne permet pas d’afficher ces paramètres." },
+      "ACCESS": {
+        "UNAVAILABLE": "Votre accès aux ventes ne permet pas d’afficher ces paramètres."
+      },
       "ENABLED_CURRENCIES": "Devises activées",
       "ENABLED_HINT": "Seules les devises activées peuvent être utilisées pour les nouveaux prix et factures.",
       "DEFAULT_CURRENCY": "Devise par défaut de l’organisation",
@@ -4033,8 +4037,8 @@
       "ISSUE": {
         "TITLE": "Émettre cette facture ?",
         "REVIEW_INTRO": "Vérifiez les informations ci-dessous avant l’émission.",
-        "FISCAL_REVIEW_TITLE": "Examen de la groupe de taxation",
-        "FISCAL_REVIEW_DESCRIPTION": "Les groupes A/B déclarés exigent un examen approuvé et actif pour ce brouillon exact. L’émission vérifie et fige cette preuve. Une déclaration seule ne vaut pas approbation.",
+        "FISCAL_REVIEW_TITLE": "Classification fiscale",
+        "FISCAL_REVIEW_DESCRIPTION": "Le référentiel fiscal de la plateforme valide les traitements pris en charge à l’émission et les inscrit dans la preuve de facture.",
         "FISCAL_DECLARED_COUNT": "Lignes classées : {{count}}",
         "IRREVERSIBLE_TITLE": "Cette action est irréversible.",
         "IRREVERSIBLE_DESCRIPTION": "Après émission, le numéro, la date, le client, les lignes, les montants et les autres informations commerciales ne pourront plus être modifiés.",
@@ -4047,17 +4051,17 @@
           "INVALID_DATE": "Saisissez une date de facture valide.",
           "AMBIGUOUS": "Le résultat de l’émission n’a pas pu être confirmé.",
           "FAILED": "La facture n’a pas pu être émise.",
-          "FISCAL_REVIEW": "La preuve d’examen fiscal est absente, modifiée ou incompatible avec les groupes déclarés. Un examinateur autorisé doit approuver le brouillon actuel avant l’émission.",
+          "FISCAL_REVIEW": "La preuve fiscale de la facture est absente ou incompatible avec la classification déclarée. Actualisez le brouillon avant l’émission.",
           "VERSION_CONFLICT": "Ce brouillon a été modifié entre-temps. Les informations ont été actualisées. Vérifiez la facture avant de l’émettre.",
           "ALREADY_ISSUED": "Cette facture a déjà été émise.",
           "IDEMPOTENCY_REUSED": "Cette demande d’émission ne peut pas être poursuivie. La facture a été actualisée ; vérifiez-la avant de recommencer.",
           "NO_LINES": "Ajoutez au moins une ligne avant d’émettre la facture.",
           "TIMEZONE_SETUP": "Le fuseau horaire de facturation doit être confirmé dans Paramètres → Organisation par le propriétaire.",
           "TIMEZONE_SETTINGS": "Ouvrir les paramètres de l’organisation",
-          "RULES_REQUIRED": "Les lignes classifiées A/B exigent des règles fiscales applicables approuvées par le propriétaire. Ouvrez les paramètres fiscaux pour les configurer."
+          "RULES_REQUIRED": "Le référentiel fiscal partagé ne permet pas de calculer un ou plusieurs groupes déclarés pour ce pays et cette devise."
         },
-        "RULES_CHECKING": "Vérification des règles fiscales approuvées…",
-        "RULES_READY": "Les règles approuvées correspondent aux lignes classifiées."
+        "RULES_CHECKING": "Chargement du référentiel fiscal partagé…",
+        "RULES_READY": "Le référentiel partagé prend en charge les traitements commerciaux déclarés."
       },
       "LINES": {
         "DESCRIPTION": "Les montants affichés sont les valeurs commerciales de référence de la facture.",
@@ -4231,11 +4235,31 @@
       },
       "FISCAL": {
         "TITLE": "Préparation fiscale · TEST",
-        "ACTIONS": { "EXECUTE_TEST": "Normaliser via e-MECeF TEST", "RECOVER": "Récupérer l’opération fiscale" },
-        "RECOVERY": { "TITLE": "Confirmer la vérification de récupération", "DESCRIPTION": "Confirmez que l’exécution fiscale précédente est arrêtée. Cette action enregistre le résultat incertain pour examen contrôlé ; elle ne réémet pas la facture.", "CONFIRM": "Enregistrer la vérification" },
-        "RECEIPT": { "QR_ALT": "Code QR du reçu e-MECeF TEST", "CODE": "Code DGI", "DATE": "Date fiscale", "COUNTERS": "Compteurs", "NIM": "NIM", "DGI_TEST_ONLY": "Reçu e-MECeF TEST — sans valeur fiscale." },
-        "NOTIFICATIONS": { "REQUESTED": "Exécution fiscale terminée. Vérifiez le statut TEST et le reçu.", "RECOVERY_RECORDED": "Statut de récupération actualisé." },
-        "ERRORS": { "EXECUTION_FAILED": "L’exécution fiscale n’a pas abouti. Actualisez le statut avant de réessayer.", "RECOVERY_FAILED": "Le statut de récupération n’a pas pu être actualisé." },
+        "ACTIONS": {
+          "EXECUTE_TEST": "Normaliser via e-MECeF TEST",
+          "RECOVER": "Récupérer l’opération fiscale"
+        },
+        "RECOVERY": {
+          "TITLE": "Confirmer la vérification de récupération",
+          "DESCRIPTION": "Confirmez que l’exécution fiscale précédente est arrêtée. Cette action enregistre le résultat incertain pour examen contrôlé ; elle ne réémet pas la facture.",
+          "CONFIRM": "Enregistrer la vérification"
+        },
+        "RECEIPT": {
+          "QR_ALT": "Code QR du reçu e-MECeF TEST",
+          "CODE": "Code DGI",
+          "DATE": "Date fiscale",
+          "COUNTERS": "Compteurs",
+          "NIM": "NIM",
+          "DGI_TEST_ONLY": "Reçu e-MECeF TEST — sans valeur fiscale."
+        },
+        "NOTIFICATIONS": {
+          "REQUESTED": "Exécution fiscale terminée. Vérifiez le statut TEST et le reçu.",
+          "RECOVERY_RECORDED": "Statut de récupération actualisé."
+        },
+        "ERRORS": {
+          "EXECUTION_FAILED": "L’exécution fiscale n’a pas abouti. Actualisez le statut avant de réessayer.",
+          "RECOVERY_FAILED": "Le statut de récupération n’a pas pu être actualisé."
+        },
         "NOT_STARTED": "Non démarrée",
         "PREPARED": "Préparée localement — sans certification DGI",
         "CONFIRMED": "Confirmée — TEST",
@@ -4245,7 +4269,18 @@
         "RECONCILIATION_MISMATCH": "Le détail fiscal diffère de la facture. La confirmation reste bloquée.",
         "RECOVERY_REQUIRED": "Le résultat de l’opération est incertain. Confirmez son arrêt avant d’enregistrer la récupération.",
         "EXECUTION_REJECTED": "Le fournisseur a rejeté l’opération fiscale.",
-        "PROVIDER_STATES": { "NOT_STARTED": "Non démarrée", "RESERVED": "Non confirmée", "CREATE_IN_FLIGHT": "Création en cours", "CREATED": "En attente de confirmation", "CONFIRM_IN_FLIGHT": "Confirmation en cours", "CONFIRMED": "Confirmée — TEST", "UNKNOWN_OUTCOME": "Résultat incertain — ne pas réémettre", "FAILED": "Opération fiscale rejetée", "CANCEL_IN_FLIGHT": "Annulation en cours", "CANCELLED": "Annulée" },
+        "PROVIDER_STATES": {
+          "NOT_STARTED": "Non démarrée",
+          "RESERVED": "Non confirmée",
+          "CREATE_IN_FLIGHT": "Création en cours",
+          "CREATED": "En attente de confirmation",
+          "CONFIRM_IN_FLIGHT": "Confirmation en cours",
+          "CONFIRMED": "Confirmée — TEST",
+          "UNKNOWN_OUTCOME": "Résultat incertain — ne pas réémettre",
+          "FAILED": "Opération fiscale rejetée",
+          "CANCEL_IN_FLIGHT": "Annulation en cours",
+          "CANCELLED": "Annulée"
+        },
         "PAYMENT_REQUIRED": "Enregistrez le paiement restant pour reprendre la préparation. Le solde impayé ne peut pas être déclaré en CREDIT.",
         "BUYER_REQUIRED": "L’identifiant client émis est incomplet ou invalide. Vérifiez le format IFU ; les données client émises ne peuvent pas être remplacées.",
         "OPERATOR_REQUIRED": "Les informations de l’opérateur fiscal sont manquantes. Contactez un administrateur autorisé.",
@@ -4255,12 +4290,12 @@
         "EVIDENCE_INVALID": "Les preuves fiscales doivent être examinées par un administrateur autorisé."
       },
       "FISCAL_RATE": {
-        "APPROVED": "Taux approuvé par l’organisation pour le groupe de taxation sélectionné.",
-        "LOADING": "Chargement des règles fiscales approuvées.",
-        "MISSING": "Aucune règle approuvée active pour ce groupe. Demandez au propriétaire de l’approuver dans les paramètres fiscaux.",
-        "UNAVAILABLE": "Impossible de charger les règles approuvées. Vérifiez votre accès et réessayez d’enregistrer.",
-        "CHANGED": "Le taux approuvé a changé. Vérifiez le taux actualisé puis enregistrez à nouveau.",
-        "CONFIGURATION_REQUIRED": "Taux indisponible tant que la règle fiscale de ce groupe n’est pas approuvée.",
+        "APPROVED": "Traitement du référentiel de plateforme pour le groupe sélectionné.",
+        "LOADING": "Chargement du référentiel fiscal partagé.",
+        "MISSING": "Aucun calcul commercial n’est pris en charge pour ce groupe et cette devise.",
+        "UNAVAILABLE": "Impossible de charger le référentiel fiscal partagé. Réessayez avant d’enregistrer.",
+        "CHANGED": "Le référentiel fiscal partagé a changé. Vérifiez le calcul actualisé puis enregistrez.",
+        "CONFIGURATION_REQUIRED": "Aucun taux commercial n’est établi pour ce groupe et cette devise.",
         "OPEN_SETTINGS": "Ouvrir les paramètres fiscaux"
       }
     },
@@ -4449,7 +4484,7 @@
       "CUSTOMER_NAME_LOADING": "Chargement du nom du client…",
       "CUSTOMER_NAME_UNAVAILABLE": "Nom du client indisponible. Recherchez puis sélectionnez de nouveau le client.",
       "TAX_PENDING_INDICATOR": "Taxe en attente",
-      "TAX_RULES_PENDING": "Une règle de taxation approuvée manque pour une ou plusieurs lignes. Les montants HT et taxes restent en attente et l’émission est bloquée jusqu’à l’approbation de la règle.",
+      "TAX_RULES_PENDING": "Un groupe ou un calcul commercial reste à résoudre. Les montants HT et taxes restent en attente et l’émission est bloquée jusqu’à ce qu’un classement fiscal et un traitement pris en charge soient disponibles.",
       "CREATE_CUSTOMER": "Créer un client",
       "LINES": "Lignes de facture",
       "ITEM": "Article ou prestation",

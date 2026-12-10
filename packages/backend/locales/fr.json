@@ -537,5 +537,7 @@
   "SALES_TIMEZONE_SETUP_REQUIRED": "Le propriétaire doit confirmer le fuseau horaire de facturation dans Paramètres → Organisation.",
   "SALES_LEGACY_DRAFT_PRICE_REQUIRES_MIGRATION": "Ce brouillon utilise une ancienne base de prix. Une conversion contrôlée est nécessaire avant modification ou émission.",
   "SALES_INCLUSIVE_PRICE_PRECISION_UNSUPPORTED": "Ce prix TTC et cette quantité ne peuvent pas être décomposés avec la précision financière prise en charge. Ajustez légèrement le prix ou la quantité.",
-  "SALES_ITEM_TTC_PRICE_REQUIRED": "Cet article ne dispose pas d’un prix TTC dans la devise de la facture. Complétez sa fiche avant de l’ajouter."
+  "SALES_ITEM_TTC_PRICE_REQUIRED": "Cet article ne dispose pas d’un prix TTC dans la devise de la facture. Complétez sa fiche avant de l’ajouter.",
+  "SALES_FISCAL_CLASSIFICATION_REQUIRED": "Classez chaque ligne de facture dans un groupe fiscal béninois admissible avant émission.",
+  "SALES_FISCAL_TREATMENT_UNSUPPORTED": "Aucun traitement fiscal commercial pris en charge n’est disponible pour ce groupe et cette devise."
 }

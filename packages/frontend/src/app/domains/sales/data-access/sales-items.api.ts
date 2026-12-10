@@ -15,6 +15,7 @@ import {
 } from '@liass-ohada/shared/sales-multicurrency';
 import { firstValueFrom } from 'rxjs';
 import { z } from 'zod';
+import { BeninFiscalReferenceCatalogSchema, type BeninFiscalReferenceCatalog } from '@liass-ohada/shared/fiscal-compliance';
 
 import { environment } from '../../../../environments/environment';
 import { userMessageFromResponse, type ApiMutationResult } from '../../../core/notifications/notification-message';
@@ -33,6 +34,11 @@ export class SalesItemsApi {
     if (request.cursor) params = params.set('cursor', request.cursor);
     const response = await firstValueFrom(this.http.get<unknown>(this.itemsUrl(), { params }));
     return ItemListEnvelopeSchema.parse(response).data;
+  }
+
+  async beninTaxReference(): Promise<BeninFiscalReferenceCatalog> {
+    const response = await firstValueFrom(this.http.get<unknown>(`${this.apiBaseUrl}/fiscal-compliance/references/benin/tax-groups`));
+    return z.object({ data: BeninFiscalReferenceCatalogSchema }).parse(response).data;
   }
 
   async get(itemId: string): Promise<SalesCatalogItem> {
