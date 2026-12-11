@@ -1,4 +1,5 @@
 import { restaurantProductBootstrapGuard } from '../../domains/restaurants/data-access/restaurant-outlet-routing';
+import { salesDashboardReadGuard } from '../../domains/sales/data-access/sales-dashboard-read.guard';
 import { AuthCallbackPage } from '../../domains/identity/feature/auth-callback/auth-callback.page';
 import {
   appRootRedirectGuard,
@@ -393,18 +394,25 @@ describe('SALES routes', () => {
     expect(itemsRoute?.data?.['titleKey']).toBe('SALES.ITEMS.PAGE.TITLE');
   });
 
-  it('keeps the canonical Sales dashboard at /sales without deferred issuing routes', () => {
+  it('preserves Sales route safeguards without assuming a fixed child-route list', async () => {
     const salesRoute = shellRoute()?.children?.find((route) => route.path === 'sales');
-    const paths = salesRoute?.children?.map((route) => route.path) ?? [];
+    const children = salesRoute?.children ?? [];
+    const paths = children.map((route) => route.path);
+    const dashboard = children.find((route) => route.path === '');
+    const settings = children.find((route) => route.path === 'settings');
+    const newInvoice = children.find((route) => route.path === 'invoices/new');
+    const editInvoice = children.find((route) => route.path === 'invoices/:invoiceId/edit');
+    const { SalesInvoiceEditorPage } =
+      await import('../../domains/sales/feature/invoices/sales-invoice-editor.page');
 
-    expect(paths).toEqual([
-      '',
-      'customers',
-      'items',
-      'invoices',
-      'invoices/:invoiceId/credit-notes/:creditNoteId',
-      'invoices/:invoiceId',
-    ]);
+    expect(dashboard?.pathMatch).toBe('full');
+    expect(dashboard?.data?.['productCode']).toBe('SALES');
+    expect(dashboard?.canActivate).toEqual([productAccessGuard, salesDashboardReadGuard]);
+    expect(settings?.data?.['productCode']).toBe('SALES');
+    expect(await newInvoice?.loadComponent?.()).toBe(SalesInvoiceEditorPage);
+    expect(await editInvoice?.loadComponent?.()).toBe(SalesInvoiceEditorPage);
+    expect(newInvoice?.canDeactivate).toHaveLength(1);
+    expect(editInvoice?.canDeactivate).toHaveLength(1);
     expect(paths).not.toContain('dashboard');
     expect(paths).not.toContain('catalog');
     expect(paths).not.toContain('invoices/:invoiceId/issue');
