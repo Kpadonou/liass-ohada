@@ -2,7 +2,7 @@ import { FiscalIssuancePoints } from '../../../../core/fiscality/fiscal-issuance
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { MatDialog, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { TranslocoTestingModule } from '@ngneat/transloco';
+import { TranslocoService, TranslocoTestingModule } from '@ngneat/transloco';
 import { QueryClient } from '@tanstack/angular-query-experimental';
 import { FiscalityPage } from './fiscality.page';
 import { FiscalConnectionDialogComponent } from './fiscal-connection-dialog.component';
@@ -46,18 +46,18 @@ const reference = {
   country: 'BJ', catalogId: 'BENIN_DGI_TAX_GROUPS', catalogVersion: '2026-12-10.1',
   maintainedBy: 'FISCAL_COMPLIANCE', sourceReviewedAt: '2026-12-10', sources: [source],
   groups: [
-    { code: 'A', label: 'EXO', description: 'Exonéré', treatment: 'EXEMPTION', rate: { value: 0, basis: 'HISTORICAL_DGI_EXAMPLE', source: { ...source, kind: 'DGI_API_DOCUMENT', version: '2021-01-15' } }, selectable: true, clarificationRequired: false, sources: [source] },
-    { code: 'B', label: 'TAX', description: 'Taxable', treatment: 'ORDINARY_VAT', rate: { value: 18, basis: 'OFFICIAL_LEGAL_RULE', source }, selectable: true, clarificationRequired: true, sources: [source] },
-    { code: 'C', label: 'EXP', description: 'Exportation', treatment: 'EXPORT', rate: { value: 0, basis: 'HISTORICAL_DGI_EXAMPLE', source: { ...source, kind: 'DGI_API_DOCUMENT', version: '2021-01-15' } }, selectable: true, clarificationRequired: true, sources: [source] },
-    { code: 'D', label: 'MP', description: 'Régime exceptionnel', treatment: 'EXCEPTIONAL', rate: { value: 18, basis: 'HISTORICAL_DGI_EXAMPLE', source: { ...source, kind: 'DGI_API_DOCUMENT', version: '2021-01-15' } }, selectable: true, clarificationRequired: true, sources: [source] },
-    { code: 'E', label: 'TPS', description: 'TPS', treatment: 'TPS', selectable: true, clarificationRequired: true, sources: [source] },
-    { code: 'F', label: 'RES', description: 'Réservé', treatment: 'RESERVED', selectable: false, clarificationRequired: true, sources: [source] },
+    { code: 'A', label: 'EXO', description: 'Exempt under Annex 1 of the SFE self-declaration.', treatment: 'EXEMPTION', rate: { value: 0, basis: 'HISTORICAL_DGI_EXAMPLE', source: { ...source, kind: 'DGI_API_DOCUMENT', version: '2021-01-15' } }, selectable: true, clarificationRequired: false, sources: [source] },
+    { code: 'B', label: 'TAX', description: 'Taxable; ordinary VAT applies to operations legally subject to VAT. Current general rate is 18%; eligibility and exemptions remain subject to the CGI.', treatment: 'ORDINARY_VAT', rate: { value: 18, basis: 'OFFICIAL_LEGAL_RULE', source }, selectable: true, clarificationRequired: true, sources: [source] },
+    { code: 'C', label: 'EXP', description: 'Export of taxable products. Do not infer export eligibility or domestic VAT treatment from this classification alone.', treatment: 'EXPORT', rate: { value: 0, basis: 'HISTORICAL_DGI_EXAMPLE', source: { ...source, kind: 'DGI_API_DOCUMENT', version: '2021-01-15' } }, selectable: true, clarificationRequired: true, sources: [source] },
+    { code: 'D', label: 'MP', description: 'Exceptional VAT regime. The historical 18% example does not establish universal eligibility or calculation rules.', treatment: 'EXCEPTIONAL', rate: { value: 18, basis: 'HISTORICAL_DGI_EXAMPLE', source: { ...source, kind: 'DGI_API_DOCUMENT', version: '2021-01-15' } }, selectable: true, clarificationRequired: true, sources: [source] },
+    { code: 'E', label: 'TPS', description: 'TPS tax regime. No universal VAT rate or eligibility rule is assigned by this reference.', treatment: 'TPS', selectable: true, clarificationRequired: true, sources: [source] },
+    { code: 'F', label: 'RES', description: 'Reserved according to the DGI deposit register; distinct from specific tax and stay tax.', treatment: 'RESERVED', selectable: false, clarificationRequired: true, sources: [source] },
   ],
 };
 const translations = () =>
   TranslocoTestingModule.forRoot({
     langs: { fr, en },
-    translocoConfig: { availableLangs: ['fr', 'en'], defaultLang: 'fr' },
+    translocoConfig: { availableLangs: ['fr', 'en'], defaultLang: 'fr', reRenderOnLangChange: true },
     preloadLangs: true,
   });
 beforeEach(() => {
@@ -125,7 +125,12 @@ it('shows the shared A–F reference in a read-only three-column table', async (
   expect([...table.querySelectorAll('thead th')].map((cell: HTMLElement) => cell.textContent.trim()))
     .toEqual(['Groupe', 'Désignation', 'Traitement TVA de référence']);
   const text = fixture.nativeElement.querySelector('liass-fiscal-tax-groups').textContent;
-  expect(text).toContain('EXO');
+  expect(text).toContain('Exonération');
+  expect(text).toContain('Exemple historique DGI : 18 %');
+  expect(text).toContain('aucun taux n’est déduit de l’exemple historique');
+  expect(text).toContain('ne définit pas une règle de calcul actuelle universelle');
+  expect(text).toContain('aucun taux universel');
+  for (const group of reference.groups) expect(text).not.toContain(group.description);
   expect(text).toContain('18 %');
   expect(text).toContain('Exemple historique DGI : 0 %');
   expect(text).toContain('Exemple historique DGI : 18 %');
@@ -137,6 +142,37 @@ it('shows the shared A–F reference in a read-only three-column table', async (
   expect(en.FISCALITY.TAX_GROUPS.TITLE).toBe('Taxation groups — Benin');
   expect(en.FISCALITY.TAX_GROUPS.TREATMENT).toBe('Reference VAT treatment');
   expect(en.FISCALITY.TAX_GROUPS.TREATMENTS.ORDINARY_VAT).toContain('{{rate}}%');
+});
+it('switches reference designations and fiscal regime labels between French and English', async () => {
+  const profile = await api.profile();
+  api.profile.mockResolvedValue({
+    ...profile,
+    regimes: [...profile.regimes, { id: 'TPS', version: 1, taxRateBasisPoints: 0, basis: 'DECLARED' }],
+  });
+  const fixture = TestBed.createComponent(FiscalityPage);
+  fixture.detectChanges();
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('liass-fiscal-tax-groups tbody tr')).toHaveLength(6);
+  });
+  const transloco = TestBed.inject(TranslocoService);
+  transloco.setActiveLang('en');
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  const section = fixture.nativeElement.querySelector('liass-fiscal-tax-groups');
+  expect(section.textContent).toContain('Exemption');
+  expect(section.textContent).toContain('Taxable operations');
+  expect(section.textContent).toContain('no rate is inferred from the historical example');
+  expect(section.textContent).toContain('does not define a universal current calculation rule');
+  expect(section.textContent).not.toContain(reference.groups[1].description);
+  const regimeSelect = fixture.nativeElement.querySelector('mat-select') as HTMLElement;
+  regimeSelect.click();
+  fixture.detectChanges();
+  await fixture.whenStable();
+  expect(document.body.textContent).toContain('Simplified business tax (TPS)');
+  expect([...section.querySelectorAll('thead th')].map((cell: HTMLElement) => cell.textContent.trim()))
+    .toEqual(['Group', 'Designation', 'Reference VAT treatment']);
 });
 it('shows translated loading feedback while waiting for the shared reference', async () => {
   let resolveReference!: (catalog: typeof reference) => void;

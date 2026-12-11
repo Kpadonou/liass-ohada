@@ -18,7 +18,7 @@
     </div>
   } @else if (query.data(); as catalog) {
     <div class="overflow-x-auto">
-      <table class="liass-data-table w-full table-fixed border-collapse text-left">
+      <table class="liass-data-table min-w-[42rem] w-full table-fixed border-collapse text-left">
         <caption class="sr-only">
           {{
             'FISCALITY.TAX_GROUPS.TITLE' | transloco
@@ -27,7 +27,7 @@
         <thead>
           <tr>
             <th scope="col" class="w-[12%]">{{ 'FISCALITY.TAX_GROUPS.GROUP' | transloco }}</th>
-            <th scope="col" class="w-[28%]">
+            <th scope="col" class="w-[24%]">
               {{ 'FISCALITY.TAX_GROUPS.DESIGNATION' | transloco }}
             </th>
             <th scope="col">{{ 'FISCALITY.TAX_GROUPS.TREATMENT' | transloco }}</th>
@@ -37,9 +37,8 @@
           @for (group of catalog.groups; track group.code) {
             <tr>
               <th scope="row" class="font-semibold">{{ group.code }}</th>
-              <td class="break-words">
-                <span class="font-medium">{{ group.label }}</span>
-                <span class="block text-xs text-app-text-secondary">{{ group.description }}</span>
+              <td class="break-words font-medium">
+                {{ ('FISCALITY.TAX_GROUPS.GROUPS.' + group.code) | transloco }}
               </td>
               <td class="break-words">
                 @if (
@@ -69,7 +68,7 @@
                   </p>
                 } @else {
                   <p>{{ 'FISCALITY.TAX_GROUPS.TREATMENTS.' + group.treatment | transloco }}</p>
-                  @if (group.treatment !== 'RESERVED') {
+                  @if (group.treatment !== 'RESERVED' && group.treatment !== 'TPS') {
                     <p class="mt-1 text-xs text-app-text-secondary">
                       {{ 'FISCALITY.TAX_GROUPS.CURRENT_RULE_UNVERIFIED' | transloco }}
                     </p>

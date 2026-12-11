@@ -69,3 +69,19 @@ test('French and English translation keys remain in parity', () => {
     translationKeys(english).sort()
   );
 });
+
+test('fiscal tax group presentation labels and safeguards exist in French and English', () => {
+  const french = JSON.parse(read('public/assets/i18n/fr.json')).FISCALITY.TAX_GROUPS;
+  const english = JSON.parse(read('public/assets/i18n/en.json')).FISCALITY.TAX_GROUPS;
+
+  for (const code of ['A', 'B', 'C', 'D', 'E', 'F']) {
+    assert.ok(french.GROUPS[code], `Missing French designation for group ${code}`);
+    assert.ok(english.GROUPS[code], `Missing English designation for group ${code}`);
+  }
+  assert.match(french.TREATMENTS.EXEMPTION, /Exonération/);
+  assert.match(french.TREATMENTS.ORDINARY_VAT, /{{rate}}/);
+  assert.match(french.CURRENT_RULE_UNVERIFIED, /historique/);
+  assert.match(english.CURRENT_RULE_UNVERIFIED, /Historical example.*universal current calculation rule/);
+  assert.match(french.TREATMENTS.TPS, /aucun taux universel/i);
+  assert.match(english.NON_SELECTABLE, /not selectable/);
+});
