@@ -77,11 +77,6 @@
           />
         }
       } @else {
-        @if (showOrganization() && currentProduct() !== 'RESTAURANTS') {
-          <section class="pt-2.5"><p class="px-3 text-xs font-semibold">{{ 'ORG_PROFILE.CONFIGURATION' | transloco }}</p>
-            <liass-sidebar-nav-item [active]="uiStore.currentPage() === 'settings.organization'" [compact]="!sidebarExpanded()" icon="business" [label]="'ORG_PROFILE.TITLE' | transloco" (selected)="selectItem(organizationItem)" />
-          </section>
-        }
         @if (currentProduct() !== 'RESTAURANTS') {
           @for (item of dashboardItems(); track item.page) {
             <liass-sidebar-nav-item
@@ -263,6 +258,25 @@
               />
             }
           </div>
+        }
+        @if (sharedSettingsItems().length) {
+          <section class="pt-2.5" data-testid="shared-settings-navigation">
+            @if (!sidebarExpanded()) {
+              <div [class]="navigationDividerClass(true)" aria-hidden="true"></div>
+            }
+            <p class="px-3 text-xs font-semibold">
+              {{ 'SHELL.NAV.SHARED_SETTINGS' | transloco }}
+            </p>
+            @for (item of sharedSettingsItems(); track item.page) {
+              <liass-sidebar-nav-item
+                [active]="uiStore.currentPage() === item.page"
+                [compact]="!sidebarExpanded()"
+                [icon]="item.icon"
+                [label]="item.labelKey | transloco"
+                (selected)="selectItem(item)"
+              />
+            }
+          </section>
         }
       }
     </nav>

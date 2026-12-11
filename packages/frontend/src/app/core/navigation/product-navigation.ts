@@ -100,7 +100,7 @@ export class ShellProductNavigation {
     if (page !== 'settings.fiscality' && page !== 'settings.organization' && page !== 'platform.legal-review') return productForPage(page);
 
     const shellProduct = this.route.shellProduct();
-    return shellProduct === 'RESTAURANTS' &&
+    return shellProduct &&
       this.products().some((product) => product.code === shellProduct)
       ? shellProduct
       : null;

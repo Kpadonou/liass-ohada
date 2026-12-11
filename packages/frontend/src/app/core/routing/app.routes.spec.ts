@@ -7,10 +7,13 @@ import {
   cabinetDashboardGuard,
   cabinetSettingsGuard,
   cabinetTeamGuard,
+  fiscalWorkspaceGuard,
+  organizationWorkspaceGuard,
   invitationAcceptanceGuard,
   pendingChangesGuard,
   tenantGuard,
 } from './auth.guards';
+import { productAccessGuard } from '../product-access/product-access.guard';
 import { routes } from './app.routes';
 import { publicLandingHostGuard } from '../public/public-site.guard';
 import { vi } from 'vitest';
@@ -91,6 +94,20 @@ describe('routes', () => {
 
     expect(shell?.canActivate).toEqual([authGuard, tenantGuard]);
     expect(component).toBe(DashboardEntryPage);
+  });
+
+  it('keeps Organization and Fiscality settings independent of product entitlements', () => {
+    const organizationRoute = shellRoute()?.children?.find(
+      (route) => route.path === 'settings/organization',
+    );
+    const fiscalityRoute = shellRoute()?.children?.find(
+      (route) => route.path === 'settings/fiscality',
+    );
+
+    expect(organizationRoute?.canActivate).toEqual([organizationWorkspaceGuard]);
+    expect(fiscalityRoute?.canActivate).toEqual([fiscalWorkspaceGuard]);
+    expect(organizationRoute?.canActivate).not.toContain(productAccessGuard);
+    expect(fiscalityRoute?.canActivate).not.toContain(productAccessGuard);
   });
 
   it('registers the public landing at the root without the authenticated shell', async () => {

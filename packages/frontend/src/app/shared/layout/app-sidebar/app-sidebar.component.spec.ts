@@ -46,7 +46,8 @@ const activeOutlet = signal('ready-outlet');
 const translations = {
   fr: {
     RESTAURANTS_INVENTORY: { TITLE: 'Stock' },
-    FISCALITY: { SETTINGS: 'Fiscalité', TITLE: 'Facturation normalisée' },
+    FISCALITY: { SETTINGS: 'Fiscalité', TITLE: 'Fiscalité et conformité' },
+    ORG_PROFILE: { TITLE: 'Organisation' },
     RESTAURANTS: {
       CHECKOUT: { TITLE: 'Encaisser' },
       CASH: { GROUP: 'Caisse', MY_CASH: 'Ma session', DAY_REVIEW: 'Journée de caisse' },
@@ -87,6 +88,7 @@ const translations = {
         PLATFORM: 'Plateforme',
         ACTIVE_PRODUCT: 'Produit actif',
         APPLICATION: 'Application',
+        SHARED_SETTINGS: 'Paramètres de l’organisation',
         COLLAPSE: 'Réduire la barre latérale',
         CURRENT_PAGE: 'Page active',
         EXPAND: 'Déployer la barre latérale',
@@ -162,7 +164,10 @@ describe('AppSidebarComponent', () => {
       providers: [
         provideHttpClient(), provideTanStackQuery(new QueryClient({defaultOptions:{queries:{retry:false}}})),
         { provide: RestaurantOutletContext, useValue: { id: activeOutlet, available: () => true } },
-        provideRouter([{ path: 'settings/fiscality', component: NavigationTarget }]),
+        provideRouter([
+          { path: 'settings/fiscality', component: NavigationTarget },
+          { path: 'settings/organization', component: NavigationTarget },
+        ]),
         provideLocationMocks(),
         { provide: WorkspacesApi, useValue: { listWorkspaces: () => Promise.resolve([]) } },
         { provide: CabinetDossiersApi, useValue: { listDossiers: () => Promise.resolve([]) } },
@@ -294,7 +299,7 @@ describe('AppSidebarComponent', () => {
     expect(headerRow.className).toContain('lg:gap-1.5');
   });
 
-  it('places normalized invoicing in Restaurants Configuration and preserves product context', async () => {
+  it('places shared settings outside Restaurants Configuration and preserves product context', async () => {
     productAvailability.ACCOUNTING = 'AVAILABLE';
     productAvailability.RESTAURANTS = 'AVAILABLE';
     const workspaceId = 'org-resto';
@@ -322,12 +327,17 @@ describe('AppSidebarComponent', () => {
     const labels = Array.from(configuration.querySelectorAll('liass-sidebar-nav-item button')).map(
       (button) => button.getAttribute('aria-label'),
     );
-    const fiscalityButton = configuration.querySelector(
-      'liass-sidebar-nav-item button[aria-label="Facturation normalisée"]',
+    const sharedSettings = fixture.nativeElement.querySelector(
+      '[data-testid="shared-settings-navigation"]',
+    ) as HTMLElement;
+    const sharedLabels = Array.from(
+      sharedSettings.querySelectorAll('liass-sidebar-nav-item button'),
+    ).map((button) => button.getAttribute('aria-label'));
+    const fiscalityButton = sharedSettings.querySelector(
+      'liass-sidebar-nav-item button[aria-label="Fiscalité et conformité"]',
     ) as HTMLButtonElement;
 
     expect(labels).toEqual([
-      'ORG_PROFILE.TITLE',
       'Stock',
       'Restaurant',
       'Établissements',
@@ -336,9 +346,8 @@ describe('AppSidebarComponent', () => {
       'Postes de préparation',
       'Menu',
       'Équipe',
-      'Facturation normalisée',
     ]);
-    expect(fixture.nativeElement.textContent).not.toContain('Fiscalité');
+    expect(sharedLabels).toEqual(['Organisation', 'Fiscalité et conformité']);
     expect(fiscalityButton).not.toBeNull();
     fiscalityButton.click();
 
@@ -353,6 +362,57 @@ describe('AppSidebarComponent', () => {
     expect(TestBed.inject(ShellProductNavigation).routeProduct()).toBe('RESTAURANTS');
     expect(TestBed.inject(ShellProductNavigation).activeProduct()?.code).toBe('RESTAURANTS');
     expect(fiscalityButton.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('keeps Organization and Fiscality settings reachable for a Sales-only company', async () => {
+    productAvailability.SALES = 'AVAILABLE';
+    productAvailability.ACCOUNTING = 'UNAVAILABLE';
+    const workspaceId = 'org-sales';
+    const authStore = TestBed.inject(AuthStore);
+    const router = TestBed.inject(Router);
+
+    authStore.setCreatedWorkspace(
+      {
+        orgId: workspaceId,
+        workspaceType: 'COMPANY',
+        country: 'BJ',
+        status: 'ACTIVE',
+        accessSource: 'DIRECT',
+        role: 'OWNER',
+      },
+      workspaceId,
+    );
+    TestBed.inject(UiStore).setCurrentPage('sales.settings');
+    fixture = TestBed.createComponent(AppSidebarComponent);
+    fixture.detectChanges();
+
+    const settings = fixture.nativeElement.querySelector(
+      '[data-testid="shared-settings-navigation"]',
+    ) as HTMLElement;
+    const organizationButton = settings.querySelector(
+      'liass-sidebar-nav-item button[aria-label="Organisation"]',
+    ) as HTMLButtonElement;
+    const fiscalityButton = settings.querySelector(
+      'liass-sidebar-nav-item button[aria-label="Fiscalité et conformité"]',
+    ) as HTMLButtonElement;
+
+    expect(fixture.nativeElement.textContent).toContain('Facturation');
+    expect(fixture.nativeElement.textContent).not.toContain('Comptabilité');
+    expect(organizationButton).not.toBeNull();
+    expect(fiscalityButton).not.toBeNull();
+
+    organizationButton.click();
+    await vi.waitFor(() => {
+      expect(router.url).toBe('/settings/organization?shellProduct=SALES');
+    });
+    expect(TestBed.inject(ShellProductNavigation).routeProduct()).toBe('SALES');
+
+    fiscalityButton.click();
+    await vi.waitFor(() => {
+      expect(router.url).toBe('/settings/fiscality?shellProduct=SALES');
+    });
+    expect(TestBed.inject(ShellProductNavigation).routeProduct()).toBe('SALES');
+    expect(TestBed.inject(ShellProductNavigation).activeProduct()?.code).toBe('SALES');
   });
 
   it('keeps Treasury navigation unchanged while access is active or technically unknown', () => {

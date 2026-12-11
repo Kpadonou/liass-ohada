@@ -335,7 +335,6 @@ export class AppSidebarComponent {
       labelKey: 'RESTAURANTS.UX.CONFIGURATION',
       showHeading: true,
       items: [
-        ...(this.showOrganization() ? [this.organizationItem] : []),
         ...(this.restaurantsCapabilities.canManageInventory?.()
           ? [
               {
@@ -378,7 +377,6 @@ export class AppSidebarComponent {
               },
             ]
           : []),
-        ...(this.showFiscality() ? [this.fiscalityItem] : []),
       ],
     },
   ]);
@@ -417,16 +415,19 @@ export class AppSidebarComponent {
   protected readonly showOrganization = computed(() => {
     const w = this.authStore.activeWorkspace(); return !!w && w.orgId === this.authStore.effectiveOrgId() && w.status === 'ACTIVE' && w.workspaceType === 'COMPANY' && w.accessSource === 'DIRECT';
   });
+  protected readonly sharedSettingsItems = computed(() => [
+    ...(this.showOrganization() ? [this.organizationItem] : []),
+    ...(this.showFiscality() ? [this.fiscalityItem] : []),
+  ]);
   private readonly legalApi = inject(LegalIdentityApi);
   protected readonly legalCapability = injectQuery(() => ({queryKey:['identity','legal-review-capability',...this.legalApi.context()], queryFn:()=>this.legalApi.capability(), enabled:!!this.authStore.currentUserId(), staleTime:60000}));
   protected readonly legalReviewItem: ShellNavItem = {page:'platform.legal-review',route:'/platform/legal-review',icon:'fact_check',labelKey:'LEGAL_UI.REVIEW_TITLE'};
   protected readonly organizationItem: ShellNavItem = {page: 'settings.organization', route: '/settings/organization', icon: 'business', labelKey: 'ORG_PROFILE.TITLE'};
   protected readonly fiscalityItem: ShellNavItem = {
     page: 'settings.fiscality',
-    route: '/settings/fiscality?shellProduct=RESTAURANTS',
+    route: '/settings/fiscality',
     icon: 'verified_user',
     labelKey: 'FISCALITY.TITLE',
-    productCode: 'RESTAURANTS',
   };
   protected readonly cabinetMode = computed(() => this.authStore.isCabinetContext());
   protected readonly visibleCabinetItems = computed(() =>
@@ -550,13 +551,19 @@ export class AppSidebarComponent {
       return;
     }
 
+    const selectedProduct = this.currentProduct();
     this.uiStore.setCurrentPage(item.page);
     this.uiStore.closeSidebar();
 
     if (item.route) {
       let destination = item.route;
-      if ((item.page === 'settings.organization' || item.page === 'platform.legal-review') && this.currentProduct())
-        destination += '?shellProduct=' + this.currentProduct();
+      if (
+        (item.page === 'settings.organization' ||
+          item.page === 'settings.fiscality' ||
+          item.page === 'platform.legal-review') &&
+        selectedProduct
+      )
+        destination += '?shellProduct=' + selectedProduct;
       if (
         item.page === 'restaurants' &&
         (item.route.includes('/setup/') ||
