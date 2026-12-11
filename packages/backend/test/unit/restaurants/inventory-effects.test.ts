@@ -181,7 +181,7 @@ test("missing target is FAILED, stays discoverable, and requires explicit retry 
     "APPLIED",
   );
 });
-test("invalid discrete target and precision overflow are durable integrity failures", async () => {
+test("invalid unit and persisted quantity overflow are durable integrity failures", async () => {
   const s = await stock("KG"),
     invalid = await stage(fact(s.id));
   expect(await P.process(scope(), invalid)).toMatchObject({
@@ -189,9 +189,19 @@ test("invalid discrete target and precision overflow are durable integrity failu
     lastErrorCode: "INVALID_STOCK_UNIT",
   });
   const discrete = await stock();
-  const input = fact(discrete.id);
-  input.targets[0].lines[0].quantity = Number.MAX_SAFE_INTEGER;
-  const overflow = await stage(input);
+  const invalidQuantity = fact(discrete.id);
+  invalidQuantity.targets[0].lines[0].quantity = Number.MAX_SAFE_INTEGER;
+  expect(() => P.stageSale(scope(), invalidQuantity)).toThrow(
+    "INVALID_RESTAURANT_QUANTITY",
+  );
+  const overflow = await stage(fact(discrete.id));
+  const key = R.key(scope(), overflow),
+    rowId = JSON.stringify([key.PK, key.SK]);
+  const raw = unmarshall(m.rows.get(rowId)!);
+  raw.data.targets[0].quantityMilli = (
+    BigInt(Number.MAX_SAFE_INTEGER) + 1n
+  ).toString();
+  m.rows.set(rowId, marshall(raw));
   expect(await P.process(scope(), overflow)).toMatchObject({
     state: "FAILED",
     lastErrorCode: "INVALID_QUANTITY",

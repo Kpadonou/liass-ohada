@@ -384,7 +384,13 @@ test("visit close invalidates pending request without effects", async () => {
 });
 test("server validates line, unit, note and price bounds", async () => {
   const input = await body();
-  for (const quantity of [0, 21, 1.2])
+  expect(
+    c.GuestSubmissionRequestSchema.safeParse({
+      ...input,
+      lines: [{ ...input.lines[0], quantity: 1.2 }],
+    }).success,
+  ).toBe(true);
+  for (const quantity of [0, 21, 1.2345])
     await expect(
       S.submit(cap, { ...input, lines: [{ ...input.lines[0], quantity }] }),
     ).rejects.toBeDefined();

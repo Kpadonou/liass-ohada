@@ -84,6 +84,11 @@ function unknownState(): FiscalAttemptState {
     uid: context.providerUid,
     total: source.expectedTotal,
     fiscalTotalsVerified: true,
+    calculationReconciliation: {
+      status: "MATCH",
+      phase: "CREATE",
+      differences: [],
+    },
     providerContextDigest: context.providerContextDigest,
     fiscalTotalsDigest: context.fiscalTotalsDigest,
   }).state;
