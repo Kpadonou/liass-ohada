@@ -93,7 +93,7 @@ describe("API stack decomposition", () => {
   });
   const constructs = root.node.findAll();
 
-  test("Sales draft invoice creation has runtime headroom without widening it to other routes", () => {
+  test("Sales invoice creation and issuance have scoped runtime headroom", () => {
     const sales = constructs.find((v) => v instanceof SalesApiStack) as SalesApiStack;
     const functions = Object.values(
       Template.fromStack(sales).findResources("AWS::Lambda::Function"),
@@ -107,6 +107,21 @@ describe("API stack decomposition", () => {
       MemorySize: 256,
       Timeout: 15,
     });
+
+    const issueInvoice = functions.find(
+      (fn) => fn.Properties.FunctionName === "liass-ohada-dev-sales-issue-sales-invoice",
+    );
+    expect(issueInvoice?.Properties).toMatchObject({
+      FunctionName: "liass-ohada-dev-sales-issue-sales-invoice",
+      MemorySize: 256,
+      Timeout: 15,
+    });
+
+    const listInvoices = functions.find(
+      (fn) => fn.Properties.FunctionName === "liass-ohada-dev-sales-list-sales-invoices",
+    );
+    expect(listInvoices?.Properties).not.toHaveProperty("MemorySize");
+    expect(listInvoices?.Properties).not.toHaveProperty("Timeout");
   });
 
   test("production omits synthetic fiscal routes and permissions", () => {

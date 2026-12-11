@@ -136,7 +136,7 @@ export class SalesEndpoints extends DomainConstructFactory {
       }));
     };
     const issueInvoice = map(apigw.HttpMethod.POST, "/sales/invoices/{invoiceId}/issue", "invoices", "issue-sales-invoice",
-      undefined, undefined, automaticExecutionEnvironment);
+      undefined, { memorySize: 256, timeout: Duration.seconds(15) }, automaticExecutionEnvironment);
     const recordPayment = map(apigw.HttpMethod.POST, "/sales/invoices/{invoiceId}/payments", "invoices", "record-sales-invoice-payment",
       undefined, undefined, automaticExecutionEnvironment);
     if (automaticExecutionEnvironment) { invokeFiscalExecutor(issueInvoice); invokeFiscalExecutor(recordPayment); }
