@@ -10,5 +10,7 @@
   "FISCAL_RECOVERY_CONFIRMATION_REQUIRED": "Confirm that the previous operation has stopped before recording recovery.",
   "FISCAL_COMMAND_CONFLICT": "The fiscal operation changed. Refresh its status before continuing.",
   "FISCAL_SOURCE_MISMATCH": "The fiscal attempt does not match the issued invoice evidence.",
-  "FISCAL_EXECUTION_UNAVAILABLE": "The fiscal service is temporarily unavailable."
+  "FISCAL_EXECUTION_UNAVAILABLE": "The fiscal service is temporarily unavailable.",
+  "SALES_FISCAL_CLASSIFICATION_REQUIRED": "Classify each invoice line with an eligible Benin fiscal group before issuance.",
+  "SALES_FISCAL_TREATMENT_UNSUPPORTED": "A supported commercial fiscal treatment is unavailable for this group and currency."
 }

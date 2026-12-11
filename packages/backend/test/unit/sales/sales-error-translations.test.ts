@@ -24,6 +24,34 @@ describe("Sales error translations", () => {
   });
 
   it.each([
+    "SALES_FISCAL_CLASSIFICATION_REQUIRED",
+    "SALES_FISCAL_TREATMENT_UNSUPPORTED",
+  ])("localizes %s through the Sales locale bundle only", async (code) => {
+    expect(i18n.t(code, "en")).toBe(code);
+    expect(i18n.t(code, "fr")).toBe(code);
+
+    const messages = await Promise.all(
+      ["en", "fr"].map(async (language) => {
+        const handler = withSalesErrorTranslations(
+          async (_request: APIGatewayProxyEventV2WithJWTAuthorizer) =>
+            errorResponse(code),
+        );
+        const response = await handler(event(language));
+        const localized = JSON.parse(response.body).message as {
+          code: string;
+          message: string;
+        };
+
+        expect(localized.code).toBe(code);
+        expect(localized.message).not.toBe(code);
+        return localized.message;
+      }),
+    );
+
+    expect(messages[0]).not.toBe(messages[1]);
+  });
+
+  it.each([
     ["en", "SALES_CURRENCY_NOT_ENABLED", "Enable this currency in Sales settings before using its catalog price."],
     ["fr-CA", "SALES_SETTINGS_VERSION_CONFLICT", "Les devises de vente ont changé. Actualisez-les et vérifiez votre sélection avant de réessayer."],
   ])("localizes %s Sales errors", async (language, code, expectedMessage) => {

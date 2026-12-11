@@ -536,7 +536,5 @@
   "SALES_TIMEZONE_SETUP_REQUIRED": "The owner must confirm the invoice time zone in Settings → Organization.",
   "SALES_LEGACY_DRAFT_PRICE_REQUIRES_MIGRATION": "This draft uses an older price basis. It needs a controlled conversion before editing or issuing.",
   "SALES_INCLUSIVE_PRICE_PRECISION_UNSUPPORTED": "This TTC price and quantity cannot be decomposed at the supported financial precision. Adjust the price or quantity slightly.",
-  "SALES_ITEM_TTC_PRICE_REQUIRED": "This item needs a TTC price in the invoice currency. Complete its catalog record before adding it.",
-  "SALES_FISCAL_CLASSIFICATION_REQUIRED": "Classify each invoice line with an eligible Benin fiscal group before issuance.",
-  "SALES_FISCAL_TREATMENT_UNSUPPORTED": "A supported commercial fiscal treatment is unavailable for this group and currency."
+  "SALES_ITEM_TTC_PRICE_REQUIRED": "This item needs a TTC price in the invoice currency. Complete its catalog record before adding it."
 }

@@ -10,5 +10,7 @@
   "FISCAL_RECOVERY_CONFIRMATION_REQUIRED": "Confirmez l'arrêt de l'opération précédente avant d'enregistrer la reprise.",
   "FISCAL_COMMAND_CONFLICT": "L'opération fiscale a changé. Actualisez son état avant de continuer.",
   "FISCAL_SOURCE_MISMATCH": "La tentative fiscale ne correspond pas aux preuves de la facture émise.",
-  "FISCAL_EXECUTION_UNAVAILABLE": "Le service fiscal est temporairement indisponible."
+  "FISCAL_EXECUTION_UNAVAILABLE": "Le service fiscal est temporairement indisponible.",
+  "SALES_FISCAL_CLASSIFICATION_REQUIRED": "Classez chaque ligne de facture dans un groupe fiscal béninois admissible avant émission.",
+  "SALES_FISCAL_TREATMENT_UNSUPPORTED": "Aucun traitement fiscal commercial pris en charge n’est disponible pour ce groupe et cette devise."
 }
