@@ -32,6 +32,7 @@
       "REGIME": "Tax regime",
       "REGIMES": {
         "ORDINARY_VAT": "Ordinary VAT (18%)",
+        "TPS": "Simplified business tax (TPS)",
         "RESTAURANT_VAT_ON_MARGIN": "Restaurants · VAT on margin"
       },
       "SAVE": "Save regime",

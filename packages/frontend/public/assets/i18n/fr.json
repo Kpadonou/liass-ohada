@@ -32,6 +32,7 @@
       "REGIME": "Régime fiscal",
       "REGIMES": {
         "ORDINARY_VAT": "TVA de droit commun (18 %)",
+        "TPS": "Taxe professionnelle synthétique (TPS)",
         "RESTAURANT_VAT_ON_MARGIN": "Restauration · TVA sur marge"
       },
       "SAVE": "Enregistrer le régime",

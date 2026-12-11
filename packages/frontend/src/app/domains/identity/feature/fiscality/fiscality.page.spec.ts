@@ -282,6 +282,17 @@ it('lets an owner select an approved country regime without exposing editable ta
   expect(api.selectProfile).toHaveBeenCalledWith(context, { regime: 'ORDINARY_VAT' });
   expect(notification.success).toHaveBeenCalledWith('Régime fiscal enregistré.');
 });
+it('provides French and English labels for every supported fiscal regime', () => {
+  const supportedRegimeIds = ['ORDINARY_VAT', 'TPS', 'RESTAURANT_VAT_ON_MARGIN'] as const;
+  for (const id of supportedRegimeIds) {
+    expect(fr.FISCALITY.PROFILE.REGIMES[id], `Missing French label for ${id}`).toBeTruthy();
+    expect(en.FISCALITY.PROFILE.REGIMES[id], `Missing English label for ${id}`).toBeTruthy();
+    expect(fr.FISCALITY.PROFILE.REGIMES[id]).not.toBe(`FISCALITY.PROFILE.REGIMES.${id}`);
+    expect(en.FISCALITY.PROFILE.REGIMES[id]).not.toBe(`FISCALITY.PROFILE.REGIMES.${id}`);
+  }
+  expect(fr.FISCALITY.PROFILE.REGIMES.TPS).toBe('Taxe professionnelle synthétique (TPS)');
+  expect(en.FISCALITY.PROFILE.REGIMES.TPS).toBe('Simplified business tax (TPS)');
+});
 it('keeps profile selection read-only for company members', async () => {
   api.profile.mockResolvedValue({
     ...(await api.profile()),
